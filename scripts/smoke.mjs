@@ -1,0 +1,350 @@
+/**
+ * Phase BQ: Zero-dependency Automated Security & Zero-Data-Loss Smoke Suite (`npm test`).
+ * Verifies:
+ *  1. Backend syntax check + migration dry-run
+ *  2. Live backend HTTP security: /ready, /metrics, security headers, CORS allowlist, 413 body cap, 403 CSRF guard
+ *  3. Cryptographic SHA-256 audit hash chain (/api/audit-logs/verify) + consecutive prevHash linkage
+ *  4. Idempotent wallet top-up & accurate Prometheus wallet account gauge
+ *  5. Frontend pure simulation checks via esbuild+node: clientMigrations, crisisMode, whatIfSandbox, hotspotDigest
+ */
+import assert from 'node:assert/strict';
+import { execFileSync, spawn } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const PORT = 4199;
+
+async function waitReady(baseUrl, tries = 30) {
+  for (let i = 0; i < tries; i++) {
+    try {
+      const r = await fetch(`${baseUrl}/ready`);
+      if (r.ok) return;
+    } catch {
+      // retry
+    }
+    await new Promise((res) => setTimeout(res, 150));
+  }
+  throw new Error('Backend failed to become ready on ' + baseUrl);
+}
+
+async function runBackendChecks() {
+  const srv = spawn(process.execPath, ['backend/server.mjs'], {
+    cwd: ROOT,
+    env: {
+      ...process.env,
+      PORT: String(PORT),
+      ALLOW_DEV_HEADERS: 'false',
+      MAX_BODY_BYTES: '10240',
+    },
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+
+  try {
+    const base = `http://127.0.0.1:${PORT}`;
+    await waitReady(base);
+
+    // 1) Readiness + Security Headers + Strict CORS Allowlist
+    const rOk = await fetch(`${base}/ready`, { headers: { Origin: 'http://localhost:5173' } });
+    assert.equal(rOk.status, 200);
+    const ready = await rOk.json();
+    assert.equal(ready.ready, true);
+    assert.equal(rOk.headers.get('x-content-type-options'), 'nosniff');
+    assert.equal(rOk.headers.get('x-frame-options'), 'DENY');
+    assert.equal(rOk.headers.get('access-control-allow-origin'), 'http://localhost:5173');
+    assert.equal(rOk.headers.get('access-control-allow-credentials'), 'true');
+    assert.ok(String(rOk.headers.get('access-control-allow-methods')).includes('DELETE'));
+
+    const rEvil = await fetch(`${base}/ready`, { headers: { Origin: 'https://evil.example' } });
+    assert.equal(rEvil.headers.get('access-control-allow-origin'), null);
+
+    // 2) Login cookie + CSRF origin guard (403 foreign vs 201 trusted) + 413 body size cap
+    const login = await fetch(`${base}/api/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: 'deputy.mgr', password: 'DemoPass!2026', deviceId: 'smoke-d1' }),
+    });
+    assert.equal(login.status, 200);
+    const cookiePair = String(login.headers.get('set-cookie') ?? '').split(';')[0];
+    assert.ok(cookiePair.startsWith('mt_session='));
+
+    const rBig = await fetch(`${base}/api/friction-cases`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: cookiePair, Origin: 'http://localhost:5173' },
+      body: JSON.stringify({ pad: 'x'.repeat(15000) }),
+    });
+    assert.equal(rBig.status, 413);
+
+    const rCsrf = await fetch(`${base}/api/friction-cases`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: cookiePair, Origin: 'https://evil.example' },
+      body: JSON.stringify({ kind: 'alley_gate_closure', edgeId: 'e1' }),
+    });
+    assert.equal(rCsrf.status, 403);
+
+    const rGood = await fetch(`${base}/api/friction-cases`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: cookiePair, Origin: 'http://localhost:5173' },
+      body: JSON.stringify({ kind: 'alley_gate_closure', edgeId: 'e1' }),
+    });
+    assert.equal(rGood.status, 201);
+
+    // 4) Audit hash chain verification
+    const vRes = await fetch(`${base}/api/audit-logs/verify`, { headers: { Cookie: cookiePair } });
+    const v = await vRes.json();
+    assert.equal(v.ok, true);
+    assert.equal(typeof v.headHash, 'string');
+    assert.equal(v.headHash.length, 64);
+
+    // 5) Wallet idempotent top-up + Prometheus metrics
+    const authHdr = { 'Content-Type': 'application/json', Cookie: cookiePair, Origin: 'http://localhost:5173' };
+    const w0 = await (await fetch(`${base}/api/wallet`, { headers: authHdr })).json();
+    const t1 = await (
+      await fetch(`${base}/api/wallet/topup`, {
+        method: 'POST',
+        headers: authHdr,
+        body: JSON.stringify({ amountToman: 100000, idempotencyKey: 'smoke_idem_1' }),
+      })
+    ).json();
+    const t2 = await (
+      await fetch(`${base}/api/wallet/topup`, {
+        method: 'POST',
+        headers: authHdr,
+        body: JSON.stringify({ amountToman: 100000, idempotencyKey: 'smoke_idem_1' }),
+      })
+    ).json();
+    assert.equal(t1.wallet.balanceToman, w0.wallet.balanceToman + 100000);
+    assert.equal(t2.deduplicated, true);
+    assert.equal(t2.wallet.balanceToman, t1.wallet.balanceToman);
+
+    const mTxt = await (await fetch(`${base}/metrics`)).text();
+    assert.ok(mTxt.includes('traffic_wallet_accounts_total 1'));
+    assert.ok(mTxt.includes('traffic_http_requests_total'));
+
+    // 6) Phase BU: Tow-Away backend APIs (reject without photo, create, plate lookup, release & hash-chain still valid)
+    const badTow = await fetch(`${base}/api/tow-away`, {
+      method: 'POST',
+      headers: authHdr,
+      body: JSON.stringify({ plate: '62ب314-63', photoEvidenceAttached: false }),
+    });
+    assert.equal(badTow.status, 400);
+    const createdTow = await (
+      await fetch(`${base}/api/tow-away`, {
+        method: 'POST',
+        headers: authHdr,
+        body: JSON.stringify({
+          id: 'tow_smoke_1',
+          releaseCode: 'REL-998877',
+          plate: '62ب314-63',
+          edgeId: 'e1',
+          reason: 'no_stopping_tow_zone',
+          status: 'impounded',
+          photoEvidenceAttached: true,
+          impoundLotName: 'توقیفگاه مرکزی',
+          totalDueToman: 1155000,
+        }),
+      })
+    ).json();
+    assert.equal(createdTow.ok, true);
+    const qTow = await (await fetch(`${base}/api/tow-away?plate=62ب314`, { headers: authHdr })).json();
+    assert.equal(qTow.count, 1);
+    const relTow = await (
+      await fetch(`${base}/api/tow-away/tow_smoke_1/release`, { method: 'POST', headers: authHdr })
+    ).json();
+    assert.equal(relTow.ok, true);
+    assert.equal(relTow.item.status, 'released_paid');
+    const v2 = await (await fetch(`${base}/api/audit-logs/verify`, { headers: { Cookie: cookiePair } })).json();
+    assert.equal(v2.ok, true);
+
+    console.log('✓ backend security, hash-chain, wallet idempotency, tow-away & /metrics OK');
+  } finally {
+    srv.kill('SIGTERM');
+    await new Promise((res) => srv.once('exit', res));
+  }
+}
+
+function runFrontendSimChecks() {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'traffic-smoke-'));
+  const tsFile = path.join(tmpDir, 'checks.ts');
+  const mjsFile = path.join(tmpDir, 'checks.mjs');
+  try {
+    fs.writeFileSync(
+      tsFile,
+      `
+import assert from 'node:assert/strict';
+import { runClientMigrations, exportFullClientBackupJson, restoreFullClientBackupJson } from '${path.join(ROOT, 'src/sim/clientMigrations.ts')}';
+import { applyCrisisMode, detectActiveCrisisSnapshot } from '${path.join(ROOT, 'src/sim/crisisMode.ts')}';
+import { evaluateWhatIfScenario } from '${path.join(ROOT, 'src/sim/whatIfSandbox.ts')}';
+import { buildWeeklyHotspotDigest, buildHotspotDigestPrintHtml } from '${path.join(ROOT, 'src/sim/hotspotDigest.ts')}';
+import { BOQ_UNIT_RATES, buildPrintableBoqHtml, estimateNetworkBoq, exportBoqCatalogCsv, exportBoqCsv, importBoqCatalogCsv } from '${path.join(ROOT, 'src/sim/boqEstimator.ts')}';
+import { auditUrbanStructure, buildTowReceiptPrintHtml, createTowAwayCase, estimateCraneOperation, lookupImpoundedCarByPlate } from '${path.join(ROOT, 'src/sim/urbanStructures.ts')}';
+
+function memStore() {
+  const m = new Map<string, string>();
+  return {
+    get length() { return m.size; },
+    clear: () => m.clear(),
+    getItem: (k: string) => m.get(k) ?? null,
+    key: (i: number) => Array.from(m.keys())[i] ?? null,
+    removeItem: (k: string) => { m.delete(k); },
+    setItem: (k: string, v: string) => { m.set(k, v); },
+  } as Storage;
+}
+
+(async () => {
+  const st = memStore();
+  st.setItem('shiraz_parking_wallet_v1', JSON.stringify({ balanceToman: 55000 }));
+  const mig = runClientMigrations(st);
+  assert.equal(mig.snapshotSaved, true);
+  const bundle = await exportFullClientBackupJson(st);
+  const bad = await restoreFullClientBackupJson(JSON.stringify({ ...bundle, data: { ...bundle.data, shiraz_parking_wallet_v1: '{"balanceToman":999}' } }), st);
+  assert.equal(bad.ok, false);
+  assert.equal(JSON.parse(st.getItem('shiraz_parking_wallet_v1')!).balanceToman, 55000);
+
+  const net: any = {
+    tenantId: 'tenant_shiraz',
+    edges: {
+      e_t: { id: 'e_t', name: 'زیرگذر <script>x</script>', elevation: -1, lanesForward: 2, lanesBackward: 2, closed: false },
+      e_n: { id: 'e_n', name: 'بلوار عادی', elevation: 0, lanesForward: 2, lanesBackward: 2, closed: false },
+    },
+    nodes: {}, curbs: {},
+    urbanFrictionCases: {
+      g1: { id: 'g1', kind: 'alley_gate_closure', title: 'گیت', edgeId: 'e_n', active: true, peakStartHour: 0, peakEndHour: 23, encroachedWidthM: 3.5, sidewalkClearM: 0.5, gateLegality: 'unauthorized_illegal' },
+    },
+    smartParkingLots: {
+      p1: { id: 'p1', name: 'طبقاتی', kind: 'multistory', x: 0, y: 0, totalSpaces: 100, baseOccupied: 90, baseHourlyRateToman: 20000, dynamicPricingEnabled: true, reservationEnabled: true, evChargers: 2, disabledSpots: 2 },
+      pu: { id: 'pu', name: 'زیرزمینی', kind: 'underground', x: 5, y: 5, totalSpaces: 50, baseOccupied: 10, baseHourlyRateToman: 15000, dynamicPricingEnabled: false, reservationEnabled: true, evChargers: 0, disabledSpots: 1 },
+    },
+    parkingReservations: [],
+  };
+
+  applyCrisisMode(net, 'flash_flood');
+  assert.equal(net.edges.e_t.closed, true);
+  assert.equal(net.smartParkingLots.p1.baseHourlyRateToman, 0);
+  assert.equal(net.smartParkingLots.pu.baseHourlyRateToman, 15000);
+  assert.equal(detectActiveCrisisSnapshot(net).activeClosedByCrisis, 1);
+  applyCrisisMode(net, 'normal');
+  assert.equal(net.edges.e_t.closed, false);
+  assert.equal(net.smartParkingLots.p1.baseHourlyRateToman, 20000);
+
+  const wi = evaluateWhatIfScenario(net, { removeIllegalGates: true, clearClinicDoubleParking: false, expandParkingCapacityPct: 30 }, 18);
+  assert.equal(net.urbanFrictionCases.g1.active, true);
+  assert.ok(wi.avgSpeedFactorAfter > wi.avgSpeedFactorBefore);
+
+  const d = buildWeeklyHotspotDigest(net, 18, 12);
+  const html = buildHotspotDigestPrintHtml(d);
+  assert.ok(!html.includes('<script>') && html.includes('dir="rtl"'));
+
+  // Phase BR: BOQ v3 catalog (40 items) & full map-to-BOQ auto-counting
+  assert.equal(Object.keys(BOQ_UNIT_RATES).length, 40);
+  const boqNet: any = {
+    nodes: { n1: { id: 'n1', x: 0, y: 0 }, n2: { id: 'n2', x: 100, y: 0 } },
+    edges: {
+      e1: {
+        id: 'e1', from: 'n1', to: 'n2', lanesForward: 2, lanesBackward: 2, median: true, speedLimit: 50,
+        trafficSigns: [
+          { id: 's1', stationM: 10, kind: 'stop', side: 1, enabled: true },
+          { id: 's2', stationM: 20, kind: 'school_zone', side: 1, enabled: true },
+          { id: 's3', stationM: 30, kind: 'tow_away', side: 1, enabled: true },
+        ],
+        crosswalks: [{ id: 'cw1', stationM: 50, widthM: 4, pedFlowPerHour: 120, enabled: true }],
+        safetyFeatures: [{ id: 'sf1', kind: 'school_ahead_text', startM: 10, endM: 60, side: 0, enabled: true }],
+        workZones: [{ id: 'wz1', startM: 20, endM: 50, anchor: 'right_curb', offsetFromAnchorM: 0, blockedWidthM: 2, taperInM: 10, taperOutM: 10, barrier: 'cones', enabled: true }],
+        busLaneSegments: [{ id: 'bl1', startM: 0, endM: 50, dir: 'fwd', laneIndex: 0, hasPlasticSeparator: true, brokenGapStationsM: [15, 35], exclusive: true }],
+      },
+    },
+  };
+  const boq = estimateNetworkBoq(boqNet, { crewCount: 2, vatPct: 10, includeBaselineMarkings: true });
+  const hasKind = (k: string) => boq.items.some((i) => i.kind === k);
+  assert.ok(hasKind('regulatory_sign_post') && hasKind('warning_sign_post') && hasKind('crosswalk_zebra_thermo'));
+  assert.ok(hasKind('traffic_cone') && hasKind('solar_flashing_beacon') && hasKind('flexible_cylinder') && hasKind('road_text_marking'));
+  assert.ok(boq.wasteTotalToman > 0 && boq.vatToman > 0 && boq.annualMaintenanceTotalToman > 0);
+  const bCsv = exportBoqCsv(boq);
+  assert.ok(bCsv.startsWith('\\uFEFF') && bCsv.includes('TR-DL-05'));
+  const bHtml = buildPrintableBoqHtml(boq, 'گزارش <script>x</script>');
+  assert.ok(!bHtml.includes('<script>') && bHtml.includes('LCC'));
+  const catCsv = exportBoqCatalogCsv();
+  assert.ok(catCsv.includes('TR-DS-01') && catCsv.includes('TR-DL-04'));
+  const imp = importBoqCatalogCsv(catCsv);
+  assert.equal(imp.skippedCount, 0);
+
+  // Phase BS: Map-placed standalone furnitureAssets auto-count in BOQ v2
+  const furnNet: any = {
+    nodes: { n1: { id: 'n1', x: 0, y: 0 }, n2: { id: 'n2', x: 120, y: 0 } },
+    edges: {
+      e1: {
+        id: 'e1', from: 'n1', to: 'n2', lanesForward: 2, lanesBackward: 2, median: false, speedLimit: 60,
+        furnitureAssets: [
+          { id: 'f1', stationM: 20, kind: 'directional_sign_overhead', quantity: 8, side: 0, enabled: true },
+          { id: 'f2', stationM: 40, kind: 'convex_mirror', quantity: 2, side: 1, enabled: true },
+          { id: 'f3', stationM: 60, kind: 'cat_eyes_solar', quantity: 10, side: 0, enabled: true },
+          { id: 'f4', stationM: 75, kind: 'flexible_cylinder', quantity: 6, side: 0, enabled: true },
+          { id: 'f5', stationM: 90, kind: 'traffic_cone', quantity: 5, side: 1, enabled: true },
+        ],
+      },
+    },
+  };
+  const furnBoq = estimateNetworkBoq(furnNet, { includeBaselineMarkings: false });
+  assert.ok(furnBoq.items.some((i) => i.kind === 'directional_sign_overhead' && i.quantity === 8));
+  assert.ok(furnBoq.items.some((i) => i.kind === 'convex_mirror' && i.quantity === 2));
+  assert.ok(furnBoq.items.some((i) => i.kind === 'cat_eyes_solar' && i.quantity === 10));
+  assert.ok(furnBoq.items.some((i) => i.kind === 'flexible_cylinder' && i.quantity === 6));
+  assert.ok(furnBoq.items.some((i) => i.kind === 'traffic_cone' && i.quantity === 5));
+  assert.ok(boq.items.some((i) => i.kind === 'tow_away_sign_post' && i.quantity === 1));
+
+  // Phase BT: Urban structures audit, crane logistics & tow-away impound workflow
+  const ovpAudit = auditUrbanStructure({
+    id: 'o1', kind: 'ped_overpass', title: 'پل نمونه', edgeId: 'e1', areaM2: 100, clearanceM: 5.0, weightTon: 40,
+    hasEscalator: true, escalatorOperational: false, monthlyAdRevenueToman: 90e6, monthlyPowerMaintToman: 20e6, installCostToman: 4200e6,
+  });
+  assert.equal(ovpAudit.pedestrianBypassRisk, 'high');
+  assert.ok(ovpAudit.warnings.length >= 2 && ovpAudit.paybackYears === 5);
+
+  const ledAudit = auditUrbanStructure({
+    id: 'l1', kind: 'urban_led_wall', title: 'تلویزیون شهری', edgeId: 'e1', areaM2: 30, clearanceM: 6.5, weightTon: 5,
+    nightBrightnessPct: 65, distanceToSignalM: 25, monthlyAdRevenueToman: 200e6, monthlyPowerMaintToman: 30e6, installCostToman: 2040e6,
+  });
+  assert.ok(ledAudit.warnings.some((w) => w.includes('billboard_block')) && ledAudit.warnings.some((w) => w.includes('Glare')));
+
+  const craneNet: any = { edges: { e_low: { id: 'e_low', name: 'زیرگذر کوتاه', clearanceM: 4.1 } } };
+  const cPlan = estimateCraneOperation(craneNet, { loadWeightTon: 30, liftRadiusM: 12, liftHeightM: 12, transportHeightM: 4.6, nightShifts: 2, escortVehicles: 1, edgeId: 'e_low' });
+  assert.equal(cPlan.recommendedCraneTons, 100);
+  assert.equal(cPlan.clearanceConflicts.length, 1);
+
+  const noSignRes = createTowAwayCase({ edges: { e_plain: { id: 'e_plain', name: 'معبر ساده', trafficSigns: [] } }, smartParkingLots: {} } as any, {
+    plate: '11الف111-63', edgeId: 'e_plain', reason: 'no_stopping_tow_zone', photoEvidenceAttached: true,
+  });
+  assert.equal(noSignRes.ok, false);
+
+  const noPhotoRes = createTowAwayCase({ edges: { e_tow: { id: 'e_tow', name: 'خیابان زند', trafficSigns: [{ id: 't1', stationM: 5, kind: 'tow_away', side: 1, enabled: true }] } }, smartParkingLots: {} } as any, {
+    plate: '11الف111-63', edgeId: 'e_tow', reason: 'no_stopping_tow_zone', photoEvidenceAttached: false,
+  });
+  assert.equal(noPhotoRes.ok, false);
+
+  const towNet: any = { edges: { e_tow: { id: 'e_tow', name: 'زند <script>x</script>', trafficSigns: [{ id: 't1', stationM: 5, kind: 'tow_away', side: 1, enabled: true }] } }, smartParkingLots: {} };
+  const towFull = createTowAwayCase(towNet, { plate: '62ب314-63', edgeId: 'e_tow', reason: 'no_stopping_tow_zone', photoEvidenceAttached: true, distanceKm: 4 });
+  const towDrop = createTowAwayCase(towNet, { plate: '62ب314-63', edgeId: 'e_tow', reason: 'no_stopping_tow_zone', photoEvidenceAttached: true, distanceKm: 4, ownerArrivedBeforeDeparture: true });
+  assert.ok(towFull.ok && towDrop.ok && towDrop.record.storageFeeToman === 0 && towDrop.record.towFeeToman < towFull.record.towFeeToman);
+  assert.equal(lookupImpoundedCarByPlate([towFull.record], '62ب314').length, 1);
+  assert.ok(!buildTowReceiptPrintHtml(towFull.record).includes('<script>'));
+
+  console.log('✓ clientMigrations, crisisMode, whatIfSandbox, hotspotDigest, BOQ v3, furnitureAssets & tow/crane OK');
+})();
+`,
+    );
+    execFileSync(path.join(ROOT, 'node_modules/.bin/esbuild'), [tsFile, '--bundle', '--platform=node', '--format=esm', `--outfile=${mjsFile}`], {
+      cwd: ROOT,
+      stdio: 'pipe',
+    });
+    execFileSync(process.execPath, [mjsFile], { cwd: ROOT, stdio: 'inherit' });
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+}
+
+execFileSync('npm', ['--prefix', 'backend', 'run', 'check'], { cwd: ROOT, stdio: 'inherit' });
+execFileSync('npm', ['--prefix', 'backend', 'run', 'migrate:dry'], { cwd: ROOT, stdio: 'inherit' });
+await runBackendChecks();
+runFrontendSimChecks();
