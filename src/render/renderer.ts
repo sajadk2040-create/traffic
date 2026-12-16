@@ -4499,8 +4499,15 @@ export class ShirazCanvasRenderer {
             const py = p.y + n.y * sg.side * (halfW + 2.6 * inv);
             ctx.save();
             ctx.translate(px, py);
-            ctx.fillStyle = sg.kind === 'detour' ? '#f59e0b' : sg.kind === 'no_uturn' ? '#dc2626' : '#0284c7';
-            ctx.strokeStyle = '#ffffff';
+            ctx.fillStyle =
+              sg.kind === 'tow_away'
+                ? '#991b1b'
+                : sg.kind === 'detour'
+                  ? '#f59e0b'
+                  : sg.kind === 'no_uturn'
+                    ? '#dc2626'
+                    : '#0284c7';
+            ctx.strokeStyle = sg.kind === 'tow_away' ? '#fde047' : '#ffffff';
             ctx.lineWidth = Math.max(0.5, 1.1 * inv);
             ctx.beginPath();
             ctx.arc(0, 0, 4.2 * inv, 0, Math.PI * 2);
@@ -4511,7 +4518,17 @@ export class ShirazCanvasRenderer {
             ctx.textAlign = 'center';
             ctx.textBaseline = 'middle';
             const sym =
-              sg.kind === 'detour' ? '↪' : sg.kind === 'no_uturn' ? '⦸' : sg.kind === 'oneway' ? '↑' : sg.kind === 'stop' ? '!' : 'S';
+              sg.kind === 'tow_away'
+                ? 'ج'
+                : sg.kind === 'detour'
+                  ? '↪'
+                  : sg.kind === 'no_uturn'
+                    ? '⦸'
+                    : sg.kind === 'oneway'
+                      ? '↑'
+                      : sg.kind === 'stop'
+                        ? '!'
+                        : 'S';
             ctx.fillText(sym, 0, 0.3 * inv);
             ctx.restore();
           }

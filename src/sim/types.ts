@@ -812,7 +812,7 @@ export interface RoadSpeedCamera {
   enabled: boolean;
 }
 
-export type TrafficSignKind = 'no_uturn' | 'oneway' | 'detour' | 'speed_limit' | 'stop' | 'school_zone';
+export type TrafficSignKind = 'no_uturn' | 'oneway' | 'detour' | 'speed_limit' | 'stop' | 'school_zone' | 'tow_away';
 
 export interface RoadTrafficSign {
   id: string;

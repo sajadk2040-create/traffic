@@ -143,6 +143,7 @@ import { applyCrisisMode, detectActiveCrisisSnapshot } from '${path.join(ROOT, '
 import { evaluateWhatIfScenario } from '${path.join(ROOT, 'src/sim/whatIfSandbox.ts')}';
 import { buildWeeklyHotspotDigest, buildHotspotDigestPrintHtml } from '${path.join(ROOT, 'src/sim/hotspotDigest.ts')}';
 import { BOQ_UNIT_RATES, buildPrintableBoqHtml, estimateNetworkBoq, exportBoqCatalogCsv, exportBoqCsv, importBoqCatalogCsv } from '${path.join(ROOT, 'src/sim/boqEstimator.ts')}';
+import { auditUrbanStructure, buildTowReceiptPrintHtml, createTowAwayCase, estimateCraneOperation, lookupImpoundedCarByPlate } from '${path.join(ROOT, 'src/sim/urbanStructures.ts')}';
 
 function memStore() {
   const m = new Map<string, string>();
@@ -200,8 +201,8 @@ function memStore() {
   const html = buildHotspotDigestPrintHtml(d);
   assert.ok(!html.includes('<script>') && html.includes('dir="rtl"'));
 
-  // Phase BR: BOQ v2 catalog & full map-to-BOQ auto-counting
-  assert.equal(Object.keys(BOQ_UNIT_RATES).length, 33);
+  // Phase BR: BOQ v3 catalog (40 items) & full map-to-BOQ auto-counting
+  assert.equal(Object.keys(BOQ_UNIT_RATES).length, 40);
   const boqNet: any = {
     nodes: { n1: { id: 'n1', x: 0, y: 0 }, n2: { id: 'n2', x: 100, y: 0 } },
     edges: {
@@ -210,6 +211,7 @@ function memStore() {
         trafficSigns: [
           { id: 's1', stationM: 10, kind: 'stop', side: 1, enabled: true },
           { id: 's2', stationM: 20, kind: 'school_zone', side: 1, enabled: true },
+          { id: 's3', stationM: 30, kind: 'tow_away', side: 1, enabled: true },
         ],
         crosswalks: [{ id: 'cw1', stationM: 50, widthM: 4, pedFlowPerHour: 120, enabled: true }],
         safetyFeatures: [{ id: 'sf1', kind: 'school_ahead_text', startM: 10, endM: 60, side: 0, enabled: true }],
@@ -254,8 +256,45 @@ function memStore() {
   assert.ok(furnBoq.items.some((i) => i.kind === 'cat_eyes_solar' && i.quantity === 10));
   assert.ok(furnBoq.items.some((i) => i.kind === 'flexible_cylinder' && i.quantity === 6));
   assert.ok(furnBoq.items.some((i) => i.kind === 'traffic_cone' && i.quantity === 5));
+  assert.ok(boq.items.some((i) => i.kind === 'tow_away_sign_post' && i.quantity === 1));
 
-  console.log('✓ clientMigrations, crisisMode, whatIfSandbox, hotspotDigest, BOQ v2 & furnitureAssets OK');
+  // Phase BT: Urban structures audit, crane logistics & tow-away impound workflow
+  const ovpAudit = auditUrbanStructure({
+    id: 'o1', kind: 'ped_overpass', title: 'پل نمونه', edgeId: 'e1', areaM2: 100, clearanceM: 5.0, weightTon: 40,
+    hasEscalator: true, escalatorOperational: false, monthlyAdRevenueToman: 90e6, monthlyPowerMaintToman: 20e6, installCostToman: 4200e6,
+  });
+  assert.equal(ovpAudit.pedestrianBypassRisk, 'high');
+  assert.ok(ovpAudit.warnings.length >= 2 && ovpAudit.paybackYears === 5);
+
+  const ledAudit = auditUrbanStructure({
+    id: 'l1', kind: 'urban_led_wall', title: 'تلویزیون شهری', edgeId: 'e1', areaM2: 30, clearanceM: 6.5, weightTon: 5,
+    nightBrightnessPct: 65, distanceToSignalM: 25, monthlyAdRevenueToman: 200e6, monthlyPowerMaintToman: 30e6, installCostToman: 2040e6,
+  });
+  assert.ok(ledAudit.warnings.some((w) => w.includes('billboard_block')) && ledAudit.warnings.some((w) => w.includes('Glare')));
+
+  const craneNet: any = { edges: { e_low: { id: 'e_low', name: 'زیرگذر کوتاه', clearanceM: 4.1 } } };
+  const cPlan = estimateCraneOperation(craneNet, { loadWeightTon: 30, liftRadiusM: 12, liftHeightM: 12, transportHeightM: 4.6, nightShifts: 2, escortVehicles: 1, edgeId: 'e_low' });
+  assert.equal(cPlan.recommendedCraneTons, 100);
+  assert.equal(cPlan.clearanceConflicts.length, 1);
+
+  const noSignRes = createTowAwayCase({ edges: { e_plain: { id: 'e_plain', name: 'معبر ساده', trafficSigns: [] } }, smartParkingLots: {} } as any, {
+    plate: '11الف111-63', edgeId: 'e_plain', reason: 'no_stopping_tow_zone', photoEvidenceAttached: true,
+  });
+  assert.equal(noSignRes.ok, false);
+
+  const noPhotoRes = createTowAwayCase({ edges: { e_tow: { id: 'e_tow', name: 'خیابان زند', trafficSigns: [{ id: 't1', stationM: 5, kind: 'tow_away', side: 1, enabled: true }] } }, smartParkingLots: {} } as any, {
+    plate: '11الف111-63', edgeId: 'e_tow', reason: 'no_stopping_tow_zone', photoEvidenceAttached: false,
+  });
+  assert.equal(noPhotoRes.ok, false);
+
+  const towNet: any = { edges: { e_tow: { id: 'e_tow', name: 'زند <script>x</script>', trafficSigns: [{ id: 't1', stationM: 5, kind: 'tow_away', side: 1, enabled: true }] } }, smartParkingLots: {} };
+  const towFull = createTowAwayCase(towNet, { plate: '62ب314-63', edgeId: 'e_tow', reason: 'no_stopping_tow_zone', photoEvidenceAttached: true, distanceKm: 4 });
+  const towDrop = createTowAwayCase(towNet, { plate: '62ب314-63', edgeId: 'e_tow', reason: 'no_stopping_tow_zone', photoEvidenceAttached: true, distanceKm: 4, ownerArrivedBeforeDeparture: true });
+  assert.ok(towFull.ok && towDrop.ok && towDrop.record.storageFeeToman === 0 && towDrop.record.towFeeToman < towFull.record.towFeeToman);
+  assert.equal(lookupImpoundedCarByPlate([towFull.record], '62ب314').length, 1);
+  assert.ok(!buildTowReceiptPrintHtml(towFull.record).includes('<script>'));
+
+  console.log('✓ clientMigrations, crisisMode, whatIfSandbox, hotspotDigest, BOQ v3, furnitureAssets & tow/crane OK');
 })();
 `,
     );

@@ -2017,6 +2017,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                         <option value="stop">ایست</option>
                         <option value="school_zone">منطقه مدرسه</option>
                         <option value="speed_limit">محدودیت سرعت</option>
+                        <option value="tow_away">حمل با جرثقیل</option>
                       </select>
                       <input type="number" min={2} max={Math.max(4, Math.round(lenM - 2))} value={Math.round(sg.stationM)} onChange={(ev) => updSg({ stationM: Math.max(2, Math.min(lenM - 2, Number(ev.target.value) || 2)) })} className="w-12 text-center rounded border border-slate-300 py-0.5 font-bold" dir="ltr" />
                       <button

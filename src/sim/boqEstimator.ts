@@ -54,7 +54,14 @@ export type BoqItemKind =
   | 'asphalt_patch'
   | 'asphalt_resurface'
   | 'drain_cleaning'
-  | 'sightline_trimming';
+  | 'sightline_trimming'
+  | 'tow_away_sign_post'
+  | 'ped_overpass_steel'
+  | 'overpass_escalator'
+  | 'billboard_structure'
+  | 'urban_led_wall'
+  | 'vms_traffic_sign'
+  | 'crane_night_shift';
 
 export interface BoqRateSpec {
   kind: BoqItemKind;
@@ -595,6 +602,112 @@ export const BOQ_UNIT_RATES: Record<BoqItemKind, BoqRateSpec> = {
     crewSize: 3,
     dailyOutputPerCrew: 10,
   },
+  // === 8. Phase BT: Tow-Away Sign, Pedestrian Overpass, Billboard, Urban LED/VMS & Crane Shift ===
+  tow_away_sign_post: {
+    kind: 'tow_away_sign_post',
+    code: 'TR-SG-04',
+    category: 'traffic_signs',
+    label: 'تابلوی «توقف مطلقاً ممنوع — حمل با جرثقیل» با پایه',
+    spec: 'صفحه شبرنگ HIP قرمز/زرد + لوله گالوانیزه و فونداسیون',
+    unit: 'عدد',
+    materialCostToman: 2750000,
+    laborCostToman: 560000,
+    equipmentCostToman: 390000,
+    wasteFactorPct: 2,
+    usefulLifeMonths: 60,
+    crewSize: 2,
+    dailyOutputPerCrew: 10,
+  },
+  ped_overpass_steel: {
+    kind: 'ped_overpass_steel',
+    code: 'TR-ST-01',
+    category: 'civil_pavement',
+    label: 'احداث/مونتاژ سازه فلزی پل عابر پیاده (عرشه و پله)',
+    spec: 'سازه فولادی ضدزنگ + عرشه ضدلغزش + ارتفاع آزاد حداقل ۵.۵m',
+    unit: 'متر',
+    materialCostToman: 145000000,
+    laborCostToman: 32000000,
+    equipmentCostToman: 28000000,
+    wasteFactorPct: 3,
+    usefulLifeMonths: 360,
+    crewSize: 8,
+    dailyOutputPerCrew: 2,
+  },
+  overpass_escalator: {
+    kind: 'overpass_escalator',
+    code: 'TR-ST-02',
+    category: 'civil_pavement',
+    label: 'تأمین و نصب پله‌برقی / آسانسور پل عابر پیاده',
+    spec: 'مقاوم به شرایط فضای باز IP55 همراه با تابلو برق',
+    unit: 'عدد',
+    materialCostToman: 2150000000,
+    laborCostToman: 195000000,
+    equipmentCostToman: 140000000,
+    wasteFactorPct: 0,
+    usefulLifeMonths: 180,
+    crewSize: 5,
+    dailyOutputPerCrew: 1,
+  },
+  billboard_structure: {
+    kind: 'billboard_structure',
+    code: 'TR-AD-01',
+    category: 'directional_signs',
+    label: 'سازه بیلبورد / استرابورد تبلیغاتی با فونداسیون',
+    spec: 'ورق و اسکلت مقاوم در برابر بار باد + نورپردازی LED',
+    unit: 'مترمربع',
+    materialCostToman: 18500000,
+    laborCostToman: 3600000,
+    equipmentCostToman: 4200000,
+    wasteFactorPct: 3,
+    usefulLifeMonths: 120,
+    crewSize: 4,
+    dailyOutputPerCrew: 8,
+  },
+  urban_led_wall: {
+    kind: 'urban_led_wall',
+    code: 'TR-AD-02',
+    category: 'lighting_its',
+    label: 'تلویزیون شهری LED تمام‌رنگی فضای باز',
+    spec: 'کابینت P6/P10 + دیمر خودکار شبانه (سقف ۳۵٪) + برق سه‌فاز و UPS',
+    unit: 'مترمربع',
+    materialCostToman: 68000000,
+    laborCostToman: 6800000,
+    equipmentCostToman: 7400000,
+    wasteFactorPct: 1,
+    usefulLifeMonths: 72,
+    crewSize: 4,
+    dailyOutputPerCrew: 4,
+  },
+  vms_traffic_sign: {
+    kind: 'vms_traffic_sign',
+    code: 'TR-LT-03',
+    category: 'lighting_its',
+    label: 'تابلوی پیام‌متغیر ترافیکی (VMS) متصل به مرکز کنترل',
+    spec: 'نمایشگر ضدتابش + فیبر/۴G + اتصال خودکار به حالت بحران',
+    unit: 'عدد',
+    materialCostToman: 420000000,
+    laborCostToman: 38000000,
+    equipmentCostToman: 45000000,
+    wasteFactorPct: 0,
+    usefulLifeMonths: 84,
+    crewSize: 4,
+    dailyOutputPerCrew: 1,
+  },
+  crane_night_shift: {
+    kind: 'crane_night_shift',
+    code: 'TR-WZ-04',
+    category: 'workzone_temp',
+    label: 'شیفت شبانه جرثقیل سنگین + ریگر + اسکورت و مسدودسازی',
+    spec: '۲۲:۰۰ تا ۰۶:۰۰ شامل استقرار، پلیت زیر جک و مجوز ترافیکی',
+    unit: 'عدد',
+    materialCostToman: 0,
+    laborCostToman: 12500000,
+    equipmentCostToman: 65500000,
+    wasteFactorPct: 0,
+    usefulLifeMonths: 12,
+    crewSize: 5,
+    dailyOutputPerCrew: 1,
+  },
 };
 
 const BOQ_RATES_STORAGE_KEY = 'shiraz_boq_rates_v1';
@@ -961,10 +1074,11 @@ function accumulateEdgeQuantities(
     }
   }
 
-  // Traffic signs (regulatory vs warning)
+  // Traffic signs (tow-away vs warning vs regulatory)
   for (const ts of edge.trafficSigns ?? []) {
     if (!ts.enabled) continue;
-    if (ts.kind === 'detour' || ts.kind === 'school_zone') add('warning_sign_post', 1);
+    if (ts.kind === 'tow_away') add('tow_away_sign_post', 1);
+    else if (ts.kind === 'detour' || ts.kind === 'school_zone') add('warning_sign_post', 1);
     else add('regulatory_sign_post', 1);
   }
 

@@ -41,6 +41,18 @@ import {
   type CrisisScenarioMode,
 } from '../sim/crisisMode';
 import { evaluateWhatIfScenario } from '../sim/whatIfSandbox';
+import {
+  auditUrbanStructure,
+  buildCraneWorkZone,
+  buildTowReceiptPrintHtml,
+  createTowAwayCase,
+  estimateCraneOperation,
+  lookupImpoundedCarByPlate,
+  TOW_REASON_LABEL,
+  type TowAwayRecord,
+  type TowViolationReason,
+  type UrbanStructureAsset,
+} from '../sim/urbanStructures';
 import { downloadTextFile } from '../sim/safety';
 import type { ShirazNetwork } from '../sim/types';
 
@@ -73,7 +85,7 @@ export const UrbanFrictionModal: React.FC<UrbanFrictionModalProps> = ({
   onClearPickedParkingPoint,
   onToast,
 }) => {
-  const [tab, setTab] = useState<'cases' | 'crowd' | 'audit' | 'parking'>('cases');
+  const [tab, setTab] = useState<'cases' | 'crowd' | 'audit' | 'parking' | 'tow_crane'>('cases');
   const [hour, setHour] = useState(18);
   const edgeIds = useMemo(() => Object.keys(net.edges), [net.edges]);
 
@@ -95,6 +107,34 @@ export const UrbanFrictionModal: React.FC<UrbanFrictionModalProps> = ({
   const [pkDyn, setPkDyn] = useState(true);
   const [pkEv, setPkEv] = useState(4);
   const [pkClinicLink, setPkClinicLink] = useState('');
+
+  // Phase BT: Tow-Away Enforcement / Impound Lot Lookup + Crane Lift Planner + Urban Structures Audit
+  const [towRecords, setTowRecords] = useState<TowAwayRecord[]>(() => {
+    try {
+      const raw = typeof localStorage !== 'undefined' ? localStorage.getItem('shiraz_tow_records_v1') : null;
+      return raw ? (JSON.parse(raw) as TowAwayRecord[]) : [];
+    } catch {
+      return [];
+    }
+  });
+  const [towPlate, setTowPlate] = useState('۶۲ب۳۱۴-۶۳');
+  const [towEdgeId, setTowEdgeId] = useState(edgeIds[0] ?? '');
+  const [towReason, setTowReason] = useState<TowViolationReason>('no_stopping_tow_zone');
+  const [towPhotoOk, setTowPhotoOk] = useState(true);
+  const [towOwnerBack, setTowOwnerBack] = useState(false);
+  const [towSearchPlate, setTowSearchPlate] = useState('');
+  const [craneWeightT, setCraneWeightT] = useState(18);
+  const [craneRadiusM, setCraneRadiusM] = useState(12);
+  const [craneTransportH, setCraneTransportH] = useState(4.7);
+  const [craneShifts, setCraneShifts] = useState(1);
+  const saveTow = (next: TowAwayRecord[]) => {
+    setTowRecords(next);
+    try {
+      localStorage.setItem('shiraz_tow_records_v1', JSON.stringify(next.slice(0, 60)));
+    } catch {
+      /* ignore */
+    }
+  };
 
   // Phase BP: Reversible Urban Crisis / Flood / Earthquake Mode + Non-Destructive What-If Sandbox
   const [crisisMode, setCrisisMode] = useState<CrisisScenarioMode>('normal');
@@ -300,6 +340,7 @@ export const UrbanFrictionModal: React.FC<UrbanFrictionModalProps> = ({
               { id: 'crowd' as const, label: `گزارش‌های مسیریاب (${consensus.length})` },
               { id: 'audit' as const, label: `ممیزی و راهکار (${audit.recommendations.length})` },
               { id: 'parking' as const, label: `🅿️ پارکینگ هوشمند (${parkingFacilities.length})` },
+              { id: 'tow_crane' as const, label: `🏗️ جرثقیل و توقیفگاه (${towRecords.length})` },
             ].map((t) => (
               <button
                 key={t.id}
@@ -835,6 +876,214 @@ export const UrbanFrictionModal: React.FC<UrbanFrictionModalProps> = ({
                     ))}
                   </div>
                 )}
+              </div>
+            );
+          })()}
+
+          {tab === 'tow_crane' && (() => {
+            const cranePlan = estimateCraneOperation(net, {
+              loadWeightTon: craneWeightT,
+              liftRadiusM: craneRadiusM,
+              liftHeightM: 12,
+              transportHeightM: craneTransportH,
+              nightShifts: craneShifts,
+              escortVehicles: craneWeightT >= 25 ? 2 : 1,
+              edgeId: towEdgeId || edgeIds[0] || '',
+            });
+            const sampleStructures: UrbanStructureAsset[] = [
+              {
+                id: 'st_ovp_1',
+                kind: 'ped_overpass',
+                title: 'پل عابر پیاده بلوار چمران (نمونه)',
+                edgeId: edgeIds[0] ?? '',
+                areaM2: 120,
+                clearanceM: 5.2,
+                weightTon: 42,
+                hasEscalator: true,
+                escalatorOperational: false,
+                monthlyAdRevenueToman: 95_000_000,
+                monthlyPowerMaintToman: 28_000_000,
+                installCostToman: 4_800_000_000,
+              },
+              {
+                id: 'st_led_1',
+                kind: 'urban_led_wall',
+                title: 'تلویزیون شهری تقاطع نمازی (نمونه)',
+                edgeId: edgeIds[0] ?? '',
+                areaM2: 36,
+                clearanceM: 6.5,
+                weightTon: 4.5,
+                nightBrightnessPct: 60,
+                distanceToSignalM: 28,
+                monthlyAdRevenueToman: 260_000_000,
+                monthlyPowerMaintToman: 42_000_000,
+                installCostToman: 3_100_000_000,
+              },
+            ];
+            const filteredTow = towSearchPlate.trim()
+              ? lookupImpoundedCarByPlate(towRecords, towSearchPlate)
+              : towRecords;
+            return (
+              <div className="space-y-3 text-[11px]">
+                {/* Tow-Away Zone & Impound Lot Enforcement */}
+                <div className="rounded-xl border border-rose-200 bg-rose-50/50 p-3 space-y-2">
+                  <div className="font-extrabold text-rose-950">سامانه تابلو «حمل با جرثقیل» و انتقال خودرو به پارکینگ توقیفی</div>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                    <input
+                      value={towPlate}
+                      onChange={(e) => setTowPlate(e.target.value)}
+                      placeholder="شماره پلاک (مثلاً ۶۲ب۳۱۴-۶۳)"
+                      className="rounded-lg border border-rose-300 bg-white px-2.5 py-2 font-bold"
+                    />
+                    <select
+                      value={towEdgeId}
+                      onChange={(e) => setTowEdgeId(e.target.value)}
+                      className="rounded-lg border border-rose-300 bg-white px-2 py-2"
+                    >
+                      {edgeIds.map((id) => (
+                        <option key={id} value={id}>{net.edges[id]?.name || id}</option>
+                      ))}
+                    </select>
+                    <select
+                      value={towReason}
+                      onChange={(e) => setTowReason(e.target.value as TowViolationReason)}
+                      className="rounded-lg border border-rose-300 bg-white px-2 py-2"
+                    >
+                      {(Object.keys(TOW_REASON_LABEL) as TowViolationReason[]).map((rk) => (
+                        <option key={rk} value={rk}>{TOW_REASON_LABEL[rk]}</option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-3 text-[10px]">
+                    <label className="flex items-center gap-1 cursor-pointer">
+                      <input type="checkbox" checked={towPhotoOk} onChange={(e) => setTowPhotoOk(e.target.checked)} />
+                      عکس مستند پیش از حمل ثبت شده (الزامی)
+                    </label>
+                    <label className="flex items-center gap-1 cursor-pointer">
+                      <input type="checkbox" checked={towOwnerBack} onChange={(e) => setTowOwnerBack(e.target.checked)} />
+                      مالک پیش از حرکت جرثقیل رسید (تخفیف ۵۰٪ هزینه حمل)
+                    </label>
+                    <button
+                      onClick={() => {
+                        const res = createTowAwayCase(net, {
+                          plate: towPlate,
+                          edgeId: towEdgeId || edgeIds[0] || '',
+                          reason: towReason,
+                          photoEvidenceAttached: towPhotoOk,
+                          ownerArrivedBeforeDeparture: towOwnerBack,
+                        });
+                        if (!res.ok) return onToast(res.error);
+                        saveTow([res.record, ...towRecords]);
+                        onToast(`قبض ${res.record.releaseCode} ثبت شد — مقصد: ${res.record.impoundLotName}`);
+                      }}
+                      className="mr-auto px-3 py-1.5 rounded-lg bg-rose-700 hover:bg-rose-800 text-white font-bold"
+                    >
+                      ثبت انتقال / قلاب‌زدن
+                    </button>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2 pt-1 border-t border-rose-200">
+                    <input
+                      value={towSearchPlate}
+                      onChange={(e) => setTowSearchPlate(e.target.value)}
+                      placeholder="استعلام شهروندی «خودرویم کجاست؟» با پلاک..."
+                      className="flex-1 min-w-[180px] rounded-lg border border-slate-300 bg-white px-2.5 py-1.5"
+                    />
+                    <span className="text-[10px] text-slate-600">{filteredTow.length} پرونده</span>
+                  </div>
+                  {filteredTow.length > 0 && (
+                    <div className="space-y-1.5 max-h-40 overflow-y-auto studio-scroll">
+                      {filteredTow.map((r) => (
+                        <div key={r.id} className="rounded-lg bg-white border border-rose-200 p-2 flex flex-wrap items-center justify-between gap-2 text-[10px]">
+                          <div>
+                            <div className="font-extrabold text-slate-900">
+                              پلاک {r.plate} · {r.releaseCode} · {r.status === 'released_on_scene' ? 'آزادشده در محل' : r.status === 'released_paid' ? 'ترخیص‌شده' : 'منتقل به توقیفگاه'}
+                            </div>
+                            <div className="text-slate-600">
+                              {r.impoundLotName} · مبلغ کل: <b>{r.totalDueToman.toLocaleString('fa-IR')} تومان</b> (جریمه {r.baseFineToman.toLocaleString('fa-IR')} + حمل {r.towFeeToman.toLocaleString('fa-IR')} + پارکینگ {r.storageFeeToman.toLocaleString('fa-IR')})
+                            </div>
+                          </div>
+                          <div className="flex items-center gap-1">
+                            {r.status === 'impounded' && (
+                              <button
+                                onClick={() => {
+                                  saveTow(towRecords.map((x) => (x.id === r.id ? { ...x, status: 'released_paid' } : x)));
+                                  onToast(`خودرو ${r.plate} از توقیفگاه ترخیص شد`);
+                                }}
+                                className="px-2 py-1 rounded bg-emerald-700 text-white font-bold"
+                              >
+                                پرداخت و ترخیص
+                              </button>
+                            )}
+                            <button
+                              onClick={() => {
+                                const html = buildTowReceiptPrintHtml(r);
+                                const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
+                                const url = URL.createObjectURL(blob);
+                                window.open(url, '_blank', 'noopener');
+                                setTimeout(() => URL.revokeObjectURL(url), 60_000);
+                              }}
+                              className="px-2 py-1 rounded bg-slate-900 text-white font-bold"
+                            >
+                              چاپ قبض
+                            </button>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                {/* Heavy-Lift Crane Logistics Planner */}
+                <div className="rounded-xl border border-amber-300 bg-amber-50/50 p-3 space-y-2">
+                  <div className="font-extrabold text-amber-950">برنامه‌ریز حمل و نصب با جرثقیل سنگین (پل عابر / بیلبورد / تلویزیون شهری)</div>
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[10px]">
+                    <label>وزن بار (تن)<input type="number" min={1} max={120} value={craneWeightT} onChange={(e) => setCraneWeightT(Math.max(1, Number(e.target.value) || 1))} className="w-full mt-0.5 rounded border border-amber-300 bg-white px-2 py-1" /></label>
+                    <label>شعاع کار (متر)<input type="number" min={4} max={50} value={craneRadiusM} onChange={(e) => setCraneRadiusM(Math.max(4, Number(e.target.value) || 4))} className="w-full mt-0.5 rounded border border-amber-300 bg-white px-2 py-1" /></label>
+                    <label>ارتفاع بار روی تریلی (m)<input type="number" step={0.1} min={2} max={7} value={craneTransportH} onChange={(e) => setCraneTransportH(Math.max(2, Number(e.target.value) || 4))} className="w-full mt-0.5 rounded border border-amber-300 bg-white px-2 py-1" /></label>
+                    <label>تعداد شیفت شب<input type="number" min={1} max={10} value={craneShifts} onChange={(e) => setCraneShifts(Math.max(1, Number(e.target.value) || 1))} className="w-full mt-0.5 rounded border border-amber-300 bg-white px-2 py-1" /></label>
+                  </div>
+                  <div className="flex flex-wrap items-center justify-between gap-2 bg-white border border-amber-200 rounded-lg p-2 text-[10px]">
+                    <div>
+                      پیشنهاد: <b>جرثقیل {cranePlan.recommendedCraneTons} تن</b> · مسدودی جک‌ها: <b>{cranePlan.outriggerBlockedWidthM}m</b> · تریلی: <b>{cranePlan.trailerCount}</b> · تداخل ارتفاع مسیر: <b>{cranePlan.clearanceConflicts.length}</b> · برآورد کل: <b>{(cranePlan.estimatedCostToman / 1e6).toFixed(1)} م.ت</b>
+                    </div>
+                    <button
+                      onClick={() => {
+                        const target = towEdgeId || edgeIds[0];
+                        if (!target) return;
+                        const wz = buildCraneWorkZone(target, 20, 35, cranePlan);
+                        onUpdateNetwork((d) => {
+                          const ed = d.edges[target];
+                          if (ed) ed.workZones = [...(ed.workZones ?? []), wz];
+                        }, true);
+                        onToast(`کارگاه شبانه جرثقیل ${cranePlan.recommendedCraneTons} تن روی معبر ثبت شد`);
+                      }}
+                      className="px-2.5 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-bold"
+                    >
+                      + ایجاد کارگاه جرثقیل روی نقشه
+                    </button>
+                  </div>
+                </div>
+
+                {/* Urban Structures Safety & ROI Quick Audit */}
+                <div className="rounded-xl border border-indigo-200 bg-indigo-50/40 p-3 space-y-2">
+                  <div className="font-extrabold text-indigo-950">نمونه ممیزی ایمنی و بازده اقتصادی (پل عابر / تلویزیون شهری LED)</div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    {sampleStructures.map((st) => {
+                      const a = auditUrbanStructure(st);
+                      return (
+                        <div key={st.id} className="rounded-lg bg-white border border-indigo-200 p-2 space-y-1 text-[10px]">
+                          <div className="font-extrabold text-slate-900">{a.title}</div>
+                          <div className="text-emerald-800">
+                            سود خالص سالانه: <b>{(a.annualNetRoiToman / 1e6).toFixed(0)} م.ت</b>{a.paybackYears ? ` · بازگشت سرمایه: ${a.paybackYears} سال` : ''}
+                          </div>
+                          {a.warnings.map((w, i) => (
+                            <div key={i} className="text-rose-700">⚠️ {w}</div>
+                          ))}
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
               </div>
             );
           })()}
