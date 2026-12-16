@@ -1079,6 +1079,11 @@ export const UrbanFrictionModal: React.FC<UrbanFrictionModalProps> = ({
                             onUpdateNetwork((d) => {
                               d.urbanStructures = [...(d.urbanStructures ?? []), st];
                             }, true);
+                            fetch('/api/urban-structures', {
+                              method: 'POST',
+                              headers: { 'Content-Type': 'application/json' },
+                              body: JSON.stringify(st),
+                            }).catch(() => {});
                             onToast(`${st.title} روی نقشه و فهرست‌بهای v3 اضافه شد`);
                           }}
                           className="px-2 py-1 rounded-lg bg-indigo-700 hover:bg-indigo-800 text-white font-bold"
@@ -1103,12 +1108,18 @@ export const UrbanFrictionModal: React.FC<UrbanFrictionModalProps> = ({
                               <div className="flex items-center gap-1 shrink-0">
                                 {st.kind === 'ped_overpass' && st.hasEscalator && (
                                   <button
-                                    onClick={() =>
+                                    onClick={() => {
+                                      const nextState = st.escalatorOperational === false;
                                       onUpdateNetwork((d) => {
                                         const item = d.urbanStructures?.find((x) => x.id === st.id);
-                                        if (item) item.escalatorOperational = !item.escalatorOperational;
-                                      }, false)
-                                    }
+                                        if (item) item.escalatorOperational = nextState;
+                                      }, false);
+                                      fetch(`/api/urban-structures/${encodeURIComponent(st.id)}`, {
+                                        method: 'PATCH',
+                                        headers: { 'Content-Type': 'application/json' },
+                                        body: JSON.stringify({ escalatorOperational: nextState }),
+                                      }).catch(() => {});
+                                    }}
                                     className={`px-1.5 py-0.5 rounded text-[9px] font-bold ${
                                       st.escalatorOperational === false ? 'bg-rose-100 text-rose-800' : 'bg-emerald-100 text-emerald-800'
                                     }`}
@@ -1124,11 +1135,12 @@ export const UrbanFrictionModal: React.FC<UrbanFrictionModalProps> = ({
                                   <MapPin className="w-3 h-3" />
                                 </button>
                                 <button
-                                  onClick={() =>
+                                  onClick={() => {
                                     onUpdateNetwork((d) => {
                                       d.urbanStructures = (d.urbanStructures ?? []).filter((x) => x.id !== st.id);
-                                    }, true)
-                                  }
+                                    }, true);
+                                    fetch(`/api/urban-structures/${encodeURIComponent(st.id)}`, { method: 'DELETE' }).catch(() => {});
+                                  }}
                                   className="p-1 rounded bg-rose-50 text-rose-700 hover:bg-rose-100"
                                 >
                                   <Trash2 className="w-3 h-3" />

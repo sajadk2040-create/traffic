@@ -55,6 +55,7 @@ const memStore = {
   wallets: {},
   walletLedger: [],
   towRecords: [],
+  urbanStructures: [],
   systemPolicy: {
     publicReportRateLimitPerHour: Number(process.env.PUBLIC_RATE_LIMIT_PER_HOUR ?? 30),
     publicReportBurstPerMin: 10,
@@ -1228,6 +1229,78 @@ const server = http.createServer(async (req, res) => {
         detail: `ترخیص خودرو ${rec.plate} با کد ${rec.releaseCode ?? rec.id}`,
       });
       return sendJson(res, 200, { ok: true, item: rec }, {}, req);
+    }
+
+    // Phase BW: Urban Structures CRUD API (Overpasses, Billboards, LED Walls, Live VMS)
+    const ALLOWED_STRUCT_KINDS = new Set(['ped_overpass', 'billboard', 'urban_led_wall', 'vms_sign']);
+    if (url.pathname === '/api/urban-structures' && req.method === 'GET') {
+      const qKind = url.searchParams.get('kind');
+      const qEdge = url.searchParams.get('edgeId');
+      let list = memStore.urbanStructures.filter((x) => x.tenantId === tenantId);
+      if (qKind) list = list.filter((x) => x.kind === qKind);
+      if (qEdge) list = list.filter((x) => x.edgeId === qEdge);
+      return sendJson(res, 200, { tenantId, count: list.length, items: list });
+    }
+
+    if (url.pathname === '/api/urban-structures' && req.method === 'POST') {
+      const body = await readBody(req);
+      if (!ALLOWED_STRUCT_KINDS.has(String(body?.kind ?? '')) || !body?.edgeId || !body?.title) {
+        return sendJson(res, 400, { error: 'valid kind, edgeId and title are required' }, {}, req);
+      }
+      const item = {
+        ...body,
+        id: String(body.id ?? `st_${crypto.randomBytes(4).toString('hex')}`),
+        tenantId,
+        createdAtIso: body.createdAtIso ?? new Date().toISOString(),
+      };
+      memStore.urbanStructures.unshift(item);
+      pushAudit({
+        tenantId,
+        severity: 'info',
+        category: 'admin',
+        action: 'urban_structure_created',
+        actorRole: roleId,
+        ipAddr,
+        detail: `ثبت سازه شهری ${item.kind}: ${item.title} روی ${item.edgeId}`,
+      });
+      return sendJson(res, 201, { ok: true, item }, {}, req);
+    }
+
+    const stItemMatch = url.pathname.match(/^\/api\/urban-structures\/([^/]+)$/);
+    if (stItemMatch && req.method === 'PATCH') {
+      const item = memStore.urbanStructures.find((x) => x.id === stItemMatch[1] && x.tenantId === tenantId);
+      if (!item) return sendJson(res, 404, { error: 'Urban structure not found' }, {}, req);
+      const body = await readBody(req);
+      for (const k of ['title', 'clearanceM', 'escalatorOperational', 'elevatorOperational', 'nightBrightnessPct', 'distanceToSignalM']) {
+        if (k in (body ?? {})) item[k] = body[k];
+      }
+      item.updatedAtIso = new Date().toISOString();
+      pushAudit({
+        tenantId,
+        severity: 'info',
+        category: 'admin',
+        action: 'urban_structure_updated',
+        actorRole: roleId,
+        ipAddr,
+        detail: `به‌روزرسانی سازه شهری ${item.id}`,
+      });
+      return sendJson(res, 200, { ok: true, item }, {}, req);
+    }
+
+    if (stItemMatch && req.method === 'DELETE') {
+      const idx = memStore.urbanStructures.findIndex((x) => x.id === stItemMatch[1] && x.tenantId === tenantId);
+      if (idx === -1) return sendJson(res, 404, { error: 'Urban structure not found' }, {}, req);
+      const [removed] = memStore.urbanStructures.splice(idx, 1);
+      pushAudit({
+        tenantId,
+        severity: 'info',
+        category: 'admin',
+        action: 'urban_structure_deleted',
+        actorRole: roleId,
+        ipAddr,
+        detail: `حذف سازه شهری ${removed.id} (${removed.title})`,
+      });
+      return sendJson(res, 200, { ok: true, removedId: removed.id }, {}, req);
     }
 
     return sendJson(res, 404, { error: 'Not found', path: url.pathname });
