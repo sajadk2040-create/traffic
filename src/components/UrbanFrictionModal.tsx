@@ -974,6 +974,11 @@ export const UrbanFrictionModal: React.FC<UrbanFrictionModalProps> = ({
                         });
                         if (!res.ok) return onToast(res.error);
                         saveTow([res.record, ...towRecords]);
+                        fetch('/api/tow-away', {
+                          method: 'POST',
+                          headers: { 'Content-Type': 'application/json' },
+                          body: JSON.stringify(res.record),
+                        }).catch(() => {});
                         onToast(`قبض ${res.record.releaseCode} ثبت شد — مقصد: ${res.record.impoundLotName}`);
                       }}
                       className="mr-auto px-3 py-1.5 rounded-lg bg-rose-700 hover:bg-rose-800 text-white font-bold"
@@ -1007,6 +1012,7 @@ export const UrbanFrictionModal: React.FC<UrbanFrictionModalProps> = ({
                               <button
                                 onClick={() => {
                                   saveTow(towRecords.map((x) => (x.id === r.id ? { ...x, status: 'released_paid' } : x)));
+                                  fetch(`/api/tow-away/${encodeURIComponent(r.id)}/release`, { method: 'POST' }).catch(() => {});
                                   onToast(`خودرو ${r.plate} از توقیفگاه ترخیص شد`);
                                 }}
                                 className="px-2 py-1 rounded bg-emerald-700 text-white font-bold"

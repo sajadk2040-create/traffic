@@ -54,6 +54,7 @@ const memStore = {
   parkingReservations: [],
   wallets: {},
   walletLedger: [],
+  towRecords: [],
   systemPolicy: {
     publicReportRateLimitPerHour: Number(process.env.PUBLIC_RATE_LIMIT_PER_HOUR ?? 30),
     publicReportBurstPerMin: 10,
@@ -1177,6 +1178,56 @@ const server = http.createServer(async (req, res) => {
         createdAtIso: acct.updatedAtIso,
       });
       return sendJson(res, 200, { ok: true, code: r.code, isGrace, walletCreditToman: walletCredit, operatorFeeToman: operatorFee, wallet: acct });
+    }
+
+    // Phase BU: Tow-Away & Municipal Impound Lot APIs
+    if (url.pathname === '/api/tow-away' && req.method === 'GET') {
+      const qPlate = String(url.searchParams.get('plate') ?? '').replace(/[\s\-_]/g, '').toLowerCase();
+      let list = memStore.towRecords.filter((x) => x.tenantId === tenantId);
+      if (qPlate) list = list.filter((x) => String(x.plate ?? '').replace(/[\s\-_]/g, '').toLowerCase().includes(qPlate));
+      return sendJson(res, 200, { tenantId, count: list.length, items: list.slice(0, 60) });
+    }
+
+    if (url.pathname === '/api/tow-away' && req.method === 'POST') {
+      const body = await readBody(req);
+      if (!body?.plate || !body?.photoEvidenceAttached) {
+        return sendJson(res, 400, { error: 'plate and photoEvidenceAttached are required' }, {}, req);
+      }
+      const rec = {
+        ...body,
+        id: String(body.id ?? `tow_${crypto.randomBytes(4).toString('hex')}`),
+        tenantId,
+        createdAtIso: body.createdAtIso ?? new Date().toISOString(),
+      };
+      memStore.towRecords.unshift(rec);
+      pushAudit({
+        tenantId,
+        severity: 'info',
+        category: 'admin',
+        action: 'tow_away_registered',
+        actorRole: roleId,
+        ipAddr,
+        detail: `ثبت انتقال/توقیف خودرو ${rec.plate} (${rec.releaseCode ?? rec.id})`,
+      });
+      return sendJson(res, 201, { ok: true, item: rec }, {}, req);
+    }
+
+    const towRelMatch = url.pathname.match(/^\/api\/tow-away\/([^/]+)\/release$/);
+    if (towRelMatch && req.method === 'POST') {
+      const rec = memStore.towRecords.find((x) => x.id === towRelMatch[1] && x.tenantId === tenantId);
+      if (!rec) return sendJson(res, 404, { error: 'Tow record not found' }, {}, req);
+      rec.status = 'released_paid';
+      rec.releasedAtIso = new Date().toISOString();
+      pushAudit({
+        tenantId,
+        severity: 'info',
+        category: 'finance',
+        action: 'tow_away_released',
+        actorRole: roleId,
+        ipAddr,
+        detail: `ترخیص خودرو ${rec.plate} با کد ${rec.releaseCode ?? rec.id}`,
+      });
+      return sendJson(res, 200, { ok: true, item: rec }, {}, req);
     }
 
     return sendJson(res, 404, { error: 'Not found', path: url.pathname });

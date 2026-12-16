@@ -145,6 +145,11 @@ import {
 } from '../sim/smartParking';
 import { detectActiveCrisisSnapshot } from '../sim/crisisMode';
 import {
+  buildTowReceiptPrintHtml,
+  lookupImpoundedCarByPlate,
+  type TowAwayRecord,
+} from '../sim/urbanStructures';
+import {
   cancelReservationToWallet,
   computeReservationDeposit,
   loadWalletState,
@@ -311,6 +316,9 @@ export const DriverNavigatorModal: React.FC<DriverNavigatorModalProps> = ({
   const [carNote, setCarNote] = useState('');
   const [wallet, setWallet] = useState<ParkingWalletState>(() => loadWalletState());
   const [walletSyncStatus, setWalletSyncStatus] = useState<'local' | 'synced' | 'offline'>('local');
+  const [towLookupPlate, setTowLookupPlate] = useState('');
+  const [towLookupResults, setTowLookupResults] = useState<TowAwayRecord[]>([]);
+  const [towLookupDone, setTowLookupDone] = useState(false);
 
   // Phase BO: Reconcile credit wallet from backend API when available (graceful offline fallback)
   useEffect(() => {
@@ -2337,6 +2345,71 @@ export const DriverNavigatorModal: React.FC<DriverNavigatorModalProps> = ({
                       </button>
                     </div>
                   )}
+                </div>
+
+                {/* Phase BU: Citizen "خودرویم توقیف شده؟" Inquiry (API + Local Fallback) */}
+                <div className={`rounded-xl border p-2.5 space-y-1.5 ${cardCls}`}>
+                  <div className="font-extrabold text-[9.5px]">🏗️ خودرویم با جرثقیل منتقل شده؟ (استعلام پلاک)</div>
+                  <div className="flex items-center gap-1.5">
+                    <input
+                      value={towLookupPlate}
+                      onChange={(e) => setTowLookupPlate(e.target.value)}
+                      placeholder="پلاک خودرو (مثلاً ۶۲ب۳۱۴-۶۳)"
+                      className="flex-1 rounded-lg border border-slate-300 bg-white px-2 py-1 text-[9px]"
+                    />
+                    <button
+                      onClick={() => {
+                        const q = towLookupPlate.trim();
+                        if (!q) return;
+                        fetch(`/api/tow-away?plate=${encodeURIComponent(q)}`)
+                          .then((r) => (r.ok ? r.json() : null))
+                          .then((data) => {
+                            if (data?.items && Array.isArray(data.items) && data.items.length > 0) {
+                              setTowLookupResults(data.items as TowAwayRecord[]);
+                              setTowLookupDone(true);
+                              return;
+                            }
+                            throw new Error('fallback');
+                          })
+                          .catch(() => {
+                            try {
+                              const raw = localStorage.getItem('shiraz_tow_records_v1');
+                              const localArr = raw ? (JSON.parse(raw) as TowAwayRecord[]) : [];
+                              setTowLookupResults(lookupImpoundedCarByPlate(localArr, q));
+                            } catch {
+                              setTowLookupResults([]);
+                            }
+                            setTowLookupDone(true);
+                          });
+                      }}
+                      className="px-2.5 py-1 rounded-lg bg-rose-700 text-white font-bold text-[8.8px] shrink-0"
+                    >
+                      استعلام
+                    </button>
+                  </div>
+                  {towLookupDone && towLookupResults.length === 0 && (
+                    <div className="text-[8.6px] text-emerald-700 font-bold">هیچ پرونده انتقال با جرثقیل برای این پلاک ثبت نشده است.</div>
+                  )}
+                  {towLookupResults.map((r) => (
+                    <div key={r.id} className="rounded-lg bg-rose-50 border border-rose-200 p-2 text-[8.8px] flex items-center justify-between gap-2 text-rose-950">
+                      <div className="min-w-0">
+                        <div className="font-extrabold truncate">{r.impoundLotName} · {r.releaseCode}</div>
+                        <div className="opacity-85">جمع: <b>{Number(r.totalDueToman ?? 0).toLocaleString('fa-IR')} تومان</b> · {r.status === 'released_paid' ? 'ترخیص‌شده' : 'در پارکینگ توقیفی'}</div>
+                      </div>
+                      <button
+                        onClick={() => {
+                          const html = buildTowReceiptPrintHtml(r);
+                          const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
+                          const url = URL.createObjectURL(blob);
+                          window.open(url, '_blank', 'noopener');
+                          setTimeout(() => URL.revokeObjectURL(url), 60_000);
+                        }}
+                        className="px-2 py-1 rounded bg-slate-900 text-white font-bold shrink-0"
+                      >
+                        قبض
+                      </button>
+                    </div>
+                  ))}
                 </div>
 
                 {activeRes.length > 0 && (

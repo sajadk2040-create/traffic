@@ -122,7 +122,43 @@ async function runBackendChecks() {
     const mTxt = await (await fetch(`${base}/metrics`)).text();
     assert.ok(mTxt.includes('traffic_wallet_accounts_total 1'));
     assert.ok(mTxt.includes('traffic_http_requests_total'));
-    console.log('✓ backend security, hash-chain, wallet idempotency & /metrics OK');
+
+    // 6) Phase BU: Tow-Away backend APIs (reject without photo, create, plate lookup, release & hash-chain still valid)
+    const badTow = await fetch(`${base}/api/tow-away`, {
+      method: 'POST',
+      headers: authHdr,
+      body: JSON.stringify({ plate: '62ب314-63', photoEvidenceAttached: false }),
+    });
+    assert.equal(badTow.status, 400);
+    const createdTow = await (
+      await fetch(`${base}/api/tow-away`, {
+        method: 'POST',
+        headers: authHdr,
+        body: JSON.stringify({
+          id: 'tow_smoke_1',
+          releaseCode: 'REL-998877',
+          plate: '62ب314-63',
+          edgeId: 'e1',
+          reason: 'no_stopping_tow_zone',
+          status: 'impounded',
+          photoEvidenceAttached: true,
+          impoundLotName: 'توقیفگاه مرکزی',
+          totalDueToman: 1155000,
+        }),
+      })
+    ).json();
+    assert.equal(createdTow.ok, true);
+    const qTow = await (await fetch(`${base}/api/tow-away?plate=62ب314`, { headers: authHdr })).json();
+    assert.equal(qTow.count, 1);
+    const relTow = await (
+      await fetch(`${base}/api/tow-away/tow_smoke_1/release`, { method: 'POST', headers: authHdr })
+    ).json();
+    assert.equal(relTow.ok, true);
+    assert.equal(relTow.item.status, 'released_paid');
+    const v2 = await (await fetch(`${base}/api/audit-logs/verify`, { headers: { Cookie: cookiePair } })).json();
+    assert.equal(v2.ok, true);
+
+    console.log('✓ backend security, hash-chain, wallet idempotency, tow-away & /metrics OK');
   } finally {
     srv.kill('SIGTERM');
     await new Promise((res) => srv.once('exit', res));

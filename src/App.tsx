@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
 import { enqueueOfflineItem, flushOfflineQueue } from './sim/offlineQueue';
 import {
   commitMapDrawSession,
@@ -130,7 +130,7 @@ import {
   type RoadLoopSnapshot,
 } from './sim/precisionGeom';
 import { PrecisionGeomPanel } from './components/PrecisionGeomPanel';
-import { ExecPlanModal } from './components/ExecPlanModal';
+const ExecPlanModal = lazy(() => import('./components/ExecPlanModal').then((m) => ({ default: m.ExecPlanModal })));
 import { TopHud } from './components/TopHud';
 import { SwUpdateBanner } from './components/SwUpdateBanner';
 import { Toolbar } from './components/Toolbar';
@@ -139,17 +139,17 @@ import { InspectorPanel } from './components/InspectorPanel';
 import { ServiceRoadDesigner, type ServicePickState } from './components/ServiceRoadDesigner';
 import { AnalyticsDrawer } from './components/AnalyticsDrawer';
 import { LayersPanel } from './components/LayersPanel';
-import { ComplianceInspectorModal } from './components/ComplianceInspectorModal';
-import { GovernanceCenterModal } from './components/GovernanceCenterModal';
-import { OperationsLabModal } from './components/OperationsLabModal';
+const ComplianceInspectorModal = lazy(() => import('./components/ComplianceInspectorModal').then((m) => ({ default: m.ComplianceInspectorModal })));
+const GovernanceCenterModal = lazy(() => import('./components/GovernanceCenterModal').then((m) => ({ default: m.GovernanceCenterModal })));
+const OperationsLabModal = lazy(() => import('./components/OperationsLabModal').then((m) => ({ default: m.OperationsLabModal })));
 import { ContextualEdgeBar } from './components/ContextualEdgeBar';
 import { CommandPalette, TisAndFinanceModal } from './components/TisAndPaletteModal';
-import { FacilitiesModal } from './components/FacilitiesModal';
-import { GradeLoopsModal } from './components/GradeLoopsModal';
-import { SecurityAdminModal } from './components/SecurityAdminModal';
+const FacilitiesModal = lazy(() => import('./components/FacilitiesModal').then((m) => ({ default: m.FacilitiesModal })));
+const GradeLoopsModal = lazy(() => import('./components/GradeLoopsModal').then((m) => ({ default: m.GradeLoopsModal })));
+const SecurityAdminModal = lazy(() => import('./components/SecurityAdminModal').then((m) => ({ default: m.SecurityAdminModal })));
 import { PortalEntryModal } from './components/PortalEntryModal';
-import { PricingAndAcademicModal } from './components/PricingAndAcademicModal';
-import { UrbanFrictionModal } from './components/UrbanFrictionModal';
+const PricingAndAcademicModal = lazy(() => import('./components/PricingAndAcademicModal').then((m) => ({ default: m.PricingAndAcademicModal })));
+const UrbanFrictionModal = lazy(() => import('./components/UrbanFrictionModal').then((m) => ({ default: m.UrbanFrictionModal })));
 import type { GradeLoopPreviewGeometry } from './sim/gradeLoops';
 import { moveTransitStopToStation } from './sim/transit';
 import { SERVICE_FACILITY_META, createServiceFacility } from './sim/serviceFacilities';
@@ -4644,6 +4644,8 @@ export default function App() {
         </div>
       )}
 
+      {/* Phase BU: Lazy-loaded heavy modals wrapped in single Suspense boundary for fast mobile load */}
+      <Suspense fallback={null}>
       {/* Printable Contractor Execution Plan Sheet (A3 / A4 PDF, SVG, DXF, CSV) */}
       {execPlanOpen && (() => {
         const rect = canvasRef.current?.getBoundingClientRect();
@@ -4931,6 +4933,7 @@ export default function App() {
         }}
         onToast={showToast}
       />
+      </Suspense>
 
       {/* Phase AI: Global Command Palette (Ctrl+K) */}
       <CommandPalette
