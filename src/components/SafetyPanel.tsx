@@ -21,13 +21,17 @@ import {
   importBlackspotsCsv,
 } from '../sim/safetyReports';
 import {
+  BOQ_CATEGORY_META,
   BOQ_UNIT_RATES,
   buildPrintableBoqHtml,
   estimateNetworkBoq,
+  exportBoqCatalogCsv,
   exportBoqCsv,
   getEffectiveBoqRates,
+  importBoqCatalogCsv,
   resetCustomBoqRates,
   saveCustomBoqRate,
+  type BoqCategory,
   type BoqItemKind,
 } from '../sim/boqEstimator';
 import {
@@ -72,17 +76,28 @@ export const SafetyPanel: React.FC<SafetyPanelProps> = ({
   const [auditMsgs, setAuditMsgs] = useState<Array<{ pathId: string; name: string; issues: string[] }>>([]);
   const [boqCrews, setBoqCrews] = useState(2);
   const [boqMult, setBoqMult] = useState(1.0);
+  const [boqCategory, setBoqCategory] = useState<'all' | BoqCategory>('all');
+  const [boqVatPct, setBoqVatPct] = useState(10);
+  const [boqBaseline, setBoqBaseline] = useState(false);
   const [rateTick, setRateTick] = useState(0);
-  const [editRateKind, setEditRateKind] = useState<BoqItemKind>("plastic_bollard");
+  const [editRateKind, setEditRateKind] = useState<BoqItemKind>("flexible_cylinder");
   const [budgetM, setBudgetM] = useState(1500);
   const [budgetAlloc, setBudgetAlloc] = useState<BudgetAllocationResult | null>(null);
   const [shiftMode, setShiftMode] = useState<"day" | "night">("night");
   const [pciAudit, setPciAudit] = useState<CityPciAuditRow[]>([]);
   const csvInputRef = useRef<HTMLInputElement>(null);
+  const boqCsvInputRef = useRef<HTMLInputElement>(null);
 
   const cityBoq = useMemo(
-    () => estimateNetworkBoq(net, { crewCount: boqCrews, priceMultiplier: boqMult, includeBaselineMarkings: false }),
-    [net.edges, boqCrews, boqMult, rateTick]
+    () =>
+      estimateNetworkBoq(net, {
+        crewCount: boqCrews,
+        priceMultiplier: boqMult,
+        vatPct: boqVatPct,
+        includeBaselineMarkings: boqBaseline,
+        categoryFilter: boqCategory,
+      }),
+    [net.edges, boqCrews, boqMult, boqVatPct, boqBaseline, boqCategory, rateTick]
   );
 
   const analysis = useMemo(() => analyzeBlackspots(net), [net.blackspots, net.edges]);
@@ -366,15 +381,48 @@ export const SafetyPanel: React.FC<SafetyPanelProps> = ({
                 className="w-12 rounded border border-teal-300 px-1 py-0.5 text-center bg-white"
               />
             </label>
+            <label className="flex items-center gap-1">
+              <span>ارزش افزوده٪:</span>
+              <input
+                type="number"
+                min={0}
+                max={25}
+                value={boqVatPct}
+                onChange={(e) => setBoqVatPct(Math.max(0, Math.min(25, Number(e.target.value) || 0)))}
+                className="w-10 rounded border border-teal-300 px-1 py-0.5 text-center bg-white"
+              />
+            </label>
             <span className="mr-auto font-bold text-slate-700">{cityBoq.estimatedCalendarDays} روز ({cityBoq.totalPersonDays} نفر-روز)</span>
           </div>
+          <div className="flex flex-wrap items-center gap-1.5 text-[8.3px]">
+            <select
+              value={boqCategory}
+              onChange={(e) => setBoqCategory(e.target.value as 'all' | BoqCategory)}
+              className="flex-1 min-w-[120px] rounded border border-teal-300 px-1 py-0.5 bg-white"
+            >
+              <option value="all">همه دسته‌ها ({Object.keys(BOQ_UNIT_RATES).length} ردیف)</option>
+              {(Object.keys(BOQ_CATEGORY_META) as BoqCategory[]).map((cat) => (
+                <option key={cat} value={cat}>{BOQ_CATEGORY_META[cat].label}</option>
+              ))}
+            </select>
+            <label className="flex items-center gap-1 cursor-pointer text-teal-950 font-bold">
+              <input type="checkbox" checked={boqBaseline} onChange={(e) => setBoqBaseline(e.target.checked)} />
+              خط‌کشی و جدول پایه
+            </label>
+          </div>
+          {cityBoq.items.length > 0 && (
+            <div className="flex flex-wrap items-center justify-between text-[8px] text-slate-700 bg-white/80 rounded px-1.5 py-0.5 border border-teal-100">
+              <span>پرت مصالح: <b>{(cityBoq.wasteTotalToman / 1e6).toFixed(2)} م.ت</b></span>
+              <span>نگهداری سالانه (LCC): <b>{(cityBoq.annualMaintenanceTotalToman / 1e6).toFixed(2)} م.ت/سال</b></span>
+            </div>
+          )}
           {cityBoq.items.length === 0 ? (
-            <div className="text-[8.4px] text-slate-500">با افزودن خط‌کشی، جداکننده پلاستیکی یا وضعیت روشنایی معابر، متره خودکار محاسبه می‌شود.</div>
+            <div className="text-[8.4px] text-slate-500">با افزودن تابلو، خط‌کشی، عابر پیاده، کارگاه یا جداکننده، متره خودکار محاسبه می‌شود.</div>
           ) : (
-            <div className="space-y-0.5 max-h-24 overflow-y-auto studio-scroll text-[8.4px]">
+            <div className="space-y-0.5 max-h-28 overflow-y-auto studio-scroll text-[8.4px]">
               {cityBoq.items.map((it) => (
-                <div key={it.kind} className="flex items-center justify-between border-b border-teal-100 pb-0.5">
-                  <span className="truncate">{it.label} ({it.quantity} {it.unit})</span>
+                <div key={it.kind} className="flex items-center justify-between border-b border-teal-100 pb-0.5 gap-1">
+                  <span className="truncate" title={`${it.code} · ${it.spec}`}>{it.code} · {it.label} ({it.quantity} {it.unit})</span>
                   <span className="shrink-0 font-bold">{(it.subtotalToman / 1e6).toFixed(2)} م.ت</span>
                 </div>
               ))}
@@ -384,8 +432,10 @@ export const SafetyPanel: React.FC<SafetyPanelProps> = ({
             <button
               onClick={() => {
                 const html = buildPrintableBoqHtml(cityBoq);
-                const w = window.open('', '_blank');
-                if (w) { w.document.write(html); w.document.close(); }
+                const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
+                const url = URL.createObjectURL(blob);
+                window.open(url, '_blank', 'noopener');
+                setTimeout(() => URL.revokeObjectURL(url), 60_000);
               }}
               className="py-1 rounded bg-teal-700 hover:bg-teal-800 text-white font-bold text-[8.6px]"
             >
@@ -399,19 +449,52 @@ export const SafetyPanel: React.FC<SafetyPanelProps> = ({
             </button>
           </div>
 
-          {/* Phase P: Editable Municipal Unit Price Override (localStorage) */}
+          {/* Phase P / BR: Editable Municipal Unit Price Override + CSV Catalog Import/Export */}
           {(() => {
             const effRate = getEffectiveBoqRates()[editRateKind];
             return (
               <div className="rounded bg-white border border-teal-200 p-1.5 space-y-1 text-[8.3px]">
-                <div className="flex items-center justify-between font-bold text-slate-800">
-                  <span>ویرایشگر فهرست‌بها (ذخیره محلی)</span>
-                  <button
-                    onClick={() => { resetCustomBoqRates(); setRateTick((t) => t + 1); onToast?.("فهرست‌بها به مقادیر پیش‌فرض بازگشت"); }}
-                    className="text-rose-700 underline"
-                  >
-                    بازنشانی
-                  </button>
+                <div className="flex items-center justify-between gap-1 font-bold text-slate-800">
+                  <span>فهرست‌بها v2 ({effRate.code})</span>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      onClick={() => {
+                        downloadTextFile('shiraz_boq_catalog_v2.csv', exportBoqCatalogCsv(), 'text/csv;charset=utf-8;');
+                        onToast?.('فایل CSV کل فهرست‌بها دانلود شد');
+                      }}
+                      className="text-teal-700 underline"
+                    >
+                      خروجی
+                    </button>
+                    <button
+                      onClick={() => boqCsvInputRef.current?.click()}
+                      className="text-indigo-700 underline"
+                    >
+                      بارگذاری
+                    </button>
+                    <button
+                      onClick={() => { resetCustomBoqRates(); setRateTick((t) => t + 1); onToast?.("فهرست‌بها به مقادیر پیش‌فرض بازگشت"); }}
+                      className="text-rose-700 underline"
+                    >
+                      بازنشانی
+                    </button>
+                    <input
+                      ref={boqCsvInputRef}
+                      type="file"
+                      accept=".csv,text/csv"
+                      className="hidden"
+                      onChange={(e) => {
+                        const f = e.target.files?.[0];
+                        if (!f) return;
+                        f.text().then((txt) => {
+                          const res = importBoqCatalogCsv(txt);
+                          setRateTick((t) => t + 1);
+                          onToast?.(`فهرست‌بها به‌روز شد (${res.updatedCount} ردیف، ${res.skippedCount} ردشده)`);
+                        });
+                        e.target.value = '';
+                      }}
+                    />
+                  </div>
                 </div>
                 <select
                   value={editRateKind}
@@ -419,12 +502,16 @@ export const SafetyPanel: React.FC<SafetyPanelProps> = ({
                   className="w-full rounded border border-slate-300 px-1 py-0.5 bg-white"
                 >
                   {(Object.keys(BOQ_UNIT_RATES) as BoqItemKind[]).map((k) => (
-                    <option key={k} value={k}>{BOQ_UNIT_RATES[k].label}</option>
+                    <option key={k} value={k}>{BOQ_UNIT_RATES[k].code} · {BOQ_UNIT_RATES[k].label}</option>
                   ))}
                 </select>
+                <div className="text-[7.7px] text-slate-500">{effRate.spec}</div>
                 <div className="grid grid-cols-3 gap-1">
                   <label className="text-[7.8px]">مصالح (ت)<input type="number" value={effRate.materialCostToman} onChange={(e) => { saveCustomBoqRate(editRateKind, { materialCostToman: Math.max(0, Number(e.target.value) || 0) }); setRateTick((t) => t + 1); }} className="w-full border rounded px-1" /></label>
                   <label className="text-[7.8px]">دستمزد (ت)<input type="number" value={effRate.laborCostToman} onChange={(e) => { saveCustomBoqRate(editRateKind, { laborCostToman: Math.max(0, Number(e.target.value) || 0) }); setRateTick((t) => t + 1); }} className="w-full border rounded px-1" /></label>
+                  <label className="text-[7.8px]">ماشین‌آلات (ت)<input type="number" value={effRate.equipmentCostToman} onChange={(e) => { saveCustomBoqRate(editRateKind, { equipmentCostToman: Math.max(0, Number(e.target.value) || 0) }); setRateTick((t) => t + 1); }} className="w-full border rounded px-1" /></label>
+                  <label className="text-[7.8px]">پرت ٪<input type="number" value={effRate.wasteFactorPct} onChange={(e) => { saveCustomBoqRate(editRateKind, { wasteFactorPct: Math.max(0, Math.min(30, Number(e.target.value) || 0)) }); setRateTick((t) => t + 1); }} className="w-full border rounded px-1" /></label>
+                  <label className="text-[7.8px]">عمر (ماه)<input type="number" value={effRate.usefulLifeMonths} onChange={(e) => { saveCustomBoqRate(editRateKind, { usefulLifeMonths: Math.max(1, Number(e.target.value) || 1) }); setRateTick((t) => t + 1); }} className="w-full border rounded px-1" /></label>
                   <label className="text-[7.8px]">راندمان/روز<input type="number" value={effRate.dailyOutputPerCrew} onChange={(e) => { saveCustomBoqRate(editRateKind, { dailyOutputPerCrew: Math.max(1, Number(e.target.value) || 1) }); setRateTick((t) => t + 1); }} className="w-full border rounded px-1" /></label>
                 </div>
               </div>

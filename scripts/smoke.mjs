@@ -142,6 +142,7 @@ import { runClientMigrations, exportFullClientBackupJson, restoreFullClientBacku
 import { applyCrisisMode, detectActiveCrisisSnapshot } from '${path.join(ROOT, 'src/sim/crisisMode.ts')}';
 import { evaluateWhatIfScenario } from '${path.join(ROOT, 'src/sim/whatIfSandbox.ts')}';
 import { buildWeeklyHotspotDigest, buildHotspotDigestPrintHtml } from '${path.join(ROOT, 'src/sim/hotspotDigest.ts')}';
+import { BOQ_UNIT_RATES, buildPrintableBoqHtml, estimateNetworkBoq, exportBoqCatalogCsv, exportBoqCsv, importBoqCatalogCsv } from '${path.join(ROOT, 'src/sim/boqEstimator.ts')}';
 
 function memStore() {
   const m = new Map<string, string>();
@@ -198,7 +199,40 @@ function memStore() {
   const d = buildWeeklyHotspotDigest(net, 18, 12);
   const html = buildHotspotDigestPrintHtml(d);
   assert.ok(!html.includes('<script>') && html.includes('dir="rtl"'));
-  console.log('✓ clientMigrations, crisisMode, whatIfSandbox & hotspotDigest OK');
+
+  // Phase BR: BOQ v2 catalog & full map-to-BOQ auto-counting
+  assert.equal(Object.keys(BOQ_UNIT_RATES).length, 33);
+  const boqNet: any = {
+    nodes: { n1: { id: 'n1', x: 0, y: 0 }, n2: { id: 'n2', x: 100, y: 0 } },
+    edges: {
+      e1: {
+        id: 'e1', from: 'n1', to: 'n2', lanesForward: 2, lanesBackward: 2, median: true, speedLimit: 50,
+        trafficSigns: [
+          { id: 's1', stationM: 10, kind: 'stop', side: 1, enabled: true },
+          { id: 's2', stationM: 20, kind: 'school_zone', side: 1, enabled: true },
+        ],
+        crosswalks: [{ id: 'cw1', stationM: 50, widthM: 4, pedFlowPerHour: 120, enabled: true }],
+        safetyFeatures: [{ id: 'sf1', kind: 'school_ahead_text', startM: 10, endM: 60, side: 0, enabled: true }],
+        workZones: [{ id: 'wz1', startM: 20, endM: 50, anchor: 'right_curb', offsetFromAnchorM: 0, blockedWidthM: 2, taperInM: 10, taperOutM: 10, barrier: 'cones', enabled: true }],
+        busLaneSegments: [{ id: 'bl1', startM: 0, endM: 50, dir: 'fwd', laneIndex: 0, hasPlasticSeparator: true, brokenGapStationsM: [15, 35], exclusive: true }],
+      },
+    },
+  };
+  const boq = estimateNetworkBoq(boqNet, { crewCount: 2, vatPct: 10, includeBaselineMarkings: true });
+  const hasKind = (k: string) => boq.items.some((i) => i.kind === k);
+  assert.ok(hasKind('regulatory_sign_post') && hasKind('warning_sign_post') && hasKind('crosswalk_zebra_thermo'));
+  assert.ok(hasKind('traffic_cone') && hasKind('solar_flashing_beacon') && hasKind('flexible_cylinder') && hasKind('road_text_marking'));
+  assert.ok(boq.wasteTotalToman > 0 && boq.vatToman > 0 && boq.annualMaintenanceTotalToman > 0);
+  const bCsv = exportBoqCsv(boq);
+  assert.ok(bCsv.startsWith('\\uFEFF') && bCsv.includes('TR-DL-05'));
+  const bHtml = buildPrintableBoqHtml(boq, 'گزارش <script>x</script>');
+  assert.ok(!bHtml.includes('<script>') && bHtml.includes('LCC'));
+  const catCsv = exportBoqCatalogCsv();
+  assert.ok(catCsv.includes('TR-DS-01') && catCsv.includes('TR-DL-04'));
+  const imp = importBoqCatalogCsv(catCsv);
+  assert.equal(imp.skippedCount, 0);
+
+  console.log('✓ clientMigrations, crisisMode, whatIfSandbox, hotspotDigest & BOQ v2 OK');
 })();
 `,
     );
