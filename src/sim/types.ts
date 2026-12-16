@@ -1,3 +1,5 @@
+import type { UrbanStructureAsset } from './urbanStructures';
+
 export type ElevationLevel = -1 | 0 | 1 | 2;
 
 export type RoadClass =
@@ -1193,6 +1195,8 @@ export interface ShirazNetwork {
   blackspots?: BlackspotRecord[];
   activePaths?: ActiveMobilityPath[];
   incidents?: RoadIncident[];
+  /** Phase BV: map-placed pedestrian overpasses, billboards, urban LED walls & live VMS signs */
+  urbanStructures?: UrbanStructureAsset[];
   /** Phase AD: Transit line inspectors, freight restriction zones, loading bays, digital permits & random pull-overs */
   inspectionPosts?: Record<string, InspectionPost>;
   inspectionReports?: InspectionReport[];

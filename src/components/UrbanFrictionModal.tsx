@@ -890,36 +890,6 @@ export const UrbanFrictionModal: React.FC<UrbanFrictionModalProps> = ({
               escortVehicles: craneWeightT >= 25 ? 2 : 1,
               edgeId: towEdgeId || edgeIds[0] || '',
             });
-            const sampleStructures: UrbanStructureAsset[] = [
-              {
-                id: 'st_ovp_1',
-                kind: 'ped_overpass',
-                title: 'پل عابر پیاده بلوار چمران (نمونه)',
-                edgeId: edgeIds[0] ?? '',
-                areaM2: 120,
-                clearanceM: 5.2,
-                weightTon: 42,
-                hasEscalator: true,
-                escalatorOperational: false,
-                monthlyAdRevenueToman: 95_000_000,
-                monthlyPowerMaintToman: 28_000_000,
-                installCostToman: 4_800_000_000,
-              },
-              {
-                id: 'st_led_1',
-                kind: 'urban_led_wall',
-                title: 'تلویزیون شهری تقاطع نمازی (نمونه)',
-                edgeId: edgeIds[0] ?? '',
-                areaM2: 36,
-                clearanceM: 6.5,
-                weightTon: 4.5,
-                nightBrightnessPct: 60,
-                distanceToSignalM: 28,
-                monthlyAdRevenueToman: 260_000_000,
-                monthlyPowerMaintToman: 42_000_000,
-                installCostToman: 3_100_000_000,
-              },
-            ];
             const filteredTow = towSearchPlate.trim()
               ? lookupImpoundedCarByPlate(towRecords, towSearchPlate)
               : towRecords;
@@ -1070,25 +1040,113 @@ export const UrbanFrictionModal: React.FC<UrbanFrictionModalProps> = ({
                   </div>
                 </div>
 
-                {/* Urban Structures Safety & ROI Quick Audit */}
+                {/* Phase BV: Live Map-Placed Urban Structures (Pedestrian Overpass, Billboard, Urban LED Wall & Live VMS) */}
                 <div className="rounded-xl border border-indigo-200 bg-indigo-50/40 p-3 space-y-2">
-                  <div className="font-extrabold text-indigo-950">نمونه ممیزی ایمنی و بازده اقتصادی (پل عابر / تلویزیون شهری LED)</div>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                    {sampleStructures.map((st) => {
-                      const a = auditUrbanStructure(st);
-                      return (
-                        <div key={st.id} className="rounded-lg bg-white border border-indigo-200 p-2 space-y-1 text-[10px]">
-                          <div className="font-extrabold text-slate-900">{a.title}</div>
-                          <div className="text-emerald-800">
-                            سود خالص سالانه: <b>{(a.annualNetRoiToman / 1e6).toFixed(0)} م.ت</b>{a.paybackYears ? ` · بازگشت سرمایه: ${a.paybackYears} سال` : ''}
-                          </div>
-                          {a.warnings.map((w, i) => (
-                            <div key={i} className="text-rose-700">⚠️ {w}</div>
-                          ))}
-                        </div>
-                      );
-                    })}
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="font-extrabold text-indigo-950">
+                      سازه‌های شهری روی نقشه ({(net.urbanStructures ?? []).length}) — متصل به متره v3 و نمایشگر VMS زنده
+                    </div>
+                    <div className="flex flex-wrap gap-1 text-[9.5px]">
+                      {(
+                        [
+                          { kind: 'ped_overpass', label: '+ پل عابر', areaM2: 70, clearanceM: 5.8, weightTon: 38, rev: 90e6, maint: 22e6, cost: 4200e6 },
+                          { kind: 'billboard', label: '+ بیلبورد', areaM2: 24, clearanceM: 6.2, weightTon: 4, rev: 55e6, maint: 6e6, cost: 720e6 },
+                          { kind: 'urban_led_wall', label: '+ تلویزیون LED', areaM2: 20, clearanceM: 6.5, weightTon: 3.5, rev: 180e6, maint: 32e6, cost: 2400e6 },
+                          { kind: 'vms_sign', label: '+ تابلوی VMS زنده', areaM2: 12, clearanceM: 6.2, weightTon: 2.5, rev: 0, maint: 8e6, cost: 550e6 },
+                        ] as const
+                      ).map((preset) => (
+                        <button
+                          key={preset.kind}
+                          onClick={() => {
+                            const target = towEdgeId || edgeIds[0];
+                            if (!target) return;
+                            const st: UrbanStructureAsset = {
+                              id: `st_${Date.now().toString(36)}_${preset.kind.slice(0, 3)}`,
+                              kind: preset.kind,
+                              title: `${preset.label.replace('+ ', '')} — ${net.edges[target]?.name || target}`,
+                              edgeId: target,
+                              areaM2: preset.areaM2,
+                              clearanceM: preset.clearanceM,
+                              weightTon: preset.weightTon,
+                              hasEscalator: preset.kind === 'ped_overpass',
+                              escalatorOperational: preset.kind === 'ped_overpass',
+                              nightBrightnessPct: preset.kind === 'urban_led_wall' ? 30 : undefined,
+                              distanceToSignalM: preset.kind === 'billboard' || preset.kind === 'urban_led_wall' ? 50 : undefined,
+                              monthlyAdRevenueToman: preset.rev,
+                              monthlyPowerMaintToman: preset.maint,
+                              installCostToman: preset.cost,
+                            };
+                            onUpdateNetwork((d) => {
+                              d.urbanStructures = [...(d.urbanStructures ?? []), st];
+                            }, true);
+                            onToast(`${st.title} روی نقشه و فهرست‌بهای v3 اضافه شد`);
+                          }}
+                          className="px-2 py-1 rounded-lg bg-indigo-700 hover:bg-indigo-800 text-white font-bold"
+                        >
+                          {preset.label}
+                        </button>
+                      ))}
+                    </div>
                   </div>
+                  {(net.urbanStructures ?? []).length === 0 ? (
+                    <div className="text-[10px] text-slate-600 bg-white rounded-lg border border-dashed border-indigo-200 p-2">
+                      هنوز سازه‌ای روی نقشه ثبت نشده است. با دکمه‌های بالا پل عابر، بیلبورد، تلویزیون LED یا تابلوی پیام‌متغیر VMS زنده را روی معبر انتخاب‌شده اضافه کنید.
+                    </div>
+                  ) : (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      {(net.urbanStructures ?? []).map((st) => {
+                        const a = auditUrbanStructure(st);
+                        return (
+                          <div key={st.id} className="rounded-lg bg-white border border-indigo-200 p-2 space-y-1 text-[10px]">
+                            <div className="flex items-center justify-between gap-1">
+                              <div className="font-extrabold text-slate-900 truncate">{a.title}</div>
+                              <div className="flex items-center gap-1 shrink-0">
+                                {st.kind === 'ped_overpass' && st.hasEscalator && (
+                                  <button
+                                    onClick={() =>
+                                      onUpdateNetwork((d) => {
+                                        const item = d.urbanStructures?.find((x) => x.id === st.id);
+                                        if (item) item.escalatorOperational = !item.escalatorOperational;
+                                      }, false)
+                                    }
+                                    className={`px-1.5 py-0.5 rounded text-[9px] font-bold ${
+                                      st.escalatorOperational === false ? 'bg-rose-100 text-rose-800' : 'bg-emerald-100 text-emerald-800'
+                                    }`}
+                                  >
+                                    {st.escalatorOperational === false ? 'پله‌برقی خراب' : 'پله‌برقی سالم'}
+                                  </button>
+                                )}
+                                <button
+                                  onClick={() => { onFocusEdge?.(st.edgeId); onClose(); }}
+                                  className="p-1 rounded bg-slate-100 hover:bg-slate-200"
+                                  title="نمایش روی نقشه"
+                                >
+                                  <MapPin className="w-3 h-3" />
+                                </button>
+                                <button
+                                  onClick={() =>
+                                    onUpdateNetwork((d) => {
+                                      d.urbanStructures = (d.urbanStructures ?? []).filter((x) => x.id !== st.id);
+                                    }, true)
+                                  }
+                                  className="p-1 rounded bg-rose-50 text-rose-700 hover:bg-rose-100"
+                                >
+                                  <Trash2 className="w-3 h-3" />
+                                </button>
+                              </div>
+                            </div>
+                            <div className="text-emerald-800">
+                              سود خالص سالانه: <b>{(a.annualNetRoiToman / 1e6).toFixed(0)} م.ت</b>
+                              {a.paybackYears ? ` · بازگشت سرمایه: ${a.paybackYears} سال` : ''}
+                            </div>
+                            {a.warnings.map((w, i) => (
+                              <div key={i} className="text-rose-700">⚠️ {w}</div>
+                            ))}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
                 </div>
               </div>
             );

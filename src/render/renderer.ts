@@ -4609,6 +4609,73 @@ export class ShirazCanvasRenderer {
       }
     }
 
+    // Phase BV: Map-placed Urban Structures (Pedestrian Overpass, Billboard, Urban LED Wall & Live VMS Sign)
+    if (net.urbanStructures?.length && z > 0.2) {
+      const crisisClosed = Object.values(net.edges).filter((ed) => ed.closed && ed.closedByWeather).length;
+      const freeParkingSum = Object.values(net.smartParkingLots ?? {}).reduce(
+        (sum, l) => sum + Math.max(0, l.totalSpaces - (l.baseOccupied ?? Math.round(l.totalSpaces * 0.65))),
+        0,
+      );
+      for (const st of net.urbanStructures) {
+        const e = net.edges[st.edgeId];
+        if (!e) continue;
+        const c = getEdgeCurve(e, net.nodes);
+        if (!c) continue;
+        const p = quadPoint(c.p0, c.p1, c.p2, 0.5);
+        const tan = quadTangent(c.p0, c.p1, c.p2, 0.5);
+        const n = rightNormal(tan.x, tan.y);
+        const halfW = getEdgeTotalWidth(e) / 2;
+        const angle = Math.atan2(tan.y, tan.x);
+        ctx.save();
+        if (st.kind === 'ped_overpass') {
+          ctx.translate(p.x, p.y);
+          ctx.rotate(angle + Math.PI / 2);
+          ctx.fillStyle = 'rgba(14,165,233,0.92)';
+          ctx.strokeStyle = '#ffffff';
+          ctx.lineWidth = Math.max(0.6, 1.2 * inv);
+          ctx.fillRect(-(halfW + 4.5 * inv), -3.2 * inv, (halfW + 4.5 * inv) * 2, 6.4 * inv);
+          ctx.strokeRect(-(halfW + 4.5 * inv), -3.2 * inv, (halfW + 4.5 * inv) * 2, 6.4 * inv);
+          ctx.fillStyle = '#ffffff';
+          ctx.font = `800 ${4.2 * inv}px Vazirmatn, sans-serif`;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(st.escalatorOperational === false ? 'پل ⚠' : 'پل عابر', 0, 0.2 * inv);
+        } else if (st.kind === 'vms_sign') {
+          ctx.translate(p.x + n.x * (halfW + 8 * inv), p.y + n.y * (halfW + 8 * inv));
+          const msg = crisisClosed > 0 ? `⚠ بحران: ${crisisClosed} مسدود` : `VMS · P ${freeParkingSum}`;
+          ctx.fillStyle = crisisClosed > 0 ? '#7f1d1d' : '#0f172a';
+          ctx.strokeStyle = crisisClosed > 0 ? '#fde047' : '#38bdf8';
+          ctx.lineWidth = Math.max(0.7, 1.3 * inv);
+          const bw = 38 * inv;
+          const bh = 9.5 * inv;
+          ctx.beginPath();
+          ctx.roundRect(-bw / 2, -bh / 2, bw, bh, 2.2 * inv);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = crisisClosed > 0 ? '#fef08a' : '#7dd3fc';
+          ctx.font = `800 ${4.6 * inv}px Vazirmatn, sans-serif`;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(msg, 0, 0.3 * inv);
+        } else {
+          ctx.translate(p.x + n.x * (halfW + 7 * inv), p.y + n.y * (halfW + 7 * inv));
+          ctx.fillStyle = st.kind === 'urban_led_wall' ? '#6d28d9' : '#d97706';
+          ctx.strokeStyle = '#ffffff';
+          ctx.lineWidth = Math.max(0.6, 1.1 * inv);
+          const bw = 13 * inv;
+          const bh = 7 * inv;
+          ctx.fillRect(-bw / 2, -bh / 2, bw, bh);
+          ctx.strokeRect(-bw / 2, -bh / 2, bw, bh);
+          ctx.fillStyle = '#ffffff';
+          ctx.font = `800 ${4.2 * inv}px Vazirmatn, sans-serif`;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(st.kind === 'urban_led_wall' ? 'LED' : 'AD', 0, 0.2 * inv);
+        }
+        ctx.restore();
+      }
+    }
+
     // 4. Taxi stands
     if (isVis(SPECIALIZED_LAYER_IDS.taxiStands) && net.taxiStands && z > 0.25) {
       for (const ts of Object.values(net.taxiStands)) {
