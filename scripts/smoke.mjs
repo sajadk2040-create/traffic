@@ -1,0 +1,218 @@
+/**
+ * Phase BQ: Zero-dependency Automated Security & Zero-Data-Loss Smoke Suite (`npm test`).
+ * Verifies:
+ *  1. Backend syntax check + migration dry-run
+ *  2. Live backend HTTP security: /ready, /metrics, security headers, CORS allowlist, 413 body cap, 403 CSRF guard
+ *  3. Cryptographic SHA-256 audit hash chain (/api/audit-logs/verify) + consecutive prevHash linkage
+ *  4. Idempotent wallet top-up & accurate Prometheus wallet account gauge
+ *  5. Frontend pure simulation checks via esbuild+node: clientMigrations, crisisMode, whatIfSandbox, hotspotDigest
+ */
+import assert from 'node:assert/strict';
+import { execFileSync, spawn } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const PORT = 4199;
+
+async function waitReady(baseUrl, tries = 30) {
+  for (let i = 0; i < tries; i++) {
+    try {
+      const r = await fetch(`${baseUrl}/ready`);
+      if (r.ok) return;
+    } catch {
+      // retry
+    }
+    await new Promise((res) => setTimeout(res, 150));
+  }
+  throw new Error('Backend failed to become ready on ' + baseUrl);
+}
+
+async function runBackendChecks() {
+  const srv = spawn(process.execPath, ['backend/server.mjs'], {
+    cwd: ROOT,
+    env: {
+      ...process.env,
+      PORT: String(PORT),
+      ALLOW_DEV_HEADERS: 'false',
+      MAX_BODY_BYTES: '10240',
+    },
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+
+  try {
+    const base = `http://127.0.0.1:${PORT}`;
+    await waitReady(base);
+
+    // 1) Readiness + Security Headers + Strict CORS Allowlist
+    const rOk = await fetch(`${base}/ready`, { headers: { Origin: 'http://localhost:5173' } });
+    assert.equal(rOk.status, 200);
+    const ready = await rOk.json();
+    assert.equal(ready.ready, true);
+    assert.equal(rOk.headers.get('x-content-type-options'), 'nosniff');
+    assert.equal(rOk.headers.get('x-frame-options'), 'DENY');
+    assert.equal(rOk.headers.get('access-control-allow-origin'), 'http://localhost:5173');
+    assert.equal(rOk.headers.get('access-control-allow-credentials'), 'true');
+    assert.ok(String(rOk.headers.get('access-control-allow-methods')).includes('DELETE'));
+
+    const rEvil = await fetch(`${base}/ready`, { headers: { Origin: 'https://evil.example' } });
+    assert.equal(rEvil.headers.get('access-control-allow-origin'), null);
+
+    // 2) Login cookie + CSRF origin guard (403 foreign vs 201 trusted) + 413 body size cap
+    const login = await fetch(`${base}/api/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: 'deputy.mgr', password: 'DemoPass!2026', deviceId: 'smoke-d1' }),
+    });
+    assert.equal(login.status, 200);
+    const cookiePair = String(login.headers.get('set-cookie') ?? '').split(';')[0];
+    assert.ok(cookiePair.startsWith('mt_session='));
+
+    const rBig = await fetch(`${base}/api/friction-cases`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: cookiePair, Origin: 'http://localhost:5173' },
+      body: JSON.stringify({ pad: 'x'.repeat(15000) }),
+    });
+    assert.equal(rBig.status, 413);
+
+    const rCsrf = await fetch(`${base}/api/friction-cases`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: cookiePair, Origin: 'https://evil.example' },
+      body: JSON.stringify({ kind: 'alley_gate_closure', edgeId: 'e1' }),
+    });
+    assert.equal(rCsrf.status, 403);
+
+    const rGood = await fetch(`${base}/api/friction-cases`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: cookiePair, Origin: 'http://localhost:5173' },
+      body: JSON.stringify({ kind: 'alley_gate_closure', edgeId: 'e1' }),
+    });
+    assert.equal(rGood.status, 201);
+
+    // 4) Audit hash chain verification
+    const vRes = await fetch(`${base}/api/audit-logs/verify`, { headers: { Cookie: cookiePair } });
+    const v = await vRes.json();
+    assert.equal(v.ok, true);
+    assert.equal(typeof v.headHash, 'string');
+    assert.equal(v.headHash.length, 64);
+
+    // 5) Wallet idempotent top-up + Prometheus metrics
+    const authHdr = { 'Content-Type': 'application/json', Cookie: cookiePair, Origin: 'http://localhost:5173' };
+    const w0 = await (await fetch(`${base}/api/wallet`, { headers: authHdr })).json();
+    const t1 = await (
+      await fetch(`${base}/api/wallet/topup`, {
+        method: 'POST',
+        headers: authHdr,
+        body: JSON.stringify({ amountToman: 100000, idempotencyKey: 'smoke_idem_1' }),
+      })
+    ).json();
+    const t2 = await (
+      await fetch(`${base}/api/wallet/topup`, {
+        method: 'POST',
+        headers: authHdr,
+        body: JSON.stringify({ amountToman: 100000, idempotencyKey: 'smoke_idem_1' }),
+      })
+    ).json();
+    assert.equal(t1.wallet.balanceToman, w0.wallet.balanceToman + 100000);
+    assert.equal(t2.deduplicated, true);
+    assert.equal(t2.wallet.balanceToman, t1.wallet.balanceToman);
+
+    const mTxt = await (await fetch(`${base}/metrics`)).text();
+    assert.ok(mTxt.includes('traffic_wallet_accounts_total 1'));
+    assert.ok(mTxt.includes('traffic_http_requests_total'));
+    console.log('✓ backend security, hash-chain, wallet idempotency & /metrics OK');
+  } finally {
+    srv.kill('SIGTERM');
+    await new Promise((res) => srv.once('exit', res));
+  }
+}
+
+function runFrontendSimChecks() {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'traffic-smoke-'));
+  const tsFile = path.join(tmpDir, 'checks.ts');
+  const mjsFile = path.join(tmpDir, 'checks.mjs');
+  try {
+    fs.writeFileSync(
+      tsFile,
+      `
+import assert from 'node:assert/strict';
+import { runClientMigrations, exportFullClientBackupJson, restoreFullClientBackupJson } from '${path.join(ROOT, 'src/sim/clientMigrations.ts')}';
+import { applyCrisisMode, detectActiveCrisisSnapshot } from '${path.join(ROOT, 'src/sim/crisisMode.ts')}';
+import { evaluateWhatIfScenario } from '${path.join(ROOT, 'src/sim/whatIfSandbox.ts')}';
+import { buildWeeklyHotspotDigest, buildHotspotDigestPrintHtml } from '${path.join(ROOT, 'src/sim/hotspotDigest.ts')}';
+
+function memStore() {
+  const m = new Map<string, string>();
+  return {
+    get length() { return m.size; },
+    clear: () => m.clear(),
+    getItem: (k: string) => m.get(k) ?? null,
+    key: (i: number) => Array.from(m.keys())[i] ?? null,
+    removeItem: (k: string) => { m.delete(k); },
+    setItem: (k: string, v: string) => { m.set(k, v); },
+  } as Storage;
+}
+
+(async () => {
+  const st = memStore();
+  st.setItem('shiraz_parking_wallet_v1', JSON.stringify({ balanceToman: 55000 }));
+  const mig = runClientMigrations(st);
+  assert.equal(mig.snapshotSaved, true);
+  const bundle = await exportFullClientBackupJson(st);
+  const bad = await restoreFullClientBackupJson(JSON.stringify({ ...bundle, data: { ...bundle.data, shiraz_parking_wallet_v1: '{"balanceToman":999}' } }), st);
+  assert.equal(bad.ok, false);
+  assert.equal(JSON.parse(st.getItem('shiraz_parking_wallet_v1')!).balanceToman, 55000);
+
+  const net: any = {
+    tenantId: 'tenant_shiraz',
+    edges: {
+      e_t: { id: 'e_t', name: 'زیرگذر <script>x</script>', elevation: -1, lanesForward: 2, lanesBackward: 2, closed: false },
+      e_n: { id: 'e_n', name: 'بلوار عادی', elevation: 0, lanesForward: 2, lanesBackward: 2, closed: false },
+    },
+    nodes: {}, curbs: {},
+    urbanFrictionCases: {
+      g1: { id: 'g1', kind: 'alley_gate_closure', title: 'گیت', edgeId: 'e_n', active: true, peakStartHour: 0, peakEndHour: 23, encroachedWidthM: 3.5, sidewalkClearM: 0.5, gateLegality: 'unauthorized_illegal' },
+    },
+    smartParkingLots: {
+      p1: { id: 'p1', name: 'طبقاتی', kind: 'multistory', x: 0, y: 0, totalSpaces: 100, baseOccupied: 90, baseHourlyRateToman: 20000, dynamicPricingEnabled: true, reservationEnabled: true, evChargers: 2, disabledSpots: 2 },
+      pu: { id: 'pu', name: 'زیرزمینی', kind: 'underground', x: 5, y: 5, totalSpaces: 50, baseOccupied: 10, baseHourlyRateToman: 15000, dynamicPricingEnabled: false, reservationEnabled: true, evChargers: 0, disabledSpots: 1 },
+    },
+    parkingReservations: [],
+  };
+
+  applyCrisisMode(net, 'flash_flood');
+  assert.equal(net.edges.e_t.closed, true);
+  assert.equal(net.smartParkingLots.p1.baseHourlyRateToman, 0);
+  assert.equal(net.smartParkingLots.pu.baseHourlyRateToman, 15000);
+  assert.equal(detectActiveCrisisSnapshot(net).activeClosedByCrisis, 1);
+  applyCrisisMode(net, 'normal');
+  assert.equal(net.edges.e_t.closed, false);
+  assert.equal(net.smartParkingLots.p1.baseHourlyRateToman, 20000);
+
+  const wi = evaluateWhatIfScenario(net, { removeIllegalGates: true, clearClinicDoubleParking: false, expandParkingCapacityPct: 30 }, 18);
+  assert.equal(net.urbanFrictionCases.g1.active, true);
+  assert.ok(wi.avgSpeedFactorAfter > wi.avgSpeedFactorBefore);
+
+  const d = buildWeeklyHotspotDigest(net, 18, 12);
+  const html = buildHotspotDigestPrintHtml(d);
+  assert.ok(!html.includes('<script>') && html.includes('dir="rtl"'));
+  console.log('✓ clientMigrations, crisisMode, whatIfSandbox & hotspotDigest OK');
+})();
+`,
+    );
+    execFileSync(path.join(ROOT, 'node_modules/.bin/esbuild'), [tsFile, '--bundle', '--platform=node', '--format=esm', `--outfile=${mjsFile}`], {
+      cwd: ROOT,
+      stdio: 'pipe',
+    });
+    execFileSync(process.execPath, [mjsFile], { cwd: ROOT, stdio: 'inherit' });
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+}
+
+execFileSync('npm', ['--prefix', 'backend', 'run', 'check'], { cwd: ROOT, stdio: 'inherit' });
+execFileSync('npm', ['--prefix', 'backend', 'run', 'migrate:dry'], { cwd: ROOT, stdio: 'inherit' });
+await runBackendChecks();
+runFrontendSimChecks();

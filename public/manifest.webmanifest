@@ -1,0 +1,11 @@
+{
+  "name": "مسیریاب و استودیو ترافیک شیراز",
+  "short_name": "شیرازترافیک",
+  "description": "مسیریابی هوشمند شهری، ثبت میدانی گزارش‌های ترافیکی، طراحی معابر و تحلیل ایمنی شیراز",
+  "lang": "fa",
+  "dir": "rtl",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#efeee8",
+  "theme_color": "#0f172a"
+}
