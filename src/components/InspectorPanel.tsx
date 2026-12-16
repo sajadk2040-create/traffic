@@ -23,6 +23,7 @@ import {
   ROAD_CLASS_META,
   ROAD_MODIFIER_META,
   SAFETY_FEATURE_META,
+  TRAFFIC_FURNITURE_META,
   UTURN_KIND_META,
   type ElevationLevel,
   type LandUseType,
@@ -33,6 +34,7 @@ import {
   type RoadSegmentModifier,
   type ShirazNetwork,
   type SimMetrics,
+  type TrafficFurnitureKind,
   type UTurnDirection,
   type UTurnKind,
 } from '../sim/types';
@@ -2026,6 +2028,143 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                     </div>
                   );
                 })}
+
+                {/* Phase BS: Standalone Map-Placed Traffic Furniture (Directional Signs, Cones, Flexible Cylinders, Solar Cat's Eyes, Mirrors) */}
+                {(() => {
+                  const furn = edge.furnitureAssets ?? [];
+                  return (
+                    <div className="mt-2 pt-2 border-t border-teal-200 space-y-1.5">
+                      <div className="flex items-center justify-between text-[9.5px] font-extrabold text-teal-950">
+                        <span>تجهیزات تکمیلی روی نقشه ({furn.length})</span>
+                        <button
+                          onClick={() =>
+                            onUpdateNetwork((d) => {
+                              const ed = d.edges[edge.id];
+                              if (!ed) return;
+                              const k: TrafficFurnitureKind = 'directional_sign_overhead';
+                              const meta = TRAFFIC_FURNITURE_META[k];
+                              ed.furnitureAssets = [
+                                ...(ed.furnitureAssets ?? []),
+                                {
+                                  id: `fa_${Date.now().toString(36)}`,
+                                  stationM: Math.round(lenM * 0.5),
+                                  kind: k,
+                                  quantity: meta.defaultQty,
+                                  side: meta.defaultSide,
+                                  enabled: true,
+                                },
+                              ];
+                            })
+                          }
+                          className="px-2 py-0.5 rounded bg-teal-700 hover:bg-teal-800 text-white font-bold text-[9px]"
+                        >
+                          + افزودن تجهیز
+                        </button>
+                      </div>
+                      <div className="flex flex-wrap gap-1">
+                        {(['directional_sign_post', 'flexible_cylinder', 'traffic_cone', 'cat_eyes_solar', 'convex_mirror', 'solar_flashing_beacon'] as TrafficFurnitureKind[]).map((fk) => (
+                          <button
+                            key={fk}
+                            onClick={() =>
+                              onUpdateNetwork((d) => {
+                                const ed = d.edges[edge.id];
+                                if (!ed) return;
+                                const meta = TRAFFIC_FURNITURE_META[fk];
+                                ed.furnitureAssets = [
+                                  ...(ed.furnitureAssets ?? []),
+                                  {
+                                    id: `fa_${Date.now().toString(36)}_${fk.slice(0, 3)}`,
+                                    stationM: Math.round(lenM * 0.5),
+                                    kind: fk,
+                                    quantity: meta.defaultQty,
+                                    side: meta.defaultSide,
+                                    enabled: true,
+                                  },
+                                ];
+                              })
+                            }
+                            className="px-1.5 py-0.5 rounded bg-teal-50 hover:bg-teal-100 border border-teal-200 text-teal-900 font-bold text-[8.4px]"
+                          >
+                            + {TRAFFIC_FURNITURE_META[fk].label.split(' ')[0]} {TRAFFIC_FURNITURE_META[fk].label.split(' ')[1] ?? ''}
+                          </button>
+                        ))}
+                      </div>
+                      {furn.map((fa) => {
+                        const updFa = (patch: Partial<typeof fa>) =>
+                          onUpdateNetwork((d) => {
+                            const t = d.edges[edge.id]?.furnitureAssets?.find((x) => x.id === fa.id);
+                            if (t) Object.assign(t, patch);
+                          }, false);
+                        const meta = TRAFFIC_FURNITURE_META[fa.kind];
+                        return (
+                          <div key={fa.id} className="rounded-lg bg-white border border-teal-200 p-1.5 space-y-1 text-[9px]">
+                            <div className="flex items-center gap-1">
+                              <select
+                                value={fa.kind}
+                                onChange={(ev) => {
+                                  const nk = ev.target.value as TrafficFurnitureKind;
+                                  const nm = TRAFFIC_FURNITURE_META[nk];
+                                  updFa({ kind: nk, quantity: nm.defaultQty, side: nm.defaultSide });
+                                }}
+                                className="flex-1 border border-slate-300 rounded px-1 py-0.5 font-bold"
+                              >
+                                {(Object.keys(TRAFFIC_FURNITURE_META) as TrafficFurnitureKind[]).map((k) => (
+                                  <option key={k} value={k}>{TRAFFIC_FURNITURE_META[k].label}</option>
+                                ))}
+                              </select>
+                              <button
+                                onClick={() =>
+                                  onUpdateNetwork((d) => {
+                                    const ed = d.edges[edge.id];
+                                    if (ed?.furnitureAssets) ed.furnitureAssets = ed.furnitureAssets.filter((x) => x.id !== fa.id);
+                                  })
+                                }
+                                className="p-0.5 rounded border border-red-200 text-red-600"
+                              >
+                                <Trash2 className="w-3 h-3" />
+                              </button>
+                            </div>
+                            <div className="flex items-center gap-1.5 text-[8.6px]">
+                              <label className="flex items-center gap-0.5">
+                                <span>متراژ:</span>
+                                <input
+                                  type="number"
+                                  min={1}
+                                  max={Math.max(2, Math.round(lenM - 1))}
+                                  value={Math.round(fa.stationM)}
+                                  onChange={(ev) => updFa({ stationM: Math.max(1, Math.min(lenM - 1, Number(ev.target.value) || 1)) })}
+                                  className="w-11 text-center rounded border border-slate-300 py-0.5 font-bold"
+                                  dir="ltr"
+                                />
+                              </label>
+                              <label className="flex items-center gap-0.5">
+                                <span>تعداد ({meta.unit}):</span>
+                                <input
+                                  type="number"
+                                  min={1}
+                                  max={500}
+                                  value={fa.quantity}
+                                  onChange={(ev) => updFa({ quantity: Math.max(1, Number(ev.target.value) || 1) })}
+                                  className="w-11 text-center rounded border border-slate-300 py-0.5 font-bold"
+                                  dir="ltr"
+                                />
+                              </label>
+                              <select
+                                value={fa.side}
+                                onChange={(ev) => updFa({ side: Number(ev.target.value) as -1 | 0 | 1 })}
+                                className="rounded border border-slate-300 px-1 py-0.5 font-bold"
+                              >
+                                <option value={1}>راست</option>
+                                <option value={0}>وسط</option>
+                                <option value={-1}>چپ</option>
+                              </select>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  );
+                })()}
               </div>
             );
           })()}

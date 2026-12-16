@@ -968,6 +968,12 @@ function accumulateEdgeQuantities(
     else add('regulatory_sign_post', 1);
   }
 
+  // Phase BS: Map-placed standalone furniture assets (directional signs, cones, cylinders, solar cat's eyes, mirrors, beacons)
+  for (const fa of edge.furnitureAssets ?? []) {
+    if (!fa.enabled) continue;
+    add(fa.kind, Math.max(1, fa.quantity));
+  }
+
   // Zebra crosswalks (painted stripe area ~50% of crosswalk rectangle + approach cat's eyes)
   for (const cw of edge.crosswalks ?? []) {
     if (!cw.enabled) continue;

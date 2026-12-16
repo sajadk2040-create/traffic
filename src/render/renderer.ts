@@ -4516,6 +4516,79 @@ export class ShirazCanvasRenderer {
             ctx.restore();
           }
         }
+
+        if (showSigns && e.furnitureAssets?.length) {
+          for (const fa of e.furnitureAssets) {
+            if (!fa.enabled) continue;
+            const t = sToT(c, Math.max(1, Math.min(c.length - 1, fa.stationM)));
+            const p = quadPoint(c.p0, c.p1, c.p2, t);
+            const tan = quadTangent(c.p0, c.p1, c.p2, t);
+            const n = rightNormal(tan.x, tan.y);
+            const latOffset = fa.side === 0 ? 0 : fa.side * (halfW + 3.8 * inv);
+            const px = p.x + n.x * latOffset;
+            const py = p.y + n.y * latOffset;
+            ctx.save();
+            ctx.translate(px, py);
+            const angle = Math.atan2(tan.y, tan.x);
+            if (fa.kind === 'directional_sign_overhead' || fa.kind === 'directional_sign_post') {
+              ctx.rotate(angle);
+              ctx.fillStyle = fa.kind === 'directional_sign_overhead' ? '#047857' : '#0369a1';
+              ctx.strokeStyle = '#ffffff';
+              ctx.lineWidth = Math.max(0.5, 0.9 * inv);
+              const bw = (fa.kind === 'directional_sign_overhead' ? 11 : 7.5) * inv;
+              const bh = 4.6 * inv;
+              ctx.fillRect(-bw / 2, -bh / 2, bw, bh);
+              ctx.strokeRect(-bw / 2, -bh / 2, bw, bh);
+              ctx.fillStyle = '#ffffff';
+              ctx.font = `800 ${3.6 * inv}px Vazirmatn, sans-serif`;
+              ctx.textAlign = 'center';
+              ctx.textBaseline = 'middle';
+              ctx.fillText(fa.kind === 'directional_sign_overhead' ? '▲→' : '→', 0, 0.2 * inv);
+            } else if (fa.kind === 'rubber_speed_hump' || fa.kind === 'rumble_strip_thermo') {
+              ctx.rotate(angle + Math.PI / 2);
+              ctx.fillStyle = fa.kind === 'rubber_speed_hump' ? '#f59e0b' : '#eab308';
+              ctx.fillRect(-halfW * 0.85, -1.6 * inv, halfW * 1.7, 3.2 * inv);
+              ctx.fillStyle = '#0f172a';
+              ctx.fillRect(-halfW * 0.4, -1.6 * inv, halfW * 0.3, 3.2 * inv);
+              ctx.fillRect(halfW * 0.2, -1.6 * inv, halfW * 0.3, 3.2 * inv);
+            } else if (fa.kind === 'traffic_cone' || fa.kind === 'flexible_cylinder') {
+              ctx.fillStyle = fa.kind === 'traffic_cone' ? '#ea580c' : '#f97316';
+              ctx.strokeStyle = '#ffffff';
+              ctx.lineWidth = Math.max(0.4, 0.8 * inv);
+              ctx.beginPath();
+              if (fa.kind === 'traffic_cone') {
+                ctx.moveTo(0, -4 * inv);
+                ctx.lineTo(3.4 * inv, 3.2 * inv);
+                ctx.lineTo(-3.4 * inv, 3.2 * inv);
+                ctx.closePath();
+              } else {
+                ctx.roundRect(-2 * inv, -4 * inv, 4 * inv, 8 * inv, 1.2 * inv);
+              }
+              ctx.fill();
+              ctx.stroke();
+            } else {
+              const col =
+                fa.kind === 'cat_eyes_solar'
+                  ? '#06b6d4'
+                  : fa.kind === 'solar_flashing_beacon'
+                    ? '#f59e0b'
+                    : '#0284c7';
+              ctx.fillStyle = col;
+              ctx.strokeStyle = '#fef08a';
+              ctx.lineWidth = Math.max(0.5, 1 * inv);
+              ctx.beginPath();
+              ctx.arc(0, 0, 3.6 * inv, 0, Math.PI * 2);
+              ctx.fill();
+              ctx.stroke();
+              ctx.fillStyle = '#ffffff';
+              ctx.font = `800 ${4 * inv}px Vazirmatn, sans-serif`;
+              ctx.textAlign = 'center';
+              ctx.textBaseline = 'middle';
+              ctx.fillText(fa.kind === 'convex_mirror' ? '◯' : fa.kind === 'cat_eyes_solar' ? '◆' : '✦', 0, 0.2 * inv);
+            }
+            ctx.restore();
+          }
+        }
       }
     }
 

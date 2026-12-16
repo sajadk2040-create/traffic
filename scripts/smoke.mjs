@@ -232,7 +232,30 @@ function memStore() {
   const imp = importBoqCatalogCsv(catCsv);
   assert.equal(imp.skippedCount, 0);
 
-  console.log('✓ clientMigrations, crisisMode, whatIfSandbox, hotspotDigest & BOQ v2 OK');
+  // Phase BS: Map-placed standalone furnitureAssets auto-count in BOQ v2
+  const furnNet: any = {
+    nodes: { n1: { id: 'n1', x: 0, y: 0 }, n2: { id: 'n2', x: 120, y: 0 } },
+    edges: {
+      e1: {
+        id: 'e1', from: 'n1', to: 'n2', lanesForward: 2, lanesBackward: 2, median: false, speedLimit: 60,
+        furnitureAssets: [
+          { id: 'f1', stationM: 20, kind: 'directional_sign_overhead', quantity: 8, side: 0, enabled: true },
+          { id: 'f2', stationM: 40, kind: 'convex_mirror', quantity: 2, side: 1, enabled: true },
+          { id: 'f3', stationM: 60, kind: 'cat_eyes_solar', quantity: 10, side: 0, enabled: true },
+          { id: 'f4', stationM: 75, kind: 'flexible_cylinder', quantity: 6, side: 0, enabled: true },
+          { id: 'f5', stationM: 90, kind: 'traffic_cone', quantity: 5, side: 1, enabled: true },
+        ],
+      },
+    },
+  };
+  const furnBoq = estimateNetworkBoq(furnNet, { includeBaselineMarkings: false });
+  assert.ok(furnBoq.items.some((i) => i.kind === 'directional_sign_overhead' && i.quantity === 8));
+  assert.ok(furnBoq.items.some((i) => i.kind === 'convex_mirror' && i.quantity === 2));
+  assert.ok(furnBoq.items.some((i) => i.kind === 'cat_eyes_solar' && i.quantity === 10));
+  assert.ok(furnBoq.items.some((i) => i.kind === 'flexible_cylinder' && i.quantity === 6));
+  assert.ok(furnBoq.items.some((i) => i.kind === 'traffic_cone' && i.quantity === 5));
+
+  console.log('✓ clientMigrations, crisisMode, whatIfSandbox, hotspotDigest, BOQ v2 & furnitureAssets OK');
 })();
 `,
     );

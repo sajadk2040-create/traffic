@@ -436,6 +436,8 @@ export interface RoadEdge {
   speedBumps?: RoadSpeedBump[];
   speedCameras?: RoadSpeedCamera[];
   trafficSigns?: RoadTrafficSign[];
+  /** Phase BS: map-placed directional signs, solar cat's eyes, flexible cylinders, cones, convex mirrors & beacons */
+  furnitureAssets?: RoadTrafficFurniture[];
   /** Phase E: parametric cross-section from shopfront to shopfront */
   crossSection?: StreetCrossSection;
   /** Phase E: explicit longitudinal grade override (otherwise auto-derived from node elevations) */
@@ -818,6 +820,43 @@ export interface RoadTrafficSign {
   kind: TrafficSignKind;
   label?: string;
   side: 1 | -1;
+  enabled: boolean;
+}
+
+/** Phase BS: Map-placed standalone directional signs, cones, flexible cylinders, solar cat's eyes & mirrors */
+export type TrafficFurnitureKind =
+  | 'directional_sign_overhead'
+  | 'directional_sign_post'
+  | 'convex_mirror'
+  | 'cat_eyes_solar'
+  | 'flexible_cylinder'
+  | 'traffic_cone'
+  | 'rubber_speed_hump'
+  | 'rumble_strip_thermo'
+  | 'solar_flashing_beacon';
+
+export const TRAFFIC_FURNITURE_META: Record<
+  TrafficFurnitureKind,
+  { label: string; unit: 'عدد' | 'متر' | 'مترمربع'; defaultQty: number; defaultSide: -1 | 0 | 1 }
+> = {
+  directional_sign_overhead: { label: 'تابلو راهنمای مسیر دروازه‌ای/پرچمی', unit: 'مترمربع', defaultQty: 8, defaultSide: 0 },
+  directional_sign_post: { label: 'تابلو راهنمای مسیر پایه‌دار', unit: 'مترمربع', defaultQty: 2, defaultSide: 1 },
+  convex_mirror: { label: 'آینه محدب تقاطع/کوچه کم‌دید', unit: 'عدد', defaultQty: 1, defaultSide: 1 },
+  cat_eyes_solar: { label: 'چشم‌گربه‌ای خورشیدی LED', unit: 'عدد', defaultQty: 12, defaultSide: 0 },
+  flexible_cylinder: { label: 'استوانه ترافیکی فلکسی/فنری', unit: 'عدد', defaultQty: 10, defaultSide: 0 },
+  traffic_cone: { label: 'کله‌قندی ترافیکی PVC شب‌نما', unit: 'عدد', defaultQty: 8, defaultSide: 1 },
+  rubber_speed_hump: { label: 'سرعت‌گیر لاستیکی مدولار', unit: 'متر', defaultQty: 6, defaultSide: 0 },
+  rumble_strip_thermo: { label: 'نوار لرزاننده عرضی/شانه‌ای', unit: 'متر', defaultQty: 10, defaultSide: 0 },
+  solar_flashing_beacon: { label: 'چراغ چشمک‌زن خورشیدی هشدار', unit: 'عدد', defaultQty: 1, defaultSide: 1 },
+};
+
+export interface RoadTrafficFurniture {
+  id: string;
+  stationM: number;
+  kind: TrafficFurnitureKind;
+  quantity: number;
+  side: -1 | 0 | 1;
+  label?: string;
   enabled: boolean;
 }
 
