@@ -155,10 +155,51 @@ async function runBackendChecks() {
     ).json();
     assert.equal(relTow.ok, true);
     assert.equal(relTow.item.status, 'released_paid');
+
+    // Phase BW: Urban structures API CRUD + audit hash-chain verification
+    const badSt = await fetch(`${base}/api/urban-structures`, {
+      method: 'POST',
+      headers: { ...authHdr, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ kind: 'invalid_kind', edgeId: 'e1', title: 'Bad' }),
+    });
+    assert.equal(badSt.status, 400);
+    const createdSt = await (
+      await fetch(`${base}/api/urban-structures`, {
+        method: 'POST',
+        headers: { ...authHdr, 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          id: 'st_smoke_1',
+          kind: 'ped_overpass',
+          title: 'پل عابر چمران تست',
+          edgeId: 'e_chamran',
+          areaM2: 70,
+          clearanceM: 5.8,
+          weightTon: 38,
+          hasEscalator: true,
+          escalatorOperational: true,
+        }),
+      })
+    ).json();
+    assert.equal(createdSt.ok, true);
+    const qSt = await (await fetch(`${base}/api/urban-structures?kind=ped_overpass`, { headers: authHdr })).json();
+    assert.equal(qSt.count, 1);
+    const patchedSt = await (
+      await fetch(`${base}/api/urban-structures/st_smoke_1`, {
+        method: 'PATCH',
+        headers: { ...authHdr, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ escalatorOperational: false }),
+      })
+    ).json();
+    assert.equal(patchedSt.item.escalatorOperational, false);
+    const delSt = await (
+      await fetch(`${base}/api/urban-structures/st_smoke_1`, { method: 'DELETE', headers: authHdr })
+    ).json();
+    assert.equal(delSt.ok, true);
+
     const v2 = await (await fetch(`${base}/api/audit-logs/verify`, { headers: { Cookie: cookiePair } })).json();
     assert.equal(v2.ok, true);
 
-    console.log('✓ backend security, hash-chain, wallet idempotency, tow-away & /metrics OK');
+    console.log('✓ backend security, hash-chain, wallet idempotency, tow-away, urban-structures & /metrics OK');
   } finally {
     srv.kill('SIGTERM');
     await new Promise((res) => srv.once('exit', res));
