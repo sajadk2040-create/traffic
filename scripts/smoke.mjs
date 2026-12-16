@@ -330,7 +330,23 @@ function memStore() {
   assert.equal(lookupImpoundedCarByPlate([towFull.record], '62ب314').length, 1);
   assert.ok(!buildTowReceiptPrintHtml(towFull.record).includes('<script>'));
 
-  console.log('✓ clientMigrations, crisisMode, whatIfSandbox, hotspotDigest, BOQ v3, furnitureAssets & tow/crane OK');
+  // Phase BV: Map-placed urbanStructures auto-count into BOQ v3
+  const stNet: any = {
+    nodes: { n1: { id: 'n1', x: 0, y: 0 }, n2: { id: 'n2', x: 100, y: 0 } },
+    edges: { e1: { id: 'e1', from: 'n1', to: 'n2', lanesForward: 2, lanesBackward: 2, median: false, speedLimit: 50 } },
+    urbanStructures: [
+      { id: 'u1', kind: 'ped_overpass', title: 'پل عابر', edgeId: 'e1', areaM2: 70, clearanceM: 5.8, weightTon: 35, hasEscalator: true, escalatorOperational: true, monthlyAdRevenueToman: 90e6, monthlyPowerMaintToman: 20e6, installCostToman: 4000e6 },
+      { id: 'u2', kind: 'billboard', title: 'بیلبورد', edgeId: 'e1', areaM2: 24, clearanceM: 6, weightTon: 4, monthlyAdRevenueToman: 50e6, monthlyPowerMaintToman: 5e6, installCostToman: 700e6 },
+      { id: 'u3', kind: 'urban_led_wall', title: 'LED', edgeId: 'e1', areaM2: 18, clearanceM: 6.2, weightTon: 3, nightBrightnessPct: 30, monthlyAdRevenueToman: 120e6, monthlyPowerMaintToman: 20e6, installCostToman: 1800e6 },
+      { id: 'u4', kind: 'vms_sign', title: 'VMS', edgeId: 'e1', areaM2: 10, clearanceM: 6.2, weightTon: 2, monthlyAdRevenueToman: 0, monthlyPowerMaintToman: 5e6, installCostToman: 500e6 },
+    ],
+  };
+  const stBoq = estimateNetworkBoq(stNet, { includeBaselineMarkings: false });
+  for (const k of ['ped_overpass_steel', 'overpass_escalator', 'billboard_structure', 'urban_led_wall', 'vms_traffic_sign']) {
+    assert.ok(stBoq.items.some((i) => i.kind === k), 'Missing BOQ item for urbanStructure: ' + k);
+  }
+
+  console.log('✓ clientMigrations, crisisMode, whatIfSandbox, hotspotDigest, BOQ v3, furnitureAssets, tow/crane & urbanStructures OK');
 })();
 `,
     );

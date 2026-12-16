@@ -359,7 +359,7 @@ const server = http.createServer(async (req, res) => {
     return sendJson(res, 200, {
       ready: true,
       storage: storage.health(),
-      schemaVersion: '0002_audit_hash_chain',
+      schemaVersion: '0003_tow_and_structures',
       maxBodyBytes: MAX_BODY_BYTES,
     });
   }

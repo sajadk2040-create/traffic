@@ -1162,6 +1162,21 @@ export function estimateNetworkBoq(net: ShirazNetwork, opts: BoqOptions = {}): B
     const len = Math.max(5, Math.round(c?.length ?? 80));
     accumulateEdgeQuantities(e, len, qMap, opts.includeBaselineMarkings ?? false);
   }
+  // Phase BV: Auto-quantify map-placed urban structures (pedestrian overpasses, billboards, LED walls, VMS)
+  for (const st of net.urbanStructures ?? []) {
+    const add = (k: BoqItemKind, q: number) => qMap.set(k, (qMap.get(k) ?? 0) + q);
+    if (st.kind === 'ped_overpass') {
+      add('ped_overpass_steel', Math.max(12, Math.round(st.areaM2 / 3.5)));
+      if (st.hasEscalator) add('overpass_escalator', 1);
+      if (st.hasElevator) add('overpass_escalator', 1);
+    } else if (st.kind === 'billboard') {
+      add('billboard_structure', Math.max(6, st.areaM2));
+    } else if (st.kind === 'urban_led_wall') {
+      add('urban_led_wall', Math.max(4, st.areaM2));
+    } else if (st.kind === 'vms_sign') {
+      add('vms_traffic_sign', 1);
+    }
+  }
   const items: BoqLineItem[] = [];
   for (const [k, q] of qMap) {
     const ln = buildLine(k, q, { crewCount, priceMultiplier });
