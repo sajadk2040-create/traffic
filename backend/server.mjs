@@ -58,6 +58,7 @@ const memStore = {
   urbanStructures: [],
   teams: [],
   resourceShares: [],
+  emergencyOverrides: [],
   systemPolicy: {
     publicReportRateLimitPerHour: Number(process.env.PUBLIC_RATE_LIMIT_PER_HOUR ?? 30),
     publicReportBurstPerMin: 10,
@@ -1414,6 +1415,79 @@ const server = http.createServer(async (req, res) => {
         detail: `لغو اشتراک ${removed.resourceId} برای ${removed.targetTeamId}`,
       });
       return sendJson(res, 200, { ok: true, removedId: removed.id }, {}, req);
+    }
+
+    // Phase CA: Unplanned Emergency Overrides, Temporary Detours & Atomic Rollback APIs
+    if (url.pathname === '/api/emergency-overrides' && req.method === 'GET') {
+      const canSeeSecret = ANPR_ALLOWED_ROLES.has(roleId) || roleId === 'deputy' || roleId === 'super_admin';
+      const list = memStore.emergencyOverrides
+        .filter((x) => x.tenantId === tenantId)
+        .map((x) => (x.confidential && !canSeeSecret ? { ...x, title: 'محدودیت موقت ترافیکی' } : x));
+      return sendJson(res, 200, { tenantId, count: list.length, items: list });
+    }
+
+    if (url.pathname === '/api/emergency-overrides' && req.method === 'POST') {
+      const body = await readBody(req);
+      if (!body?.kind || !Array.isArray(body?.closedEdgeIds) || body.closedEdgeIds.length === 0) {
+        return sendJson(res, 400, { error: 'kind and non-empty closedEdgeIds are required' }, {}, req);
+      }
+      const rec = {
+        ...body,
+        id: String(body.id ?? `emg_${crypto.randomBytes(4).toString('hex')}`),
+        tenantId,
+        status: 'active',
+        startedAtIso: body.startedAtIso ?? new Date().toISOString(),
+        expiresAtIso: body.expiresAtIso ?? new Date(Date.now() + 4 * 3_600_000).toISOString(),
+      };
+      memStore.emergencyOverrides.unshift(rec);
+      pushAudit({
+        tenantId,
+        severity: rec.priority === 'P0' ? 'security' : 'info',
+        category: 'admin',
+        action: 'emergency_override_applied',
+        actorRole: roleId,
+        ipAddr,
+        detail: `اعمال انسداد اضطراری ${rec.id} (${rec.kind}) روی ${rec.closedEdgeIds.length} معبر`,
+      });
+      return sendJson(res, 201, { ok: true, item: rec }, {}, req);
+    }
+
+    const emgExtMatch = url.pathname.match(/^\/api\/emergency-overrides\/([^/]+)\/extend$/);
+    if (emgExtMatch && req.method === 'POST') {
+      const rec = memStore.emergencyOverrides.find((x) => x.id === emgExtMatch[1] && x.tenantId === tenantId);
+      if (!rec) return sendJson(res, 404, { error: 'Emergency override not found' }, {}, req);
+      const body = await readBody(req);
+      const addH = Math.max(0.5, Number(body?.addHours ?? 2));
+      const base = Math.max(Date.now(), new Date(rec.expiresAtIso).getTime());
+      rec.expiresAtIso = new Date(base + addH * 3_600_000).toISOString();
+      pushAudit({
+        tenantId,
+        severity: 'info',
+        category: 'admin',
+        action: 'emergency_override_extended',
+        actorRole: roleId,
+        ipAddr,
+        detail: `تمدید انسداد اضطراری ${rec.id} به مدت ${addH} ساعت`,
+      });
+      return sendJson(res, 200, { ok: true, item: rec }, {}, req);
+    }
+
+    const emgRevMatch = url.pathname.match(/^\/api\/emergency-overrides\/([^/]+)\/revert$/);
+    if (emgRevMatch && req.method === 'POST') {
+      const rec = memStore.emergencyOverrides.find((x) => x.id === emgRevMatch[1] && x.tenantId === tenantId);
+      if (!rec) return sendJson(res, 404, { error: 'Emergency override not found' }, {}, req);
+      rec.status = 'reverted';
+      rec.revertedAtIso = new Date().toISOString();
+      pushAudit({
+        tenantId,
+        severity: 'info',
+        category: 'admin',
+        action: 'emergency_override_reverted',
+        actorRole: roleId,
+        ipAddr,
+        detail: `بازگشت اتمیک انسداد اضطراری ${rec.id} و بازگشایی معابر`,
+      });
+      return sendJson(res, 200, { ok: true, item: rec }, {}, req);
     }
 
     return sendJson(res, 404, { error: 'Not found', path: url.pathname });

@@ -234,10 +234,45 @@ async function runBackendChecks() {
     ).json();
     assert.equal(delShare.ok, true);
 
+    // Phase CA: Emergency override API lifecycle (400, 201, confidential mask, extend, revert)
+    const badEmg = await fetch(`${base}/api/emergency-overrides`, {
+      method: 'POST',
+      headers: { ...authHdr, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ kind: 'utility_rupture', closedEdgeIds: [] }),
+    });
+    assert.equal(badEmg.status, 400);
+    const createdEmg = await (
+      await fetch(`${base}/api/emergency-overrides`, {
+        method: 'POST',
+        headers: { ...authHdr, 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          id: 'emg_smoke_1',
+          kind: 'security_assembly',
+          priority: 'P0',
+          title: 'عملیات محرمانه تست',
+          confidential: true,
+          closedEdgeIds: ['e1'],
+        }),
+      })
+    ).json();
+    assert.equal(createdEmg.ok, true);
+    const extEmg = await (
+      await fetch(`${base}/api/emergency-overrides/emg_smoke_1/extend`, {
+        method: 'POST',
+        headers: { ...authHdr, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ addHours: 3 }),
+      })
+    ).json();
+    assert.equal(extEmg.ok, true);
+    const revEmg = await (
+      await fetch(`${base}/api/emergency-overrides/emg_smoke_1/revert`, { method: 'POST', headers: authHdr })
+    ).json();
+    assert.equal(revEmg.item.status, 'reverted');
+
     const v2 = await (await fetch(`${base}/api/audit-logs/verify`, { headers: { Cookie: cookiePair } })).json();
     assert.equal(v2.ok, true);
 
-    console.log('✓ backend security, hash-chain, wallet idempotency, tow-away, urban-structures, teams/ACL & /metrics OK');
+    console.log('✓ backend security, hash-chain, wallet idempotency, tow-away, urban-structures, teams/ACL, emergency & /metrics OK');
   } finally {
     srv.kill('SIGTERM');
     await new Promise((res) => srv.once('exit', res));
@@ -254,6 +289,14 @@ function runFrontendSimChecks() {
       `
 import assert from 'node:assert/strict';
 import { runClientMigrations, exportFullClientBackupJson, restoreFullClientBackupJson } from '${path.join(ROOT, 'src/sim/clientMigrations.ts')}';
+import {
+  applyEmergencyOverride,
+  estimateWorkZoneEquipment,
+  extendEmergencyOverride,
+  formatEmergencyVmsMessage,
+  revertEmergencyOverride,
+  stageReopenEmergencyOverride,
+} from '${path.join(ROOT, 'src/sim/emergencyOverrides.ts')}';
 import {
   addJalaliMonths,
   computeJalaliSubscriptionQuote,
@@ -515,7 +558,46 @@ function memStore() {
   assert.equal(subAnnual.graceDays, 14);
   assert.ok(subAnnual.totalToman > subAnnual.subtotalToman);
 
-  console.log('✓ clientMigrations, crisisMode, whatIfSandbox, hotspotDigest, BOQ v3, furnitureAssets, tow/crane, urbanStructures, scheduledEvents & teamAccess OK');
+  // Phase CA: Emergency override snapshot/detour/extend/staged-reopen/atomic-rollback & work-zone estimator
+  const emgNet: any = {
+    nodes: { n1: { id: 'n1', x: 0, y: 0 }, n2: { id: 'n2', x: 100, y: 0 }, n3: { id: 'n3', x: 100, y: 100 } },
+    edges: {
+      e1: { id: 'e1', fromNodeId: 'n1', toNodeId: 'n2', cx: 50, cy: 0, closed: false, lanesForward: 2, lanesBackward: 2, speedLimit: 50 },
+      e2: { id: 'e2', fromNodeId: 'n2', toNodeId: 'n3', cx: 100, cy: 50, closed: false, lanesForward: 2, lanesBackward: 2, speedLimit: 60 },
+    },
+    scheduledEvents: [market],
+  };
+  const emgRec = applyEmergencyOverride(emgNet, {
+    kind: 'security_assembly',
+    title: 'جزئیات حساس انتظامی',
+    closedEdgeIds: ['e1'],
+    durationHours: 2,
+  });
+  assert.equal(emgNet.edges.e1.closed, true);
+  assert.ok(emgRec.detourEdgeIds.includes('e2'));
+  assert.ok(emgRec.suspendedEventIds.includes(market.id));
+  assert.ok(!formatEmergencyVmsMessage(emgRec).includes('جزئیات حساس'));
+  assert.ok(extendEmergencyOverride(emgNet, emgRec.id, 3) !== null);
+  assert.equal(stageReopenEmergencyOverride(emgNet, emgRec.id), true);
+  assert.equal(emgNet.edges.e1.closed, false);
+  assert.equal(emgNet.edges.e1.speedLimit, 30);
+  const revOut = revertEmergencyOverride(emgNet, emgRec.id);
+  assert.equal(revOut.ok, true);
+  assert.equal(emgNet.edges.e1.closed, false);
+  assert.equal(emgNet.edges.e1.speedLimit, 50);
+
+  const wzEst = estimateWorkZoneEquipment({
+    taskKind: 'excavation_trench',
+    lengthM: 60,
+    widthM: 3.5,
+    approachSpeedKmh: 60,
+    durationDays: 3,
+    isNightWork: true,
+  });
+  assert.ok(wzEst.taperLengthM > 70 && wzEst.newJerseyBarriers >= 60 && wzEst.trafficCones > 20 && wzEst.restorationAsphaltTons > 0);
+  assert.ok(wzEst.estimatedCostToman > 10_000_000);
+
+  console.log('✓ clientMigrations, crisisMode, whatIfSandbox, hotspotDigest, BOQ v3, furnitureAssets, tow/crane, urbanStructures, scheduledEvents, teamAccess & emergencyOverrides OK');
 })();
 `,
     );
