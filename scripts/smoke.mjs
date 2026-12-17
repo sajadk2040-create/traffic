@@ -476,7 +476,45 @@ async function runBackendChecks() {
     })).json();
     assert.equal(JSON.stringify(listAfterClose).includes('SECRET_NAME_TEST'), false);
 
-    console.log('✓ backend security, hash-chain, wallet idempotency, tow-away, urban-structures, teams/ACL, emergency, SSE, permit-cases, properties/violations, fire-dispatch, ems-115-phi-isolation & /metrics OK');
+    // Phase CK: Remote crisis media — anti-dup SHA-256, 120m geofence, expert safety, annotation & dual-sig closure
+    const cmHash = 'c'.repeat(64);
+    const cmNoSafe = await fetch(`${base}/api/crisis-media`, {
+      method: 'POST', headers: authHdr,
+      body: JSON.stringify({ assetId: 'BRG-7', edgeId: 'e1', sha256Hash: cmHash, gpsDistanceM: 30, expertSafetyConfirmed: false }),
+    });
+    assert.equal(cmNoSafe.status, 400);
+    const cmFar = await fetch(`${base}/api/crisis-media`, {
+      method: 'POST', headers: authHdr,
+      body: JSON.stringify({ assetId: 'BRG-7', edgeId: 'e1', sha256Hash: cmHash, gpsDistanceM: 250, expertSafetyConfirmed: true }),
+    });
+    assert.equal(cmFar.status, 400);
+    const cmOk = await (await fetch(`${base}/api/crisis-media`, {
+      method: 'POST', headers: authHdr,
+      body: JSON.stringify({ assetId: 'BRG-7', edgeId: 'e1', sha256Hash: cmHash, gpsDistanceM: 35, expertId: 'exp_1', expertSafetyConfirmed: true, riskLevel: 'orange' }),
+    })).json();
+    assert.equal(cmOk.ok, true);
+    const cmDup = await fetch(`${base}/api/crisis-media`, {
+      method: 'POST', headers: authHdr,
+      body: JSON.stringify({ assetId: 'BRG-7', edgeId: 'e1', sha256Hash: cmHash, gpsDistanceM: 35, expertSafetyConfirmed: true }),
+    });
+    assert.equal(cmDup.status, 409);
+    const cmAnn = await (await fetch(`${base}/api/crisis-media/${cmOk.item.id}/annotate`, {
+      method: 'POST', headers: authHdr,
+      body: JSON.stringify({ authorRole: 'structural_engineer', xPct: 30, yPct: 60, note: 'ترک پایه غربی' }),
+    })).json();
+    assert.equal(cmAnn.ok, true);
+    const cmSelf = await fetch(`${base}/api/crisis-media/${cmOk.item.id}/decision`, {
+      method: 'POST', headers: authHdr,
+      body: JSON.stringify({ riskLevel: 'red', dutyManagerId: 'exp_1' }),
+    });
+    assert.equal(cmSelf.status, 400);
+    const cmDec = await (await fetch(`${base}/api/crisis-media/${cmOk.item.id}/decision`, {
+      method: 'POST', headers: authHdr,
+      body: JSON.stringify({ riskLevel: 'red', dutyManagerId: 'mgr_2' }),
+    })).json();
+    assert.equal(cmDec.decision.rerouteFireAndEms, true);
+
+    console.log('✓ backend security, hash-chain, wallet idempotency, tow-away, urban-structures, teams/ACL, emergency, SSE, permit-cases, properties/violations, fire-dispatch, ems-115-phi-isolation, crisis-media & /metrics OK');
   } finally {
     srv.kill('SIGTERM');
     await new Promise((res) => srv.once('exit', res));
@@ -535,6 +573,7 @@ import { buildDemoShirazHighwayAmenities, buildShareLinks, computeAdCampaignQuot
 import { buildPropertyDossierPrintHtml, buildSamplePropertyDossier, computeRegionalFeeBreakdown, createInstallmentPlan, evaluatePropertyClearanceGate, evaluateRevenueDashboard, exportRevenueDebtCsv, issueArticle100Ruling, recordConstructionInspection, recordEncroachmentPatrol, verifyDossierAuditChain, verifyReceivablePayment } from '${path.join(ROOT, 'src/sim/propertyViolations.ts')}';
 import { buildDemoFireScenario, buildXRayFloorSvg, canViewXRayPlan, computeBlindEgressRoute, createEvpController, evaluateFireConfirmation, findNearestHealthyHydrants, selectBestFireStation, stepEvpSignal } from '${path.join(ROOT, 'src/sim/fireDispatch.ts')}';
 import { allocateMciPatients, arbitrateEvpQueue, buildDemoEmsScenario, buildErPreNotificationHtml, canViewEmsClinicalPhi, computeStretcherRoute, isEvpEligibleForTriage, projectTrafficSafeEmsSummary, selectBestAmbulanceUnit, selectBestHospital, stepEmsEvpSignal } from '${path.join(ROOT, 'src/sim/emsDispatch.ts')}';
+import { buildBridgeFrameSvg, buildCrisisBriefingHtml, buildDemoCrisisMediaScenario, canShareCrisisMediaExternally, chooseAdaptiveMediaPlan, evaluateCrisisDecision, validateCrisisMediaSubmission } from '${path.join(ROOT, 'src/sim/crisisMedia.ts')}';
 import { auditUrbanStructure, buildTowReceiptPrintHtml, createTowAwayCase, estimateCraneOperation, lookupImpoundedCarByPlate } from '${path.join(ROOT, 'src/sim/urbanStructures.ts')}';
 
 function memStore() {
@@ -1123,7 +1162,27 @@ function memStore() {
   assert.equal(mciAlloc.reduce((s, a) => s + a.assignedRed, 0), 4);
   assert.equal(mciAlloc.reduce((s, a) => s + a.assignedYellow, 0), 5);
 
-  console.log('✓ clientMigrations, crisisMode, whatIfSandbox, hotspotDigest, BOQ v4, furnitureAssets, tow/crane, urbanStructures, scheduledEvents, teamAccess, emergencyOverrides, liveNavSync, fastReroute, CD, CE, CF, CG, CH, CI & Phase CJ EMS-115 OK');
+  // Phase CK: Remote crisis media validation, adaptive low-bandwidth plan, dual-signature & XSS-safe briefing/SVG
+  const cmDemo = buildDemoCrisisMediaScenario(['e1', 'e2']);
+  const cmValOk = validateCrisisMediaSubmission(cmDemo.media, new Set());
+  assert.equal(cmValOk.ok, true);
+  assert.equal(validateCrisisMediaSubmission(cmDemo.media, new Set([cmDemo.media.sha256Hash])).ok, false);
+  assert.equal(validateCrisisMediaSubmission({ ...cmDemo.media, gpsDistanceM: 300 }, new Set()).ok, false);
+  assert.equal(validateCrisisMediaSubmission({ ...cmDemo.media, expertSafetyConfirmed: false }, new Set()).ok, false);
+  const cmAdapt = chooseAdaptiveMediaPlan(300, 2000);
+  assert.equal(cmAdapt.mode, 'keyframe_plus_chunked_queue');
+  assert.equal(cmAdapt.offlineQueueRecommended, true);
+  assert.equal(evaluateCrisisDecision({ mediaId: 'm1', assetName: 'پل', riskLevel: 'red', fieldExpertId: 'e1', dutyManagerId: 'e1' }).ok, false);
+  const cmRed = evaluateCrisisDecision({ mediaId: 'm1', assetName: 'پل', riskLevel: 'red', fieldExpertId: 'e1', dutyManagerId: 'm2' });
+  assert.equal(cmRed.ok, true);
+  assert.equal(cmRed.decision?.rerouteFireAndEms, true);
+  assert.equal(canShareCrisisMediaExternally(cmDemo.media, 'public_media'), false);
+  assert.equal(canShareCrisisMediaExternally({ ...cmDemo.media, redactedForPublic: true }, 'public_media'), true);
+  const xssAnn = [{ ...cmDemo.annotations[0], note: '<script>alert(9)</script>ترک' }];
+  assert.ok(!buildCrisisBriefingHtml(cmDemo.media, xssAnn, cmRed.decision).includes('<script>alert(9)</script>'));
+  assert.ok(!buildBridgeFrameSvg('<script>x</script>پل', 'red', xssAnn).includes('<script>x</script>'));
+
+  console.log('✓ clientMigrations, crisisMode, whatIfSandbox, hotspotDigest, BOQ v4, furnitureAssets, tow/crane, urbanStructures, scheduledEvents, teamAccess, emergencyOverrides, liveNavSync, fastReroute, CD, CE, CF, CG, CH, CI, CJ & Phase CK crisis-media OK');
 })();
 `,
     );
