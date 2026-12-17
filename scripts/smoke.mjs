@@ -437,7 +437,46 @@ async function runBackendChecks() {
     })).json();
     assert.equal(fClosed.item.xrayAccessActive, false);
 
-    console.log('✓ backend security, hash-chain, wallet idempotency, tow-away, urban-structures, teams/ACL, emergency, SSE, permit-cases, properties/violations, fire-dispatch & /metrics OK');
+    // Phase CJ: EMS (115) dispatch API — strict PII/PHI isolation, P2 blocks EVP, close revokes access
+    const emsP0 = await (await fetch(`${base}/api/ems-incidents`, {
+      method: 'POST',
+      headers: authHdr,
+      body: JSON.stringify({
+        edgeId: 'e1',
+        triageLevel: 'P0',
+        clinicalKind: 'cardiac_arrest',
+        assignedUnitId: 'ems_202',
+        destinationHospitalId: 'h_kowsar',
+        clinicalRecord: { patientName: 'SECRET_NAME_TEST', nationalId: '2290001112', vitals: { hrBpm: 132 } },
+      }),
+    })).json();
+    assert.equal(emsP0.evpBroadcasted, true);
+    assert.equal(JSON.stringify(emsP0).includes('SECRET_NAME_TEST'), false);
+    const emsP2 = await (await fetch(`${base}/api/ems-incidents`, {
+      method: 'POST',
+      headers: authHdr,
+      body: JSON.stringify({ edgeId: 'e2', triageLevel: 'P2', clinicalKind: 'non_urgent_transfer' }),
+    })).json();
+    assert.equal(emsP2.evpBroadcasted, false);
+    assert.equal(emsP2.item.evpAllowed, false);
+    // Traffic scope strips PHI; clinical scope with header reveals it while open
+    const listTraffic = await (await fetch(`${base}/api/ems-incidents?scope=traffic`, { headers: authHdr })).json();
+    assert.equal(JSON.stringify(listTraffic).includes('SECRET_NAME_TEST'), false);
+    const listClinical = await (await fetch(`${base}/api/ems-incidents?scope=clinical`, {
+      headers: { ...authHdr, 'x-clinical-role': 'hospital_er' },
+    })).json();
+    assert.equal(JSON.stringify(listClinical).includes('SECRET_NAME_TEST'), true);
+    // Closing revokes clinical access & indoor code
+    const emsClosed = await (await fetch(`${base}/api/ems-incidents/${emsP0.item.id}/close`, {
+      method: 'POST', headers: authHdr,
+    })).json();
+    assert.equal(emsClosed.indoorAccessActive, false);
+    const listAfterClose = await (await fetch(`${base}/api/ems-incidents?scope=clinical`, {
+      headers: { ...authHdr, 'x-clinical-role': 'hospital_er' },
+    })).json();
+    assert.equal(JSON.stringify(listAfterClose).includes('SECRET_NAME_TEST'), false);
+
+    console.log('✓ backend security, hash-chain, wallet idempotency, tow-away, urban-structures, teams/ACL, emergency, SSE, permit-cases, properties/violations, fire-dispatch, ems-115-phi-isolation & /metrics OK');
   } finally {
     srv.kill('SIGTERM');
     await new Promise((res) => srv.once('exit', res));
@@ -495,6 +534,7 @@ import { buildCivilReportPrintHtml, buildClosuresFromWbs, buildSCurveSvg, buildU
 import { buildDemoShirazHighwayAmenities, buildShareLinks, computeAdCampaignQuote, evaluateAdEligibility, isIntercityRoute, projectHighwayAmenities } from '${path.join(ROOT, 'src/sim/navigatorEnhancements.ts')}';
 import { buildPropertyDossierPrintHtml, buildSamplePropertyDossier, computeRegionalFeeBreakdown, createInstallmentPlan, evaluatePropertyClearanceGate, evaluateRevenueDashboard, exportRevenueDebtCsv, issueArticle100Ruling, recordConstructionInspection, recordEncroachmentPatrol, verifyDossierAuditChain, verifyReceivablePayment } from '${path.join(ROOT, 'src/sim/propertyViolations.ts')}';
 import { buildDemoFireScenario, buildXRayFloorSvg, canViewXRayPlan, computeBlindEgressRoute, createEvpController, evaluateFireConfirmation, findNearestHealthyHydrants, selectBestFireStation, stepEvpSignal } from '${path.join(ROOT, 'src/sim/fireDispatch.ts')}';
+import { allocateMciPatients, arbitrateEvpQueue, buildDemoEmsScenario, buildErPreNotificationHtml, canViewEmsClinicalPhi, computeStretcherRoute, isEvpEligibleForTriage, projectTrafficSafeEmsSummary, selectBestAmbulanceUnit, selectBestHospital, stepEmsEvpSignal } from '${path.join(ROOT, 'src/sim/emsDispatch.ts')}';
 import { auditUrbanStructure, buildTowReceiptPrintHtml, createTowAwayCase, estimateCraneOperation, lookupImpoundedCarByPlate } from '${path.join(ROOT, 'src/sim/urbanStructures.ts')}';
 
 function memStore() {
@@ -1029,7 +1069,61 @@ function memStore() {
   const xPlanXss = { ...fDemo.xrayPlan, floorLabel: '<script>alert(3)</script>همکف' };
   assert.ok(!buildXRayFloorSvg(xPlanXss, eg.pathNodeIds).includes('<script>alert(3)</script>'));
 
-  console.log('✓ clientMigrations, crisisMode, whatIfSandbox, hotspotDigest, BOQ v4, furnitureAssets, tow/crane, urbanStructures, scheduledEvents, teamAccess, emergencyOverrides, liveNavSync, fastReroute, CD, CE, CF, CG, CH & Phase CI fire/EVP/X-Ray OK');
+  // Phase CJ: EMS (115) triage, ALS/capability hospital routing, PHI isolation, stretcher route, MCI & EVP queue
+  const eDemo = buildDemoEmsScenario(['e1', 'e2', 'e3']);
+  assert.equal(isEvpEligibleForTriage('P0'), true);
+  assert.equal(isEvpEligibleForTriage('P2'), false);
+  const ambPick = selectBestAmbulanceUnit(eDemo.units, { triageLevel: 'P0', clinicalKind: 'cardiac_arrest', x: 105, y: 112 });
+  assert.equal(ambPick.primary?.unit.id, 'ems_202'); // ALS_ICU wins over closer BLS ems_201!
+  const hospPick = selectBestHospital(eDemo.hospitals, { clinicalKind: 'major_trauma', x: 150, y: 130 });
+  assert.equal(hospPick.primary?.hospital.id, 'h_namazi'); // Skips closer h_rajaii (divertActive / 0 beds)!
+  const hospCath = selectBestHospital(eDemo.hospitals, { clinicalKind: 'cardiac_arrest', x: 150, y: 130 });
+  assert.equal(hospCath.primary?.hospital.id, 'h_kowsar'); // Capability cardiac_cath match!
+  // Strict PHI stripping & role gating
+  const eRec = {
+    id: 'ems_t1',
+    trackingCode: '115-T1',
+    triageLevel: 'P0',
+    clinicalKind: 'cardiac_arrest',
+    status: 'transporting',
+    edgeId: 'e1',
+    x: 100,
+    y: 100,
+    mciActive: false,
+    indoorAccessActive: true,
+    createdAtIso: '2026-12-17T14:00:00Z',
+    clinical: {
+      patientName: 'PRIVATE_PATIENT_X',
+      nationalId: '2291112223',
+      phone: '09170000000',
+      chiefComplaint: 'chest pain',
+      vitals: { hrBpm: 140, spo2Pct: 89, bpSystolic: 85, bpDiastolic: 50, gcs: 12, ecgSummary: '<script>x</script>STEMI', recordedAtIso: '2026-12-17T14:00:00Z' },
+    },
+  };
+  assert.equal(JSON.stringify(projectTrafficSafeEmsSummary(eRec)).includes('PRIVATE_PATIENT_X'), false);
+  assert.equal(canViewEmsClinicalPhi('transporting', 'traffic_control'), false);
+  assert.equal(canViewEmsClinicalPhi('closed', 'hospital_er'), false);
+  assert.equal(canViewEmsClinicalPhi('transporting', 'hospital_er'), true);
+  assert.ok(!buildErPreNotificationHtml(eRec, 'کوثر').includes('<script>x</script>'));
+  // Stretcher route enforces >=1.2m width, skips broken elevator & stairs
+  const stRoute = computeStretcherRoute(eDemo.indoorPlan, 'ent', 'pat');
+  assert.ok(stRoute.ok && stRoute.pathNodeIds.includes('elev_bed') && !stRoute.pathNodeIds.includes('elev_old') && !stRoute.pathNodeIds.includes('st_narrow'));
+  // EVP queue drops P2, sorts P0 before P1, and stepEmsEvpSignal refuses P2
+  const qEms = arbitrateEvpQueue([
+    { incidentId: 'a', vehicleCode: 'P2', triageLevel: 'P2', distanceToNodeM: 10, targetPhaseIndex: 0 },
+    { incidentId: 'b', vehicleCode: 'P1', triageLevel: 'P1', distanceToNodeM: 20, targetPhaseIndex: 1 },
+    { incidentId: 'c', vehicleCode: 'P0', triageLevel: 'P0', distanceToNodeM: 120, targetPhaseIndex: 2 },
+  ]);
+  assert.deepEqual(qEms.map((x) => x.vehicleCode), ['P0', 'P1']);
+  const p2Ctrl = stepEmsEvpSignal(createEvpController('n_p2', 1), { dtSec: 1, triageLevel: 'P2', distanceToNodeM: 50, vehiclePassedNode: false, targetPhaseIndex: 0 });
+  assert.equal(p2Ctrl.state, 'normal');
+  // MCI allocation distributes patients across non-diverted hospitals
+  const mciAlloc = allocateMciPatients(eDemo.hospitals, 4, 5);
+  assert.ok(mciAlloc.every((a) => a.hospitalId !== 'h_rajaii'));
+  assert.equal(mciAlloc.reduce((s, a) => s + a.assignedRed, 0), 4);
+  assert.equal(mciAlloc.reduce((s, a) => s + a.assignedYellow, 0), 5);
+
+  console.log('✓ clientMigrations, crisisMode, whatIfSandbox, hotspotDigest, BOQ v4, furnitureAssets, tow/crane, urbanStructures, scheduledEvents, teamAccess, emergencyOverrides, liveNavSync, fastReroute, CD, CE, CF, CG, CH, CI & Phase CJ EMS-115 OK');
 })();
 `,
     );
