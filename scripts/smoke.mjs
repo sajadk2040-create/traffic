@@ -575,6 +575,7 @@ import { buildDemoFireScenario, buildXRayFloorSvg, canViewXRayPlan, computeBlind
 import { allocateMciPatients, arbitrateEvpQueue, buildDemoEmsScenario, buildErPreNotificationHtml, canViewEmsClinicalPhi, computeStretcherRoute, isEvpEligibleForTriage, projectTrafficSafeEmsSummary, selectBestAmbulanceUnit, selectBestHospital, stepEmsEvpSignal } from '${path.join(ROOT, 'src/sim/emsDispatch.ts')}';
 import { buildBridgeFrameSvg, buildCrisisBriefingHtml, buildDemoCrisisMediaScenario, canShareCrisisMediaExternally, chooseAdaptiveMediaPlan, evaluateCrisisDecision, validateCrisisMediaSubmission } from '${path.join(ROOT, 'src/sim/crisisMedia.ts')}';
 import { calibrateXrayImage, makeXrayItem, snapOpeningToWall, validXrayItem, xrayWarnings, XRAY_SYMBOLS } from '${path.join(ROOT, 'src/sim/propertyXrayBuilder.ts')}';
+import { parseXrayDraft, serializeXrayDraft, XRAY_DRAFT_MAX_BYTES } from '${path.join(ROOT, 'src/sim/propertyXrayDraft.ts')}';
 import { auditUrbanStructure, buildTowReceiptPrintHtml, createTowAwayCase, estimateCraneOperation, lookupImpoundedCarByPlate } from '${path.join(ROOT, 'src/sim/urbanStructures.ts')}';
 
 function memStore() {
@@ -1202,6 +1203,18 @@ function memStore() {
   assert.deepEqual(calibrateXrayImage(bg, { x: 2, y: 2 }, { x: 4, y: 2 }, 4), { x: -2, y: -2, width: 40, height: 20 });
   assert.equal(calibrateXrayImage(bg, { x: 2, y: 2 }, { x: 2, y: 2 }, 4), null);
   assert.equal(calibrateXrayImage(bg, { x: 2, y: 2 }, { x: 4, y: 2 }, -1), null);
+  const oldDraft = { version: 1, renovationCode: '123', plate: '42', floors: [{ id: 'ground', name: 'همکف', items: [stair] }] };
+  assert.equal(Object.keys(parseXrayDraft(oldDraft).backgrounds).length, 0);
+  const draftV2 = { ...oldDraft, version: 2, backgrounds: [{ floorId: 'ground', dataUrl: 'data:image/png;base64,iVBORw0KGgo=', bounds: { x: -2, y: 3, width: 10, height: 8 }, calibrated: true }] };
+  const restored = parseXrayDraft(JSON.parse(serializeXrayDraft(parseXrayDraft(draftV2))));
+  assert.equal(restored.backgrounds.ground.calibrated, true);
+  assert.deepEqual(restored.backgrounds.ground.bounds, draftV2.backgrounds[0].bounds);
+  assert.equal(restored.backgrounds.ground.dataUrl, draftV2.backgrounds[0].dataUrl);
+  assert.throws(() => parseXrayDraft({ ...draftV2, backgrounds: [{ ...draftV2.backgrounds[0], dataUrl: 'https://example.com/a.png' }] }));
+  assert.throws(() => parseXrayDraft({ ...draftV2, backgrounds: [{ ...draftV2.backgrounds[0], dataUrl: 'data:image/svg+xml;base64,PHN2Zz4=' }] }));
+  assert.throws(() => parseXrayDraft({ ...draftV2, backgrounds: [{ ...draftV2.backgrounds[0], floorId: 'other' }] }));
+  assert.throws(() => parseXrayDraft({ ...draftV2, backgrounds: [{ ...draftV2.backgrounds[0], bounds: { ...bg, width: -1 } }] }));
+  assert.throws(() => serializeXrayDraft({ ...restored, renovationCode: 'a'.repeat(XRAY_DRAFT_MAX_BYTES) }));
   console.log('✓ frontend simulations including Phase CK and schematic editor OK');
 })();
 `,
