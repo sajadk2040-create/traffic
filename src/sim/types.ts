@@ -1,3 +1,4 @@
+import type { DrainageChannelSpec } from './drainageDesigner';
 import type { EmergencyOverrideRecord } from './emergencyOverrides';
 import type { ScheduledTrafficEvent } from './scheduledEvents';
 import type { UrbanStructureAsset } from './urbanStructures';
@@ -1203,6 +1204,8 @@ export interface ShirazNetwork {
   scheduledEvents?: ScheduledTrafficEvent[];
   /** Phase CA: unplanned emergency closures, temporary detours & atomic rollback snapshots */
   emergencyOverrides?: EmergencyOverrideRecord[];
+  /** Phase CD: map-placed surface-water metal grate drainage channels (EN 124) */
+  drainageChannels?: DrainageChannelSpec[];
   /** Phase AD: Transit line inspectors, freight restriction zones, loading bays, digital permits & random pull-overs */
   inspectionPosts?: Record<string, InspectionPost>;
   inspectionReports?: InspectionReport[];

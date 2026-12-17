@@ -1,3 +1,4 @@
+import { DRAINAGE_LOAD_META, evaluateDrainageHydraulics } from '../sim/drainageDesigner';
 import { EMERGENCY_KIND_META, formatEmergencyVmsMessage } from '../sim/emergencyOverrides';
 import { EVENT_ARCHETYPE_META, evaluateEventAtDate } from '../sim/scheduledEvents';
 import { listAllParkingFacilities, loadParkedCarSpot, type SavedParkedCar } from '../sim/smartParking';
@@ -4777,6 +4778,70 @@ export class ShirazCanvasRenderer {
           ctx.textBaseline = 'middle';
           ctx.fillText(st.kind === 'urban_led_wall' ? 'LED' : 'AD', 0, 0.2 * inv);
         }
+        ctx.restore();
+      }
+    }
+
+    // Phase CD: Surface-water metal grate drainage channels (EN 124)
+    if (net.drainageChannels?.length && z > 0.2) {
+      for (const ch of net.drainageChannels) {
+        if (!ch.enabled) continue;
+        const eCh = net.edges[ch.edgeId];
+        if (!eCh) continue;
+        const cCh = getEdgeCurve(eCh, net.nodes);
+        if (!cCh) continue;
+        const lenTotal = Math.max(1, cCh.length || 80);
+        const t0 = Math.max(0, Math.min(1, Math.min(ch.startM, ch.endM) / lenTotal));
+        const t1 = Math.max(0, Math.min(1, Math.max(ch.startM, ch.endM) / lenTotal));
+        if (t1 - t0 < 0.01) continue;
+        const halfW = getEdgeTotalWidth(eCh) / 2;
+        const hyd = evaluateDrainageHydraulics(ch, 35, eCh.roadClass);
+        const strokeColor =
+          hyd.status === 'overcapacity' ? '#ef4444' : hyd.status === 'near_limit' ? '#f59e0b' : DRAINAGE_LOAD_META[ch.loadClass].color;
+        const offsets =
+          ch.side === 'both' ? [-(halfW + 1.8 * inv), halfW + 1.8 * inv] : ch.side === 'left' ? [-(halfW + 1.8 * inv)] : ch.side === 'right' ? [halfW + 1.8 * inv] : [0];
+        ctx.save();
+        for (const off of offsets) {
+          ctx.beginPath();
+          const steps = 10;
+          for (let s = 0; s <= steps; s++) {
+            const t = t0 + ((t1 - t0) * s) / steps;
+            const pt = quadPoint(cCh.p0, cCh.p1, cCh.p2, t);
+            const tan = quadTangent(cCh.p0, cCh.p1, cCh.p2, t);
+            const nrm = rightNormal(tan.x, tan.y);
+            const px = pt.x + nrm.x * off;
+            const py = pt.y + nrm.y * off;
+            if (s === 0) ctx.moveTo(px, py);
+            else ctx.lineTo(px, py);
+          }
+          ctx.strokeStyle = '#0f172a';
+          ctx.lineWidth = Math.max(2.6, 4.2 * inv);
+          ctx.stroke();
+          ctx.strokeStyle = strokeColor;
+          ctx.lineWidth = Math.max(1.8, 2.8 * inv);
+          ctx.setLineDash([4 * inv, 2.5 * inv]);
+          ctx.stroke();
+          ctx.setLineDash([]);
+        }
+        const midPt = quadPoint(cCh.p0, cCh.p1, cCh.p2, (t0 + t1) / 2);
+        const midTan = quadTangent(cCh.p0, cCh.p1, cCh.p2, (t0 + t1) / 2);
+        const midN = rightNormal(midTan.x, midTan.y);
+        const tagOff = offsets[0] + (offsets[0] < 0 ? -5.5 * inv : 5.5 * inv);
+        ctx.translate(midPt.x + midN.x * tagOff, midPt.y + midN.y * tagOff);
+        ctx.fillStyle = strokeColor;
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = Math.max(0.5, 0.9 * inv);
+        const badge = `DR ${ch.loadClass}${hyd.status === 'overcapacity' ? ' ⚠' : ''}`;
+        const bw = Math.max(24, badge.length * 2.8) * inv;
+        ctx.beginPath();
+        ctx.roundRect(-bw / 2, -4.4 * inv, bw, 8.8 * inv, 2.2 * inv);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#ffffff';
+        ctx.font = `800 ${4.0 * inv}px Vazirmatn, sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(badge, 0, 0.2 * inv);
         ctx.restore();
       }
     }
