@@ -387,7 +387,41 @@ async function runBackendChecks() {
     });
     assert.equal(dupPhoto.status, 409);
 
-    console.log('✓ backend security, hash-chain, wallet idempotency, tow-away, urban-structures, teams/ACL, emergency, SSE, permit-cases anti-collusion & /metrics OK');
+    // Phase CH: Property dossiers (renovationCode + cadastralPlate unique 409) & violation anti-denial GPS/SHA-256 checks
+    const badProp = await fetch(`${base}/api/properties`, {
+      method: 'POST', headers: authHdr, body: JSON.stringify({ renovationCode: '3-14-1' }),
+    });
+    assert.equal(badProp.status, 400);
+    const createdProp = await (
+      await fetch(`${base}/api/properties`, {
+        method: 'POST', headers: authHdr,
+        body: JSON.stringify({ renovationCode: '3-14-208-01', cadastralPlate: '245/1234-3', regionalZoneCode: 'Z2', usageKind: 'commercial', district: 3 }),
+      })
+    ).json();
+    assert.equal(createdProp.ok, true);
+    const dupProp = await fetch(`${base}/api/properties`, {
+      method: 'POST', headers: authHdr,
+      body: JSON.stringify({ renovationCode: '3-14-208-01', cadastralPlate: '999/1-3' }),
+    });
+    assert.equal(dupProp.status, 409);
+    const propId = createdProp.item.id;
+    const farViol = await fetch(`${base}/api/properties/${propId}/violations`, {
+      method: 'POST', headers: authHdr,
+      body: JSON.stringify({ category: 'sidewalk_encroachment', evidenceHashes: ['a'.repeat(64), 'b'.repeat(64)], gpsDistanceM: 45 }),
+    });
+    assert.equal(farViol.status, 400);
+    const pv1 = await (await fetch(`${base}/api/properties/${propId}/violations`, {
+      method: 'POST', headers: authHdr,
+      body: JSON.stringify({ category: 'sidewalk_encroachment', evidenceHashes: ['a'.repeat(64), 'b'.repeat(64)], gpsDistanceM: 8 }),
+    })).json();
+    const pv2 = await (await fetch(`${base}/api/properties/${propId}/violations`, {
+      method: 'POST', headers: authHdr,
+      body: JSON.stringify({ category: 'sidewalk_encroachment', evidenceHashes: ['c'.repeat(64), 'd'.repeat(64)], gpsDistanceM: 8 }),
+    })).json();
+    assert.equal(pv1.violation.stage, 'warning_1');
+    assert.equal(pv2.violation.stage, 'warning_2');
+
+    console.log('✓ backend security, hash-chain, wallet idempotency, tow-away, urban-structures, teams/ACL, emergency, SSE, permit-cases, properties/violations & /metrics OK');
   } finally {
     srv.kill('SIGTERM');
     await new Promise((res) => srv.once('exit', res));
@@ -443,6 +477,7 @@ import { buildDrainageCrossSectionSvg, buildDrainagePrintHtml, estimateDrainageC
 import { advanceReferralStep, assignBlindRestorationInspector, awardThreeEnvelopeTender, buildCitizenSewerPermitCase, buildPermitCertificatePrintHtml, detectDigOnceConflicts, deterministicHex64, evaluateRestorationApprovalGuard, exportPermitCasesCsv, readPermitCaseForAgency, reserveBudgetLine, verifyAgencyFeePayment, verifyCaseAuditChain } from '${path.join(ROOT, 'src/sim/interAgencyWorkflow.ts')}';
 import { buildCivilReportPrintHtml, buildClosuresFromWbs, buildSCurveSvg, buildUrbanRoadRehabProject, computeCpmSchedule, computeEarnedValueAndSCurve, exportWbsCsv } from '${path.join(ROOT, 'src/sim/civilProject.ts')}';
 import { buildDemoShirazHighwayAmenities, buildShareLinks, computeAdCampaignQuote, evaluateAdEligibility, isIntercityRoute, projectHighwayAmenities } from '${path.join(ROOT, 'src/sim/navigatorEnhancements.ts')}';
+import { buildPropertyDossierPrintHtml, buildSamplePropertyDossier, computeRegionalFeeBreakdown, createInstallmentPlan, evaluatePropertyClearanceGate, evaluateRevenueDashboard, exportRevenueDebtCsv, issueArticle100Ruling, recordConstructionInspection, recordEncroachmentPatrol, verifyDossierAuditChain, verifyReceivablePayment } from '${path.join(ROOT, 'src/sim/propertyViolations.ts')}';
 import { auditUrbanStructure, buildTowReceiptPrintHtml, createTowAwayCase, estimateCraneOperation, lookupImpoundedCarByPlate } from '${path.join(ROOT, 'src/sim/urbanStructures.ts')}';
 
 function memStore() {
@@ -893,7 +928,49 @@ function memStore() {
   assert.equal(adQuote.netToman, 340_000);
   assert.ok(buildShareLinks('تست', 29.6, 52.5).snappUrl.includes('dest_lat=29.60000'));
 
-  console.log('✓ clientMigrations, crisisMode, whatIfSandbox, hotspotDigest, BOQ v4, furnitureAssets, tow/crane, urbanStructures, scheduledEvents, teamAccess, emergencyOverrides, liveNavSync, fastReroute, CD, CE, CF & Phase CG navigator OK');
+  // Phase CH: Property dossiers, encroachment escalation ladder, Article 100 3-member ruling, regional zoning revenue & clearance gate
+  const prop = buildSamplePropertyDossier('e1');
+  const h1 = deterministicHex64('ev_1');
+  const h2 = deterministicHex64('ev_2');
+  const hDoor = deterministicHex64('door_qr');
+  // GPS > 25m blocked
+  assert.equal(recordEncroachmentPatrol(prop, { description: 'سدمعبر', inspectorActorId: 'p1', inspectorDistrict: 3, evidenceHashes: [h1, h2], gpsDistanceM: 35, smsTrackingCode: 'S1', doorQrPhotoSha256: hDoor, recipientStatus: 'signed' }).ok, false);
+  // Repeat escalation: 1=warning_1, 2=warning_2 + referred receivable, 3=seizure_report
+  const e1 = recordEncroachmentPatrol(prop, { description: 'سدمعبر ۱', inspectorActorId: 'p1', inspectorDistrict: 3, evidenceHashes: [h1, h2], gpsDistanceM: 8, smsTrackingCode: 'S1', doorQrPhotoSha256: hDoor, recipientStatus: 'signed' });
+  const e2 = recordEncroachmentPatrol(prop, { description: 'سدمعبر ۲', inspectorActorId: 'p1', inspectorDistrict: 3, evidenceHashes: [h1, h2], gpsDistanceM: 8, smsTrackingCode: 'S2', doorQrPhotoSha256: hDoor, recipientStatus: 'refused_with_witness', witnessActorId: 'w2' });
+  const e3 = recordEncroachmentPatrol(prop, { description: 'سدمعبر ۳', inspectorActorId: 'p1', inspectorDistrict: 3, evidenceHashes: [h1, h2], gpsDistanceM: 8, smsTrackingCode: 'S3', doorQrPhotoSha256: hDoor, recipientStatus: 'signed' });
+  assert.equal(e1.violation?.stage, 'warning_1');
+  assert.equal(e2.violation?.stage, 'warning_2');
+  assert.ok(e2.receivable !== undefined && e2.receivable.status === 'referred');
+  assert.equal(e3.violation?.stage, 'seizure_report');
+  // Clearance blocked by open seizure + unpaid receivables
+  assert.equal(evaluatePropertyClearanceGate(prop).cleared, false);
+  // Surprise construction inspection -> stop-work & Article 100 referral
+  const conRes = recordConstructionInspection(prop, { description: 'طبقه اضافه', extraAreaM2: 40, floorLevel: 4, phase: 'structure', inspectorActorId: 'ins_c', inspectorDistrict: 1, evidenceHashes: [h1, h2], gpsDistanceM: 10, smsTrackingCode: 'C1', doorQrPhotoSha256: hDoor });
+  assert.ok(conRes.ok && conRes.article100 !== undefined);
+  // Article 100 requires 3 distinct members & forbids inspector self-ruling
+  assert.equal(issueArticle100Ruling(prop, conRes.article100!.id, 'fine', ['m1', 'm2'], 'clerk').ok, false);
+  assert.equal(issueArticle100Ruling(prop, conRes.article100!.id, 'fine', ['ins_c', 'm2', 'm3'], 'clerk').ok, false);
+  const a100Rule = issueArticle100Ruling(prop, conRes.article100!.id, 'fine', ['j1', 'i2', 'c3'], 'clerk');
+  assert.ok(a100Rule.ok && a100Rule.receivable !== undefined);
+  // Regional zoning tariff scales Z1 > Z5
+  assert.ok(computeRegionalFeeBreakdown({ zoneCode: 'Z1', usageKind: 'commercial', feeKind: 'article_100_fine', areaM2: 30 }).principalToman > computeRegionalFeeBreakdown({ zoneCode: 'Z5', usageKind: 'residential', feeKind: 'article_100_fine', areaM2: 30 }).principalToman);
+  // Installment plan enforces >= 25% down payment
+  assert.equal(createInstallmentPlan(prop, a100Rule.receivable!.id, 6, 100, { jy: 1405, jm: 10, jd: 1 }, 'rev1').ok, false);
+  assert.equal(createInstallmentPlan(prop, a100Rule.receivable!.id, 6, Math.round(a100Rule.receivable!.principalToman * 0.3), { jy: 1405, jm: 10, jd: 1 }, 'rev1').ok, true);
+  // Verified collection (Four-Eyes + webhook) & dashboard KPIs
+  const revRefs = new Set<string>();
+  const revHashes = new Set<string>();
+  assert.equal(verifyReceivablePayment(prop, a100Rule.receivable!.id, { amountToman: 1_000_000, treasuryRef: 'RV1', receiptSha256: deterministicHex64('rv1'), bankWebhookStatus: 'matched', verifiedByActorId: 'clerk' }, revRefs, revHashes).ok, false);
+  assert.equal(verifyReceivablePayment(prop, a100Rule.receivable!.id, { amountToman: 1_000_000, treasuryRef: 'RV1', receiptSha256: deterministicHex64('rv1'), bankWebhookStatus: 'matched', verifiedByActorId: 'webhook_sys' }, revRefs, revHashes).ok, true);
+  assert.ok(evaluateRevenueDashboard([prop]).collectedToman === 1_000_000);
+  assert.equal(verifyDossierAuditChain(prop).ok, true);
+  // XSS & CSV formula safety
+  prop.violations[0].description = '<script>alert(5)</script>=cmd|';
+  assert.ok(!buildPropertyDossierPrintHtml(prop, true).includes('<script>alert(5)</script>'));
+  assert.ok(exportRevenueDebtCsv([prop]).includes('Z2'));
+
+  console.log('✓ clientMigrations, crisisMode, whatIfSandbox, hotspotDigest, BOQ v4, furnitureAssets, tow/crane, urbanStructures, scheduledEvents, teamAccess, emergencyOverrides, liveNavSync, fastReroute, CD, CE, CF, CG & Phase CH property/revenue OK');
 })();
 `,
     );

@@ -60,6 +60,7 @@ const memStore = {
   resourceShares: [],
   emergencyOverrides: [],
   permitCases: [],
+  propertyDossiers: [],
   usedTreasuryRefs: new Set(),
   usedReceiptHashes: new Set(),
   usedPhotoHashes: new Set(),
@@ -390,7 +391,7 @@ const server = http.createServer(async (req, res) => {
     return sendJson(res, 200, {
       ready: true,
       storage: storage.health(),
-      schemaVersion: '0005_interagency_workflow',
+      schemaVersion: '0006_property_violations',
       maxBodyBytes: MAX_BODY_BYTES,
     });
   }
@@ -1671,6 +1672,83 @@ const server = http.createServer(async (req, res) => {
         detail: `تأیید دوگانه ضدتبانی مرمت پرونده ${pc.trackingCode} (${inspectorId} + ${supervisorId})`,
       });
       return sendJson(res, 200, { ok: true, status: pc.status }, {}, req);
+    }
+
+    // Phase CH: Property Dossiers (Renovation Code + Cadastral Plate), Encroachment Ladder, Article 100 & Regional Revenue Collection
+    if (url.pathname === '/api/properties' && req.method === 'GET') {
+      const code = String(url.searchParams.get('renovationCode') ?? '').trim();
+      const list = memStore.propertyDossiers
+        .filter((x) => x.tenantId === tenantId && (!code || x.renovationCode === code));
+      return sendJson(res, 200, { tenantId, count: list.length, items: list });
+    }
+
+    if (url.pathname === '/api/properties' && req.method === 'POST') {
+      const body = await readBody(req);
+      if (!body?.renovationCode || !body?.cadastralPlate) {
+        return sendJson(res, 400, { error: 'renovationCode and cadastralPlate are required' }, {}, req);
+      }
+      const dup = memStore.propertyDossiers.some(
+        (x) => x.tenantId === tenantId && (x.renovationCode === body.renovationCode || x.cadastralPlate === body.cadastralPlate),
+      );
+      if (dup) return sendJson(res, 409, { error: 'Duplicate renovationCode or cadastralPlate' }, {}, req);
+      const rec = {
+        id: String(body.id ?? `prop_${crypto.randomBytes(4).toString('hex')}`),
+        tenantId,
+        renovationCode: String(body.renovationCode),
+        cadastralPlate: String(body.cadastralPlate),
+        regionalZoneCode: ['Z1', 'Z2', 'Z3', 'Z4', 'Z5'].includes(body.regionalZoneCode) ? body.regionalZoneCode : 'Z3',
+        usageKind: String(body.usageKind ?? 'residential'),
+        district: Number(body.district ?? 1),
+        violations: [],
+        receivables: [],
+        createdAtIso: new Date().toISOString(),
+      };
+      memStore.propertyDossiers.unshift(rec);
+      pushAudit({
+        tenantId,
+        severity: 'info',
+        category: 'admin',
+        action: 'property_dossier_created',
+        actorRole: roleId,
+        ipAddr,
+        detail: `تشکیل پرونده ملکی ${rec.renovationCode} / ${rec.cadastralPlate} (${rec.regionalZoneCode})`,
+      });
+      return sendJson(res, 201, { ok: true, item: rec }, {}, req);
+    }
+
+    const propViolMatch = url.pathname.match(/^\/api\/properties\/([^/]+)\/violations$/);
+    if (propViolMatch && req.method === 'POST') {
+      const prop = memStore.propertyDossiers.find((x) => x.id === propViolMatch[1] && x.tenantId === tenantId);
+      if (!prop) return sendJson(res, 404, { error: 'Property dossier not found' }, {}, req);
+      const body = await readBody(req);
+      const hashes = Array.isArray(body?.evidenceHashes) ? body.evidenceHashes : [];
+      if (hashes.length < 2 || hashes.some((h) => !/^[a-f0-9]{64}$/i.test(String(h)))) {
+        return sendJson(res, 400, { error: 'At least 2 valid 64-hex SHA-256 photo hashes required' }, {}, req);
+      }
+      if (Number(body?.gpsDistanceM ?? 999) > 25) {
+        return sendJson(res, 400, { error: 'GPS must be within 25m of property parcel' }, {}, req);
+      }
+      const priorEnc = prop.violations.filter((v) => v.category === body.category).length;
+      const stage = priorEnc === 0 ? 'warning_1' : priorEnc === 1 ? 'warning_2' : priorEnc === 2 ? 'seizure_report' : 'license_hold';
+      const vRec = {
+        id: `viol_${crypto.randomBytes(3).toString('hex')}`,
+        category: String(body.category ?? 'sidewalk_encroachment'),
+        stage,
+        evidenceHashes: hashes,
+        gpsDistanceM: Number(body.gpsDistanceM),
+        createdAtIso: new Date().toISOString(),
+      };
+      prop.violations.push(vRec);
+      pushAudit({
+        tenantId,
+        severity: stage === 'seizure_report' || stage === 'license_hold' ? 'security' : 'info',
+        category: 'admin',
+        action: 'property_violation_recorded',
+        actorRole: roleId,
+        ipAddr,
+        detail: `ثبت تخلف ${vRec.category} (${stage}) روی ${prop.renovationCode}`,
+      });
+      return sendJson(res, 201, { ok: true, violation: vRec, repeatCount: priorEnc + 1 }, {}, req);
     }
 
     return sendJson(res, 404, { error: 'Not found', path: url.pathname });
