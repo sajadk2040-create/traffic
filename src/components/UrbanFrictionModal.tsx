@@ -23,6 +23,7 @@ import { CROWD_CATEGORY_META } from '../sim/crowdReports';
 import {
   EMERGENCY_KIND_META,
   applyEmergencyOverride,
+  buildWorkZonePermitPrintHtml,
   estimateWorkZoneEquipment,
   extendEmergencyOverride,
   formatEmergencyVmsMessage,
@@ -31,6 +32,7 @@ import {
   type EmergencyOverrideKind,
   type WorkZoneTaskKind,
 } from '../sim/emergencyOverrides';
+import { publishLiveNavEvent } from '../sim/liveNavSync';
 import {
   EVENT_ARCHETYPE_META,
   buildEventPreset,
@@ -1280,6 +1282,13 @@ export const UrbanFrictionModal: React.FC<UrbanFrictionModalProps> = ({
                               headers: { 'Content-Type': 'application/json' },
                               body: JSON.stringify(payload),
                             }).catch(() => {});
+                            publishLiveNavEvent({
+                              kind: 'emergency_applied',
+                              edgeIds: [target],
+                              priority: EMERGENCY_KIND_META[emgKind].defaultPriority,
+                              confidential: emgKind === 'security_assembly',
+                              message: `انسداد فوری: ${emgTitle || EMERGENCY_KIND_META[emgKind].label}`,
+                            });
                             setEmgTitle('');
                             onToast(`انسداد فوری ثبت شد (${createdId}) — مسیر جایگزین و اسنپ‌شات بازگشت فعال است`, 'ok');
                           }}
@@ -1330,6 +1339,12 @@ export const UrbanFrictionModal: React.FC<UrbanFrictionModalProps> = ({
                                 onClick={() => {
                                   onUpdateNetwork((d) => { revertEmergencyOverride(d, ov.id); }, true);
                                   fetch(`/api/emergency-overrides/${encodeURIComponent(ov.id)}/revert`, { method: 'POST' }).catch(() => {});
+                                  publishLiveNavEvent({
+                                    kind: 'emergency_reverted',
+                                    edgeIds: ov.closedEdgeIds,
+                                    priority: 'P1',
+                                    message: 'محدودیت موقت پایان یافت و مسیر بازگشایی شد.',
+                                  });
                                   onToast('معابر دقیقاً به وضعیت قبل از انسداد بازگردانده شدند', 'ok');
                                 }}
                                 className="px-2 py-1 rounded bg-emerald-700 text-white font-bold"
@@ -1343,8 +1358,66 @@ export const UrbanFrictionModal: React.FC<UrbanFrictionModalProps> = ({
 
                       {/* Meterage-Based Work-Zone / Excavation / Painting / New Jersey Estimator */}
                       <div className="rounded-lg bg-white border border-amber-300 p-2.5 space-y-2">
-                        <div className="font-extrabold text-amber-950 text-[10.5px]">
-                          برآورد خودکار تجهیزات ترافیکی بر اساس متراژ (حفاری، روکش آسفالت، خط‌کشی و نیوجرسی)
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="font-extrabold text-amber-950 text-[10.5px]">
+                            برآورد خودکار تجهیزات ترافیکی بر اساس متراژ (حفاری، روکش آسفالت، خط‌کشی و نیوجرسی)
+                          </div>
+                          <div className="flex flex-wrap gap-1.5 text-[9.5px]">
+                            <button
+                              onClick={() => {
+                                const target = emgEdgeId || edgeIds[0];
+                                if (!target) return;
+                                const edgeObj = net.edges[target];
+                                const html = buildWorkZonePermitPrintHtml(wzEst, {
+                                  streetName: edgeObj?.name || target,
+                                });
+                                const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
+                                const url = URL.createObjectURL(blob);
+                                window.open(url, '_blank', 'noopener');
+                                setTimeout(() => URL.revokeObjectURL(url), 60_000);
+                                onToast('برگه مجوز ایمنی کارگاه برای چاپ باز شد', 'ok');
+                              }}
+                              className="px-2 py-1 rounded bg-slate-900 text-white font-bold"
+                            >
+                              🖨 چاپ مجوز ایمنی حفاری
+                            </button>
+                            <button
+                              onClick={() => {
+                                const target = emgEdgeId || edgeIds[0];
+                                if (!target) return;
+                                onUpdateNetwork((d) => {
+                                  const eObj = d.edges[target];
+                                  if (!eObj) return;
+                                  eObj.workZones = [
+                                    ...(eObj.workZones ?? []),
+                                    {
+                                      id: `wz_${Date.now().toString(36)}`,
+                                      startM: 10,
+                                      endM: 10 + wzLenM,
+                                      anchor: 'right_curb',
+                                      offsetFromAnchorM: 0,
+                                      blockedWidthM: wzWidthM,
+                                      taperInM: wzEst.taperLengthM,
+                                      taperOutM: Math.round(wzEst.taperLengthM * 0.5),
+                                      barrier: wzTask === 'road_painting' ? 'cones' : 'new_jersey',
+                                      enabled: true,
+                                      label: wzTask === 'road_painting' ? 'خط‌کشی موقت' : wzTask === 'asphalt_paving' ? 'روکش آسفالت' : 'حفاری تأسیسات',
+                                    },
+                                  ];
+                                }, true);
+                                publishLiveNavEvent({
+                                  kind: 'work_zone_added',
+                                  edgeIds: [target],
+                                  priority: 'P1',
+                                  message: `کارگاه عمرانی (${wzLenM}m) روی ${net.edges[target]?.name || target} ثبت شد`,
+                                });
+                                onToast('کارگاه روی نقشه و فهرست‌بهای BOQ v3 ثبت شد', 'ok');
+                              }}
+                              className="px-2 py-1 rounded bg-amber-600 text-white font-bold"
+                            >
+                              + ایجاد کارگاه روی نقشه
+                            </button>
+                          </div>
                         </div>
                         <div className="grid grid-cols-2 sm:grid-cols-6 gap-1.5 text-[9.5px]">
                           <select value={wzTask} onChange={(e) => setWzTask(e.target.value as WorkZoneTaskKind)} className="rounded border border-slate-300 bg-white px-1.5 py-1 font-bold">

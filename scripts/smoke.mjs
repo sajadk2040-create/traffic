@@ -234,7 +234,26 @@ async function runBackendChecks() {
     ).json();
     assert.equal(delShare.ok, true);
 
-    // Phase CA: Emergency override API lifecycle (400, 201, confidential mask, extend, revert)
+    // Phase CA: Emergency override API lifecycle (400, 201, confidential mask, extend, revert) + Phase CB SSE push
+    const sseAbort = new AbortController();
+    const ssePromise = fetch(`${base}/api/live-events`, { signal: sseAbort.signal }).then(async (r) => {
+      const reader = r.body.getReader();
+      const dec = new TextDecoder();
+      let buf = '';
+      for (let i = 0; i < 6; i++) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buf += dec.decode(value, { stream: true });
+        if (buf.includes('data:')) {
+          sseAbort.abort();
+          return buf;
+        }
+      }
+      sseAbort.abort();
+      return buf;
+    }).catch(() => '');
+    await new Promise((r) => setTimeout(r, 80));
+
     const badEmg = await fetch(`${base}/api/emergency-overrides`, {
       method: 'POST',
       headers: { ...authHdr, 'Content-Type': 'application/json' },
@@ -268,11 +287,14 @@ async function runBackendChecks() {
       await fetch(`${base}/api/emergency-overrides/emg_smoke_1/revert`, { method: 'POST', headers: authHdr })
     ).json();
     assert.equal(revEmg.item.status, 'reverted');
+    const ssePayload = await ssePromise;
+    assert.ok(ssePayload.includes('data:') && ssePayload.includes('emergency_applied'));
+    assert.ok(!ssePayload.includes('عملیات محرمانه تست'), 'SSE stream must redact confidential causes');
 
     const v2 = await (await fetch(`${base}/api/audit-logs/verify`, { headers: { Cookie: cookiePair } })).json();
     assert.equal(v2.ok, true);
 
-    console.log('✓ backend security, hash-chain, wallet idempotency, tow-away, urban-structures, teams/ACL, emergency & /metrics OK');
+    console.log('✓ backend security, hash-chain, wallet idempotency, tow-away, urban-structures, teams/ACL, emergency, SSE & /metrics OK');
   } finally {
     srv.kill('SIGTERM');
     await new Promise((res) => srv.once('exit', res));
@@ -289,8 +311,10 @@ function runFrontendSimChecks() {
       `
 import assert from 'node:assert/strict';
 import { runClientMigrations, exportFullClientBackupJson, restoreFullClientBackupJson } from '${path.join(ROOT, 'src/sim/clientMigrations.ts')}';
+import { sanitizePublicNavEvent } from '${path.join(ROOT, 'src/sim/liveNavSync.ts')}';
 import {
   applyEmergencyOverride,
+  buildWorkZonePermitPrintHtml,
   estimateWorkZoneEquipment,
   extendEmergencyOverride,
   formatEmergencyVmsMessage,
@@ -597,7 +621,16 @@ function memStore() {
   assert.ok(wzEst.taperLengthM > 70 && wzEst.newJerseyBarriers >= 60 && wzEst.trafficCones > 20 && wzEst.restorationAsphaltTons > 0);
   assert.ok(wzEst.estimatedCostToman > 10_000_000);
 
-  console.log('✓ clientMigrations, crisisMode, whatIfSandbox, hotspotDigest, BOQ v3, furnitureAssets, tow/crane, urbanStructures, scheduledEvents, teamAccess & emergencyOverrides OK');
+  // Phase CB: XSS-safe permit HTML & confidential live navigator sanitizer
+  const permitHtml = buildWorkZonePermitPrintHtml(wzEst, { streetName: '<script>alert(1)</script>بلوار' });
+  assert.ok(!permitHtml.includes('<script>alert(1)</script>'));
+  const redLive = sanitizePublicNavEvent({
+    id: 'l1', rev: 1, kind: 'emergency_applied', edgeIds: ['e1'],
+    message: 'راز امنیتی', confidential: true, priority: 'P0', atIso: '',
+  });
+  assert.ok(!redLive.message.includes('راز امنیتی'));
+
+  console.log('✓ clientMigrations, crisisMode, whatIfSandbox, hotspotDigest, BOQ v3, furnitureAssets, tow/crane, urbanStructures, scheduledEvents, teamAccess, emergencyOverrides & liveNavSync OK');
 })();
 `,
     );
