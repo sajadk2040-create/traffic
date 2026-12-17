@@ -1,3 +1,4 @@
+import { EVENT_ARCHETYPE_META, evaluateEventAtDate } from '../sim/scheduledEvents';
 import { listAllParkingFacilities, loadParkedCarSpot, type SavedParkedCar } from '../sim/smartParking';
 import { buildNetworkPoiCatalog, POI_CATEGORY_META } from '../sim/navigatorPois';
 import {
@@ -4616,6 +4617,69 @@ export class ShirazCanvasRenderer {
         (sum, l) => sum + Math.max(0, l.totalSpaces - (l.baseOccupied ?? Math.round(l.totalSpaces * 0.65))),
         0,
       );
+      const nowEvalDate = new Date();
+      const activeSchedStates = (net.scheduledEvents ?? [])
+        .filter((ev) => ev.approvalState === 'published')
+        .map((ev) => ({ ev, st: evaluateEventAtDate(ev, nowEvalDate) }))
+        .filter((x) => x.st.phase !== 'inactive');
+      const liveEventVmsMsg = activeSchedStates[0]?.st.vmsMessage ?? '';
+
+      // Phase BY: Draw active/pre-clear scheduled traffic event overlays on map
+      for (const { ev, st } of activeSchedStates) {
+        const meta = EVENT_ARCHETYPE_META[ev.archetype];
+        const targetEdges = st.activeEdgeIds.length > 0 ? st.activeEdgeIds : st.preClearEdgeIds;
+        for (const eid of targetEdges) {
+          const eEv = net.edges[eid];
+          if (!eEv) continue;
+          const cEv = getEdgeCurve(eEv, net.nodes);
+          if (!cEv) continue;
+          ctx.save();
+          if (ev.archetype === 'pedestrian_surge') {
+            const mid = quadPoint(cEv.p0, cEv.p1, cEv.p2, 0.5);
+            ctx.fillStyle = 'rgba(109, 40, 217, 0.18)';
+            ctx.strokeStyle = meta.color;
+            ctx.setLineDash([4 * inv, 3 * inv]);
+            ctx.lineWidth = Math.max(0.8, 1.5 * inv);
+            ctx.beginPath();
+            ctx.arc(mid.x, mid.y, 28 * inv, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+          } else {
+            ctx.strokeStyle = meta.color;
+            ctx.globalAlpha = st.phase === 'pre_clear' ? 0.45 : 0.78;
+            ctx.lineWidth = Math.max(4, getEdgeTotalWidth(eEv) * 0.65);
+            ctx.setLineDash(st.phase === 'pre_clear' ? [6 * inv, 5 * inv] : [10 * inv, 4 * inv]);
+            ctx.beginPath();
+            ctx.moveTo(cEv.p0.x, cEv.p0.y);
+            ctx.quadraticCurveTo(cEv.p1.x, cEv.p1.y, cEv.p2.x, cEv.p2.y);
+            ctx.stroke();
+          }
+          ctx.restore();
+        }
+        const anchorEdge = net.edges[targetEdges[0] ?? ''];
+        const anchorCurve = anchorEdge ? getEdgeCurve(anchorEdge, net.nodes) : null;
+        if (anchorCurve) {
+          const mp = quadPoint(anchorCurve.p0, anchorCurve.p1, anchorCurve.p2, 0.5);
+          ctx.save();
+          ctx.translate(mp.x, mp.y - 12 * inv);
+          ctx.fillStyle = meta.color;
+          ctx.strokeStyle = '#ffffff';
+          ctx.lineWidth = Math.max(0.6, 1.1 * inv);
+          const lbl = `${meta.shortTag}${st.directionMode === 'egress_reverse' ? ' ⇄ خروج' : st.phase === 'pre_clear' ? ' (پاکسازی)' : ''}`;
+          const tw = Math.max(26, lbl.length * 3.1) * inv;
+          ctx.beginPath();
+          ctx.roundRect(-tw / 2, -5 * inv, tw, 9.5 * inv, 3 * inv);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = '#ffffff';
+          ctx.font = `800 ${4.3 * inv}px Vazirmatn, sans-serif`;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(lbl, 0, 0.2 * inv);
+          ctx.restore();
+        }
+      }
+
       for (const st of net.urbanStructures) {
         const e = net.edges[st.edgeId];
         if (!e) continue;
@@ -4642,11 +4706,16 @@ export class ShirazCanvasRenderer {
           ctx.fillText(st.escalatorOperational === false ? 'پل ⚠' : 'پل عابر', 0, 0.2 * inv);
         } else if (st.kind === 'vms_sign') {
           ctx.translate(p.x + n.x * (halfW + 8 * inv), p.y + n.y * (halfW + 8 * inv));
-          const msg = crisisClosed > 0 ? `⚠ بحران: ${crisisClosed} مسدود` : `VMS · P ${freeParkingSum}`;
-          ctx.fillStyle = crisisClosed > 0 ? '#7f1d1d' : '#0f172a';
-          ctx.strokeStyle = crisisClosed > 0 ? '#fde047' : '#38bdf8';
+          const msg =
+            crisisClosed > 0
+              ? `⚠ بحران: ${crisisClosed} مسدود`
+              : liveEventVmsMsg
+              ? liveEventVmsMsg.slice(0, 32)
+              : `VMS · P ${freeParkingSum}`;
+          ctx.fillStyle = crisisClosed > 0 ? '#7f1d1d' : liveEventVmsMsg ? '#3b0764' : '#0f172a';
+          ctx.strokeStyle = crisisClosed > 0 ? '#fde047' : liveEventVmsMsg ? '#f0abfc' : '#38bdf8';
           ctx.lineWidth = Math.max(0.7, 1.3 * inv);
-          const bw = 38 * inv;
+          const bw = Math.max(38, msg.length * 2.5) * inv;
           const bh = 9.5 * inv;
           ctx.beginPath();
           ctx.roundRect(-bw / 2, -bh / 2, bw, bh, 2.2 * inv);

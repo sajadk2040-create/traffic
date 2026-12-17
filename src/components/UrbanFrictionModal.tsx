@@ -21,6 +21,18 @@ import {
 } from '../sim/urbanFriction';
 import { CROWD_CATEGORY_META } from '../sim/crowdReports';
 import {
+  EVENT_ARCHETYPE_META,
+  buildEventPreset,
+  checkScheduledEventConflicts,
+  evaluateEventAtDate,
+  formatJalaliDisplay,
+  formatMinutesHHMM,
+  type EventApprovalState,
+  type ScheduledEventArchetype,
+  type ScheduledTrafficEvent,
+} from '../sim/scheduledEvents';
+import { JalaliSchedulePicker } from './JalaliSchedulePicker';
+import {
   listAllParkingFacilities,
   seedDemoParkingLots,
   type ParkingKind,
@@ -85,7 +97,8 @@ export const UrbanFrictionModal: React.FC<UrbanFrictionModalProps> = ({
   onClearPickedParkingPoint,
   onToast,
 }) => {
-  const [tab, setTab] = useState<'cases' | 'crowd' | 'audit' | 'parking' | 'tow_crane'>('cases');
+  const [tab, setTab] = useState<'cases' | 'crowd' | 'audit' | 'parking' | 'tow_crane' | 'events'>('cases');
+  const [editingEventId, setEditingEventId] = useState<string | null>(null);
   const [hour, setHour] = useState(18);
   const edgeIds = useMemo(() => Object.keys(net.edges), [net.edges]);
 
@@ -341,6 +354,7 @@ export const UrbanFrictionModal: React.FC<UrbanFrictionModalProps> = ({
               { id: 'audit' as const, label: `ممیزی و راهکار (${audit.recommendations.length})` },
               { id: 'parking' as const, label: `🅿️ پارکینگ هوشمند (${parkingFacilities.length})` },
               { id: 'tow_crane' as const, label: `🏗️ جرثقیل و توقیفگاه (${towRecords.length})` },
+              { id: 'events' as const, label: `📅 مناسبت‌ها و بازارها (${(net.scheduledEvents ?? []).length})` },
             ].map((t) => (
               <button
                 key={t.id}
@@ -1160,6 +1174,221 @@ export const UrbanFrictionModal: React.FC<UrbanFrictionModalProps> = ({
                     </div>
                   )}
                 </div>
+              </div>
+            );
+          })()}
+
+          {tab === 'events' && (() => {
+            const events = net.scheduledEvents ?? [];
+            const workEdgeSet = new Set(
+              Object.values(net.edges).filter((e) => (e.workZones?.length ?? 0) > 0).map((e) => e.id),
+            );
+            const transitEdgeSet = new Set<string>(
+              Object.values(net.transitRoutes ?? {}).flatMap((r) => r.edgeIds ?? []),
+            );
+            const nowDt = new Date();
+            const APPROVAL_META: Record<EventApprovalState, { label: string; cls: string; next?: EventApprovalState }> = {
+              draft: { label: 'پیش‌نویس', cls: 'bg-slate-100 text-slate-700 border-slate-300', next: 'engineering_ok' },
+              engineering_ok: { label: 'تأیید مهندسی', cls: 'bg-sky-100 text-sky-900 border-sky-300', next: 'police_ok' },
+              police_ok: { label: 'تأیید پلیس راهور', cls: 'bg-amber-100 text-amber-900 border-amber-300', next: 'published' },
+              published: { label: 'منتشرشده روی VMS و مسیریاب', cls: 'bg-emerald-100 text-emerald-900 border-emerald-300' },
+            };
+            const presets: Array<{ kind: ScheduledEventArchetype; label: string }> = [
+              { kind: 'static_road_closure', label: '+ بازار هفتگی / عید فطر' },
+              { kind: 'pedestrian_surge', label: '+ شب‌بازار پیاده‌راه' },
+              { kind: 'directional_plan', label: '+ نماز جمعه مصلا' },
+              { kind: 'moving_procession', label: '+ دسته محرم (موجی)' },
+              { kind: 'seasonal_override', label: '+ طرح عید نوروز' },
+              { kind: 'promo_cultural_zone', label: '+ فرهنگی / تبلیغاتی' },
+              { kind: 'reversible_tidal', label: '+ لاین معکوس (Tidal)' },
+            ];
+
+            return (
+              <div className="space-y-3 text-xs">
+                <div className="rounded-xl border border-emerald-200 bg-emerald-50/50 p-3 space-y-2">
+                  <div className="font-extrabold text-emerald-950">
+                    تقویم یکپارچه رویدادهای زمان‌بندی‌شده و مناسبتی (بدون تخریب نقشه اصلی)
+                  </div>
+                  <div className="text-[10px] text-emerald-900">
+                    قالب‌های آماده برای شیراز — پس از افزودن، روزهای هفته، تاریخ شمسی، استثناها، ساعت پاکسازی و جمع‌آوری را با تقویم شمسی تنظیم کنید.
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {presets.map((p) => (
+                      <button
+                        key={p.kind}
+                        onClick={() => {
+                          const targetIds = edgeIds.slice(0, p.kind === 'moving_procession' ? 4 : 2);
+                          if (targetIds.length === 0) return;
+                          const created = buildEventPreset(p.kind, targetIds);
+                          onUpdateNetwork((d) => {
+                            d.scheduledEvents = [created, ...(d.scheduledEvents ?? [])];
+                          }, true);
+                          setEditingEventId(created.id);
+                          onToast(`رویداد «${created.title}» ایجاد شد`);
+                        }}
+                        className="px-2.5 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-[10px]"
+                      >
+                        {p.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {events.length === 0 ? (
+                  <div className="rounded-xl border border-dashed border-slate-300 p-5 text-center text-slate-500 text-[11px]">
+                    هنوز رویداد زمان‌بندی‌شده یا مناسبتی تعریف نشده است. از دکمه‌های بالا یک قالب آماده انتخاب کنید.
+                  </div>
+                ) : (
+                  <div className="space-y-2.5">
+                    {events.map((ev: ScheduledTrafficEvent) => {
+                      const meta = EVENT_ARCHETYPE_META[ev.archetype];
+                      const evalNow = evaluateEventAtDate(ev, nowDt);
+                      const conf = checkScheduledEventConflicts(ev, events, workEdgeSet, transitEdgeSet);
+                      const ap = APPROVAL_META[ev.approvalState];
+                      const isEditing = editingEventId === ev.id;
+                      return (
+                        <div key={ev.id} className="rounded-xl border border-slate-200 bg-white p-3 space-y-2">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div className="min-w-0">
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <span className="px-1.5 py-0.5 rounded text-white text-[9px] font-bold" style={{ backgroundColor: meta.color }}>
+                                  {meta.shortTag}
+                                </span>
+                                <span className="font-extrabold text-slate-900">{ev.title}</span>
+                                <span className={`px-1.5 py-0.5 rounded border text-[9px] font-bold ${ap.cls}`}>
+                                  {ap.label}
+                                </span>
+                                {evalNow.phase !== 'inactive' && (
+                                  <span className="px-1.5 py-0.5 rounded bg-rose-600 text-white text-[9px] font-bold">
+                                    ● {evalNow.phase === 'pre_clear' ? 'در حال پاکسازی' : evalNow.phase === 'teardown' ? 'در حال جمع‌آوری' : 'هم‌اکنون فعال'}
+                                  </span>
+                                )}
+                              </div>
+                              <div className="text-[9.5px] text-slate-600 mt-0.5">
+                                شروع: <b>{formatJalaliDisplay(ev.schedule.startJalali)}</b>
+                                {ev.schedule.endJalali ? ` تا ${formatJalaliDisplay(ev.schedule.endJalali)}` : ''}
+                                {' · '}ساعت: <b>{formatMinutesHHMM(ev.schedule.startMin)} تا {formatMinutesHHMM(ev.schedule.endMin)}</b>
+                                {' · '}معابر: <b>{ev.edgeIds.length}</b> · کریدور امدادی: <b>{ev.emergencyCorridorM}m</b>
+                              </div>
+                            </div>
+                            <div className="flex items-center gap-1 shrink-0 text-[9.5px]">
+                              {ap.next && (
+                                <button
+                                  onClick={() =>
+                                    onUpdateNetwork((d) => {
+                                      const item = d.scheduledEvents?.find((x) => x.id === ev.id);
+                                      if (item) item.approvalState = ap.next!;
+                                    }, true)
+                                  }
+                                  className="px-2 py-1 rounded-lg bg-slate-900 text-white font-bold"
+                                >
+                                  ارتقا ← {APPROVAL_META[ap.next].label}
+                                </button>
+                              )}
+                              <button
+                                onClick={() => setEditingEventId(isEditing ? null : ev.id)}
+                                className="px-2 py-1 rounded-lg border border-slate-300 bg-slate-50 font-bold"
+                              >
+                                {isEditing ? 'بستن تقویم' : 'ویرایش تقویم'}
+                              </button>
+                              <button
+                                onClick={() => { if (ev.edgeIds[0]) { onFocusEdge?.(ev.edgeIds[0]); onClose(); } }}
+                                className="p-1.5 rounded-lg bg-slate-100 hover:bg-slate-200"
+                                title="نمایش روی نقشه"
+                              >
+                                <MapPin className="w-3.5 h-3.5" />
+                              </button>
+                              <button
+                                onClick={() =>
+                                  onUpdateNetwork((d) => {
+                                    d.scheduledEvents = (d.scheduledEvents ?? []).filter((x) => x.id !== ev.id);
+                                  }, true)
+                                }
+                                className="p-1.5 rounded-lg bg-rose-50 text-rose-700 hover:bg-rose-100"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                          </div>
+
+                          {/* Equipment & Conflict Checker */}
+                          <div className="flex flex-wrap items-center gap-2 text-[9.5px]">
+                            <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-800 font-bold">
+                              تجهیزات پیشنهادی: {conf.requiredCones} مخروط · {conf.requiredBarriers} مانع · {conf.requiredWarningSigns} تابلو انحراف
+                            </span>
+                            {conf.severity === 'ok' ? (
+                              <span className="text-emerald-700 font-bold">✓ بدون تداخل زمانی، کارگاهی و امدادی</span>
+                            ) : (
+                              conf.issues.map((iss, i) => (
+                                <span key={i} className={conf.severity === 'critical' ? 'text-rose-700 font-bold' : 'text-amber-800 font-bold'}>
+                                  ⚠️ {iss}
+                                </span>
+                              ))
+                            )}
+                          </div>
+
+                          {isEditing && (
+                            <div className="space-y-2 pt-2 border-t border-slate-100">
+                              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-[10px]">
+                                <input
+                                  value={ev.title}
+                                  onChange={(e) =>
+                                    onUpdateNetwork((d) => {
+                                      const item = d.scheduledEvents?.find((x) => x.id === ev.id);
+                                      if (item) item.title = e.target.value;
+                                    }, false)
+                                  }
+                                  placeholder="عنوان رویداد"
+                                  className="rounded-lg border border-slate-300 px-2 py-1 font-bold"
+                                />
+                                <label className="flex items-center gap-1.5 text-[9.5px] font-bold">
+                                  کریدور امدادی (متر):
+                                  <input
+                                    type="number"
+                                    step={0.1}
+                                    min={2}
+                                    max={8}
+                                    value={ev.emergencyCorridorM}
+                                    onChange={(e) =>
+                                      onUpdateNetwork((d) => {
+                                        const item = d.scheduledEvents?.find((x) => x.id === ev.id);
+                                        if (item) item.emergencyCorridorM = Number(e.target.value) || 3.5;
+                                      }, false)
+                                    }
+                                    className="w-16 rounded border border-slate-300 px-1.5 py-1"
+                                  />
+                                </label>
+                                <select
+                                  value={ev.classification}
+                                  onChange={(e) =>
+                                    onUpdateNetwork((d) => {
+                                      const item = d.scheduledEvents?.find((x) => x.id === ev.id);
+                                      if (item) item.classification = e.target.value as ScheduledTrafficEvent['classification'];
+                                    }, false)
+                                  }
+                                  className="rounded-lg border border-slate-300 px-2 py-1 font-bold bg-white"
+                                >
+                                  <option value="public">سطح دسترسی: عمومی</option>
+                                  <option value="internal_shared">سطح دسترسی: داخلی مشترک</option>
+                                  <option value="restricted_org">سطح دسترسی: محدود به واحد</option>
+                                </select>
+                              </div>
+                              <JalaliSchedulePicker
+                                value={ev.schedule}
+                                onChange={(nextRule) =>
+                                  onUpdateNetwork((d) => {
+                                    const item = d.scheduledEvents?.find((x) => x.id === ev.id);
+                                    if (item) item.schedule = nextRule;
+                                  }, true)
+                                }
+                              />
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
             );
           })()}

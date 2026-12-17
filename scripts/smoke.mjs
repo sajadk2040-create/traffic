@@ -216,6 +216,17 @@ function runFrontendSimChecks() {
       `
 import assert from 'node:assert/strict';
 import { runClientMigrations, exportFullClientBackupJson, restoreFullClientBackupJson } from '${path.join(ROOT, 'src/sim/clientMigrations.ts')}';
+import {
+  buildEventPreset,
+  checkScheduledEventConflicts,
+  doesEventOccurOnJalaliDate,
+  evaluateEventAtDate,
+  formatJalaliKey,
+  gregorianToJalali,
+  isJalaliLeapYear,
+  jalaliToGregorian,
+  listUpcomingOccurrences,
+} from '${path.join(ROOT, 'src/sim/scheduledEvents.ts')}';
 import { applyCrisisMode, detectActiveCrisisSnapshot } from '${path.join(ROOT, 'src/sim/crisisMode.ts')}';
 import { evaluateWhatIfScenario } from '${path.join(ROOT, 'src/sim/whatIfSandbox.ts')}';
 import { buildWeeklyHotspotDigest, buildHotspotDigestPrintHtml } from '${path.join(ROOT, 'src/sim/hotspotDigest.ts')}';
@@ -387,7 +398,50 @@ function memStore() {
     assert.ok(stBoq.items.some((i) => i.kind === k), 'Missing BOQ item for urbanStructure: ' + k);
   }
 
-  console.log('✓ clientMigrations, crisisMode, whatIfSandbox, hotspotDigest, BOQ v3, furnitureAssets, tow/crane & urbanStructures OK');
+  // Phase BY: Jalali calendar, recurrence engine & 7 scheduled event archetypes
+  assert.equal(isJalaliLeapYear(1403), true);
+  assert.equal(isJalaliLeapYear(1404), false);
+  const gSample = new Date(2026, 2, 21); // 1 Farvardin 1405
+  const jRound = gregorianToJalali(gSample);
+  assert.deepEqual(jRound, { jy: 1405, jm: 1, jd: 1 });
+  const gBack = jalaliToGregorian(jRound);
+  assert.equal(gBack.getFullYear(), 2026);
+  assert.equal(gBack.getMonth(), 2);
+  assert.equal(gBack.getDate(), 21);
+
+  const nowruz = buildEventPreset('seasonal_override', ['e1', 'e2'], { jy: 1405, jm: 1, jd: 1 });
+  assert.equal(doesEventOccurOnJalaliDate(nowruz.schedule, { jy: 1405, jm: 12, jd: 28 }), true);
+  assert.equal(doesEventOccurOnJalaliDate(nowruz.schedule, { jy: 1406, jm: 1, jd: 10 }), true);
+  assert.equal(doesEventOccurOnJalaliDate(nowruz.schedule, { jy: 1405, jm: 6, jd: 15 }), false);
+
+  const friday = buildEventPreset('directional_plan', ['e_musalla'], { jy: 1405, jm: 1, jd: 1 });
+  const upcomingFridays = listUpcomingOccurrences(friday.schedule, new Date(2026, 2, 21), 21, 3);
+  assert.equal(upcomingFridays.length, 3);
+  const friGreg = jalaliToGregorian(upcomingFridays[0]);
+  const friIngress = evaluateEventAtDate(friday, new Date(friGreg.getFullYear(), friGreg.getMonth(), friGreg.getDate(), 10, 30));
+  assert.equal(friIngress.directionMode, 'ingress');
+  const friEgress = evaluateEventAtDate(friday, new Date(friGreg.getFullYear(), friGreg.getMonth(), friGreg.getDate(), 13, 15));
+  assert.equal(friEgress.directionMode, 'egress_reverse');
+
+  const muharram = buildEventPreset('moving_procession', ['e1', 'e2', 'e3', 'e4'], { jy: 1405, jm: 4, jd: 10 });
+  muharram.edgeIds = ['e1', 'e2', 'e3', 'e4'];
+  const mDay = jalaliToGregorian({ jy: 1405, jm: 4, jd: 10 });
+  const mEarly = evaluateEventAtDate(muharram, new Date(mDay.getFullYear(), mDay.getMonth(), mDay.getDate(), 19, 45));
+  const mLate = evaluateEventAtDate(muharram, new Date(mDay.getFullYear(), mDay.getMonth(), mDay.getDate(), 22, 10));
+  assert.ok(mEarly.activeEdgeIds.includes('e1') && !mEarly.activeEdgeIds.includes('e4'));
+  assert.ok(mLate.activeEdgeIds.includes('e4') && !mLate.activeEdgeIds.includes('e1'));
+
+  const market = buildEventPreset('static_road_closure', ['e1'], { jy: 1405, jm: 4, jd: 10 });
+  market.schedule.mode = 'once';
+  market.schedule.exceptionDates = [formatJalaliKey({ jy: 1405, jm: 4, jd: 10 })];
+  assert.equal(doesEventOccurOnJalaliDate(market.schedule, { jy: 1405, jm: 4, jd: 10 }), false);
+
+  const badCorridor = { ...market, emergencyCorridorM: 2.5, schedule: { ...market.schedule, exceptionDates: [] } };
+  const conf = checkScheduledEventConflicts(badCorridor, [badCorridor, muharram], new Set(['e1']), new Set(['e1']));
+  assert.equal(conf.severity, 'critical');
+  assert.ok(conf.issues.length >= 3);
+
+  console.log('✓ clientMigrations, crisisMode, whatIfSandbox, hotspotDigest, BOQ v3, furnitureAssets, tow/crane, urbanStructures & scheduledEvents OK');
 })();
 `,
     );

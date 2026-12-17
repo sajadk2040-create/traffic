@@ -1,3 +1,4 @@
+import type { ScheduledTrafficEvent } from './scheduledEvents';
 import type { UrbanStructureAsset } from './urbanStructures';
 
 export type ElevationLevel = -1 | 0 | 1 | 2;
@@ -1197,6 +1198,8 @@ export interface ShirazNetwork {
   incidents?: RoadIncident[];
   /** Phase BV: map-placed pedestrian overpasses, billboards, urban LED walls & live VMS signs */
   urbanStructures?: UrbanStructureAsset[];
+  /** Phase BY: scheduled recurring & ceremonial traffic events (markets, Friday prayer, Muharram, Eid, Nowruz) */
+  scheduledEvents?: ScheduledTrafficEvent[];
   /** Phase AD: Transit line inspectors, freight restriction zones, loading bays, digital permits & random pull-overs */
   inspectionPosts?: Record<string, InspectionPost>;
   inspectionReports?: InspectionReport[];
