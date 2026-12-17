@@ -579,6 +579,7 @@ import { parseXrayDraft, serializeXrayDraft, XRAY_DRAFT_MAX_BYTES } from '${path
 import { decryptXrayDraft, encryptXrayDraft, isEncryptedXrayDraft } from '${path.join(ROOT, 'src/sim/propertyXrayEncryption.ts')}';
 import { selectDemoAreaBuildings } from '${path.join(ROOT, 'src/sim/fireOperationalArea.ts')}';
 import { buildXrayCoverage } from '${path.join(ROOT, 'src/sim/xrayCoverage.ts')}';
+import { addDemoCampaign, addDemoVisit, recordDemoOutreachResult } from '${path.join(ROOT, 'src/sim/xrayOutreachDemo.ts')}';
 import { auditUrbanStructure, buildTowReceiptPrintHtml, createTowAwayCase, estimateCraneOperation, lookupImpoundedCarByPlate } from '${path.join(ROOT, 'src/sim/urbanStructures.ts')}';
 
 function memStore() {
@@ -1188,10 +1189,22 @@ function memStore() {
   assert.ok(!buildBridgeFrameSvg('<script>x</script>پل', 'red', xssAnn).includes('<script>x</script>'));
 
   const regions = [{ id: 'r1', name: '۱', registerComplete: true, submissionsComplete: true }, { id: 'r2', name: '۲', registerComplete: false, submissionsComplete: false }, { id: 'r3', name: '۳', registerComplete: true, submissionsComplete: true }];
-  const props = [{ id: 'p1', regionId: 'r1', label: '۱' }, { id: 'p2', regionId: 'r1', label: '۲' }, { id: 'p3', regionId: 'r2', label: '۳' }, { id: 'p4', regionId: 'r2', label: '۴' }];
+  const props = [{ id: 'p1', regionId: 'r1', label: '۱', address: 'الف' }, { id: 'p2', regionId: 'r1', label: '۲', address: 'ب' }, { id: 'p3', regionId: 'r2', label: '۳', address: 'پ' }, { id: 'p4', regionId: 'r2', label: '۴', address: 'ت' }];
   const coverage = buildXrayCoverage(regions, props, [{ propertyId: 'p1', version: 2, status: 'received' }, { propertyId: 'p1', version: 1, status: 'approved' }, { propertyId: 'p1', version: 2, status: 'received' }, { propertyId: 'p3', version: 1, status: 'received' }, { propertyId: 'unknown', version: 1, status: 'received' }]);
   assert.deepEqual(coverage.rows.map(r => r.status), ['submitted', 'not_submitted', 'submitted', 'unknown']);
   assert.equal(coverage.summaries[0].submitted, 1); assert.equal(coverage.summaries[0].coveragePercent, 50);
+  assert.equal(coverage.rows[1].address, 'ب');
+  let outreach = addDemoCampaign([], 'c1', 'r1', regions.map(r => r.id));
+  assert.throws(() => addDemoCampaign(outreach, 'c2', 'other', regions.map(r => r.id)));
+  outreach = addDemoVisit(outreach, 'v1', coverage.rows[1]);
+  assert.throws(() => addDemoVisit(outreach, 'v2', coverage.rows[1]));
+  assert.throws(() => addDemoVisit(outreach, 'v2', coverage.rows[3]));
+  outreach = recordDemoOutreachResult(outreach, 'v1', 'follow_up');
+  assert.throws(() => addDemoVisit(outreach, 'v2', coverage.rows[1]));
+  outreach = recordDemoOutreachResult(outreach, 'v1', 'informed');
+  assert.equal(outreach[1].status, 'informed'); assert.equal(coverage.rows[1].status, 'not_submitted');
+  assert.throws(() => recordDemoOutreachResult(outreach, 'v1', 'not_reached'));
+  outreach = addDemoVisit(outreach, 'v2', coverage.rows[1]); assert.equal(outreach.length, 3);
   assert.equal(coverage.rows[0].reviewStatus, 'received'); assert.equal(coverage.rows[1].reviewStatus, 'none');
   assert.equal(coverage.summaries[0].awaitingReview, 1); assert.equal(coverage.summaries[0].latestApproved, 0);
   assert.equal(coverage.rows[2].reviewStatus, 'unknown'); assert.equal(coverage.summaries[1].awaitingReview, null);

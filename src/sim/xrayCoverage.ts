@@ -3,7 +3,7 @@ export type CoverageStatus = 'submitted' | 'not_submitted' | 'unknown';
 export type ReviewStatus = 'received' | 'needs_correction' | 'approved' | 'rejected' | 'withdrawn';
 export type CoverageReviewStatus = ReviewStatus | 'none' | 'unknown';
 export interface CoverageRegion { id: string; name: string; registerComplete: boolean; submissionsComplete: boolean }
-export interface CoverageProperty { id: string; regionId: string; label: string }
+export interface CoverageProperty { id: string; regionId: string; label: string; address: string }
 // One authoritative snapshot per version; the latest version is not necessarily the latest approved plan.
 export interface CoverageSubmission { propertyId: string; version: number; status: ReviewStatus }
 export interface CoverageRow extends CoverageProperty { status: CoverageStatus; reviewStatus: CoverageReviewStatus }
