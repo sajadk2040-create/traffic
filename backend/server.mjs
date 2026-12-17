@@ -59,6 +59,10 @@ const memStore = {
   teams: [],
   resourceShares: [],
   emergencyOverrides: [],
+  permitCases: [],
+  usedTreasuryRefs: new Set(),
+  usedReceiptHashes: new Set(),
+  usedPhotoHashes: new Set(),
   systemPolicy: {
     publicReportRateLimitPerHour: Number(process.env.PUBLIC_RATE_LIMIT_PER_HOUR ?? 30),
     publicReportBurstPerMin: 10,
@@ -386,7 +390,7 @@ const server = http.createServer(async (req, res) => {
     return sendJson(res, 200, {
       ready: true,
       storage: storage.health(),
-      schemaVersion: '0004_teams_acl_subscriptions',
+      schemaVersion: '0005_interagency_workflow',
       maxBodyBytes: MAX_BODY_BYTES,
     });
   }
@@ -1538,6 +1542,135 @@ const server = http.createServer(async (req, res) => {
         message: 'محدودیت موقت پایان یافت و مسیر بازگشایی شد.',
       });
       return sendJson(res, 200, { ok: true, item: rec }, {}, req);
+    }
+
+    // Phase CE: Owner-Isolated Inter-Agency Permit Referrals, Anti-Fraud Receipt Check & Anti-Collusion Evidence APIs
+    if (url.pathname === '/api/permit-cases' && req.method === 'GET') {
+      const agencyId = String(url.searchParams.get('agencyId') ?? req.headers['x-agency-id'] ?? '');
+      const list = memStore.permitCases
+        .filter((x) => x.tenantId === tenantId)
+        .map((x) => {
+          const isOwner = Boolean(agencyId) && agencyId === x.ownerAgencyId;
+          const ownLedger = agencyId ? (x.agencyLedgers?.[agencyId] ?? []) : [];
+          return {
+            id: x.id,
+            trackingCode: x.trackingCode,
+            caseKind: x.caseKind,
+            ownerAgencyId: x.ownerAgencyId,
+            edgeId: x.edgeId,
+            district: x.district,
+            status: x.status,
+            ownerPrivate: isOwner ? x.ownerPrivate : null,
+            ownLedger,
+          };
+        });
+      return sendJson(res, 200, { tenantId, count: list.length, items: list });
+    }
+
+    if (url.pathname === '/api/permit-cases' && req.method === 'POST') {
+      const body = await readBody(req);
+      if (!body?.ownerAgencyId || !body?.edgeId) {
+        return sendJson(res, 400, { error: 'ownerAgencyId and edgeId are required' }, {}, req);
+      }
+      const id = String(body.id ?? `pc_${crypto.randomBytes(4).toString('hex')}`);
+      const rec = {
+        id,
+        tenantId,
+        trackingCode: String(body.trackingCode ?? `SHZ-${id.slice(-5).toUpperCase()}`),
+        caseKind: body.caseKind === 'agency_capital_project' ? 'agency_capital_project' : 'citizen_connection_permit',
+        ownerAgencyId: String(body.ownerAgencyId),
+        edgeId: String(body.edgeId),
+        district: Number(body.district ?? 1),
+        status: 'open',
+        ownerPrivate: body.ownerPrivate ?? { ownerAgencyId: String(body.ownerAgencyId), budgetLines: [], tenders: [] },
+        agencyLedgers: body.agencyLedgers ?? {},
+        createdAtIso: new Date().toISOString(),
+      };
+      memStore.permitCases.unshift(rec);
+      pushAudit({
+        tenantId,
+        severity: 'info',
+        category: 'admin',
+        action: 'permit_case_created',
+        actorRole: roleId,
+        ipAddr,
+        detail: `تشکیل پرونده بین‌دستگاهی ${rec.trackingCode} با مالکیت ${rec.ownerAgencyId}`,
+      });
+      return sendJson(res, 201, { ok: true, item: { id: rec.id, trackingCode: rec.trackingCode, ownerAgencyId: rec.ownerAgencyId } }, {}, req);
+    }
+
+    const pcVerifyFeeMatch = url.pathname.match(/^\/api\/permit-cases\/([^/]+)\/verify-fee$/);
+    if (pcVerifyFeeMatch && req.method === 'POST') {
+      const pc = memStore.permitCases.find((x) => x.id === pcVerifyFeeMatch[1] && x.tenantId === tenantId);
+      if (!pc) return sendJson(res, 404, { error: 'Permit case not found' }, {}, req);
+      const body = await readBody(req);
+      const agencyId = String(body?.agencyId ?? '');
+      const entryId = String(body?.entryId ?? '');
+      const ledger = pc.agencyLedgers?.[agencyId] ?? [];
+      const entry = ledger.find((e) => e.id === entryId);
+      if (!entry) return sendJson(res, 404, { error: 'Ledger entry not found for agency' }, {}, req);
+      if (String(body?.verifiedByActorId ?? '') === String(entry.createdByActorId ?? '')) {
+        return sendJson(res, 403, { error: 'Four-Eyes violation: issuer cannot self-verify receipt' }, {}, req);
+      }
+      const treasuryRef = String(body?.treasuryRef ?? '');
+      const receiptSha256 = String(body?.receiptSha256 ?? '');
+      if (!treasuryRef || !/^[a-f0-9]{64}$/i.test(receiptSha256)) {
+        return sendJson(res, 400, { error: 'Valid treasuryRef and 64-hex receiptSha256 are required' }, {}, req);
+      }
+      if (memStore.usedTreasuryRefs.has(treasuryRef) || memStore.usedReceiptHashes.has(receiptSha256)) {
+        return sendJson(res, 409, { error: 'Duplicate treasuryRef or receiptSha256 detected' }, {}, req);
+      }
+      if (body?.bankWebhookStatus !== 'matched' || Number(body?.paidAmountToman) !== Number(entry.amountToman)) {
+        return sendJson(res, 400, { error: 'Webhook must match exact invoiced amount' }, {}, req);
+      }
+      memStore.usedTreasuryRefs.add(treasuryRef);
+      memStore.usedReceiptHashes.add(receiptSha256);
+      entry.status = entry.payerMode === 'refundable_deposit' ? 'deposit_held' : 'treasury_verified';
+      entry.treasuryRef = treasuryRef;
+      pushAudit({
+        tenantId,
+        severity: 'security',
+        category: 'admin',
+        action: 'agency_fee_treasury_verified',
+        actorRole: roleId,
+        ipAddr,
+        detail: `تطابق خزانه ${treasuryRef} برای ${agencyId}/${entryId}`,
+      });
+      return sendJson(res, 200, { ok: true, status: entry.status }, {}, req);
+    }
+
+    const pcEvidenceMatch = url.pathname.match(/^\/api\/permit-cases\/([^/]+)\/verify-restoration$/);
+    if (pcEvidenceMatch && req.method === 'POST') {
+      const pc = memStore.permitCases.find((x) => x.id === pcEvidenceMatch[1] && x.tenantId === tenantId);
+      if (!pc) return sendJson(res, 404, { error: 'Permit case not found' }, {}, req);
+      const body = await readBody(req);
+      const evidence = Array.isArray(body?.evidence) ? body.evidence : [];
+      const inspectorId = String(body?.inspectorId ?? '');
+      const supervisorId = String(body?.supervisorId ?? '');
+      if (!inspectorId || !supervisorId || inspectorId === supervisorId) {
+        return sendJson(res, 403, { error: 'Distinct inspectorId and supervisorId are required (Four-Eyes)' }, {}, req);
+      }
+      if (evidence.length < 3) {
+        return sendJson(res, 400, { error: 'At least 3 restoration phase photos are required' }, {}, req);
+      }
+      for (const ev of evidence) {
+        const h = String(ev?.sha256 ?? '');
+        if (!/^[a-f0-9]{64}$/i.test(h)) return sendJson(res, 400, { error: 'Invalid photo sha256' }, {}, req);
+        if (memStore.usedPhotoHashes.has(h)) return sendJson(res, 409, { error: 'Duplicate photo hash across cases detected' }, {}, req);
+        if (Number(ev?.gpsDistanceM ?? 999) > 35) return sendJson(res, 400, { error: 'Photo GPS outside 35m geofence' }, {}, req);
+      }
+      for (const ev of evidence) memStore.usedPhotoHashes.add(String(ev.sha256));
+      pc.status = 'closed';
+      pushAudit({
+        tenantId,
+        severity: 'security',
+        category: 'admin',
+        action: 'restoration_anti_collusion_verified',
+        actorRole: roleId,
+        ipAddr,
+        detail: `تأیید دوگانه ضدتبانی مرمت پرونده ${pc.trackingCode} (${inspectorId} + ${supervisorId})`,
+      });
+      return sendJson(res, 200, { ok: true, status: pc.status }, {}, req);
     }
 
     return sendJson(res, 404, { error: 'Not found', path: url.pathname });
