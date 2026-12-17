@@ -61,7 +61,9 @@ export type BoqItemKind =
   | 'billboard_structure'
   | 'urban_led_wall'
   | 'vms_traffic_sign'
-  | 'crane_night_shift';
+  | 'crane_night_shift'
+  | 'drainage_channel_body'
+  | 'drainage_grate_panel';
 
 export interface BoqRateSpec {
   kind: BoqItemKind;
@@ -708,6 +710,36 @@ export const BOQ_UNIT_RATES: Record<BoqItemKind, BoqRateSpec> = {
     crewSize: 5,
     dailyOutputPerCrew: 1,
   },
+  drainage_channel_body: {
+    kind: 'drainage_channel_body',
+    code: 'TR-CV-05',
+    category: 'civil_pavement',
+    label: 'بدنه کانال زهکشی آب‌های سطحی (بتن پلیمری/پیش‌ساخته با بتن پشت‌چین)',
+    spec: 'مقطع U شکل + برش آسفالت، خاک‌برداری و بتن پشت‌چین C25',
+    unit: 'متر',
+    materialCostToman: 2250000,
+    laborCostToman: 780000,
+    equipmentCostToman: 620000,
+    wasteFactorPct: 3,
+    usefulLifeMonths: 300,
+    crewSize: 5,
+    dailyOutputPerCrew: 18,
+  },
+  drainage_grate_panel: {
+    kind: 'drainage_grate_panel',
+    code: 'TR-CV-06',
+    category: 'civil_pavement',
+    label: 'گریتینگ فلزی چدن داکتیل/گالوانیزه EN 124 (با پیچ ضدسرقت)',
+    spec: 'کلاس C250/D400/E600 + ۴ پیچ قفلی استیل M12 در هر متر',
+    unit: 'متر',
+    materialCostToman: 3650000,
+    laborCostToman: 540000,
+    equipmentCostToman: 310000,
+    wasteFactorPct: 2,
+    usefulLifeMonths: 240,
+    crewSize: 3,
+    dailyOutputPerCrew: 45,
+  },
 };
 
 const BOQ_RATES_STORAGE_KEY = 'shiraz_boq_rates_v1';
@@ -1176,6 +1208,15 @@ export function estimateNetworkBoq(net: ShirazNetwork, opts: BoqOptions = {}): B
     } else if (st.kind === 'vms_sign') {
       add('vms_traffic_sign', 1);
     }
+  }
+  // Phase CD: Auto-quantify map-placed surface-water drainage channels & metal grates (EN 124)
+  for (const ch of net.drainageChannels ?? []) {
+    if (!ch.enabled) continue;
+    const add = (k: BoqItemKind, q: number) => qMap.set(k, (qMap.get(k) ?? 0) + q);
+    const linesCount = ch.side === 'both' ? 2 : 1;
+    const totalLen = Math.max(1, Math.abs(ch.endM - ch.startM) * linesCount);
+    add('drainage_channel_body', Math.round(totalLen * 10) / 10);
+    add('drainage_grate_panel', Math.ceil(totalLen * 1.05));
   }
   const items: BoqLineItem[] = [];
   for (const [k, q] of qMap) {

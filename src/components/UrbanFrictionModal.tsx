@@ -45,6 +45,7 @@ import {
   type ScheduledTrafficEvent,
 } from '../sim/scheduledEvents';
 import { JalaliSchedulePicker } from './JalaliSchedulePicker';
+import { MaterialsDrainageTab } from './MaterialsDrainageTab';
 import {
   listAllParkingFacilities,
   seedDemoParkingLots,
@@ -110,7 +111,7 @@ export const UrbanFrictionModal: React.FC<UrbanFrictionModalProps> = ({
   onClearPickedParkingPoint,
   onToast,
 }) => {
-  const [tab, setTab] = useState<'cases' | 'crowd' | 'audit' | 'parking' | 'tow_crane' | 'events'>('cases');
+  const [tab, setTab] = useState<'cases' | 'crowd' | 'audit' | 'parking' | 'tow_crane' | 'events' | 'materials_drainage'>('cases');
   const [editingEventId, setEditingEventId] = useState<string | null>(null);
   const [emgKind, setEmgKind] = useState<EmergencyOverrideKind>('urgent_excavation');
   const [emgTitle, setEmgTitle] = useState('');
@@ -378,6 +379,7 @@ export const UrbanFrictionModal: React.FC<UrbanFrictionModalProps> = ({
               { id: 'parking' as const, label: `🅿️ پارکینگ هوشمند (${parkingFacilities.length})` },
               { id: 'tow_crane' as const, label: `🏗️ جرثقیل و توقیفگاه (${towRecords.length})` },
               { id: 'events' as const, label: `📅 مناسبت‌ها و بازارها (${(net.scheduledEvents ?? []).length})` },
+              { id: 'materials_drainage' as const, label: `🧱 متریال و زهکشی (${(net.drainageChannels ?? []).length})` },
             ].map((t) => (
               <button
                 key={t.id}
@@ -1631,6 +1633,16 @@ export const UrbanFrictionModal: React.FC<UrbanFrictionModalProps> = ({
               </div>
             );
           })()}
+
+          {tab === 'materials_drainage' && (
+            <MaterialsDrainageTab
+              net={net}
+              edgeIds={edgeIds}
+              onUpdateNetwork={onUpdateNetwork}
+              onFocusEdge={onFocusEdge}
+              onToast={onToast}
+            />
+          )}
         </div>
       </div>
     </div>

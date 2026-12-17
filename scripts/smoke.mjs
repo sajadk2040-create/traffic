@@ -345,6 +345,8 @@ import { applyCrisisMode, detectActiveCrisisSnapshot } from '${path.join(ROOT, '
 import { evaluateWhatIfScenario } from '${path.join(ROOT, 'src/sim/whatIfSandbox.ts')}';
 import { buildWeeklyHotspotDigest, buildHotspotDigestPrintHtml } from '${path.join(ROOT, 'src/sim/hotspotDigest.ts')}';
 import { BOQ_UNIT_RATES, buildPrintableBoqHtml, estimateNetworkBoq, exportBoqCatalogCsv, exportBoqCsv, importBoqCatalogCsv } from '${path.join(ROOT, 'src/sim/boqEstimator.ts')}';
+import { compareMaterialVariants, computeMaterialVariantEstimate } from '${path.join(ROOT, 'src/sim/materialCatalog.ts')}';
+import { buildDrainageCrossSectionSvg, buildDrainagePrintHtml, estimateDrainageChannelBoq, evaluateDrainageHydraulics } from '${path.join(ROOT, 'src/sim/drainageDesigner.ts')}';
 import { auditUrbanStructure, buildTowReceiptPrintHtml, createTowAwayCase, estimateCraneOperation, lookupImpoundedCarByPlate } from '${path.join(ROOT, 'src/sim/urbanStructures.ts')}';
 
 function memStore() {
@@ -403,8 +405,8 @@ function memStore() {
   const html = buildHotspotDigestPrintHtml(d);
   assert.ok(!html.includes('<script>') && html.includes('dir="rtl"'));
 
-  // Phase BR: BOQ v3 catalog (40 items) & full map-to-BOQ auto-counting
-  assert.equal(Object.keys(BOQ_UNIT_RATES).length, 40);
+  // Phase BR/CD: BOQ v4 catalog (42 items) & full map-to-BOQ auto-counting
+  assert.equal(Object.keys(BOQ_UNIT_RATES).length, 42);
   const boqNet: any = {
     nodes: { n1: { id: 'n1', x: 0, y: 0 }, n2: { id: 'n2', x: 100, y: 0 } },
     edges: {
@@ -644,7 +646,33 @@ function memStore() {
   assert.equal(doesLiveEventBlockRoute(['e1', 'e2', 'e3'], 'emergency_applied', ['e2']), true);
   assert.equal(doesLiveEventBlockRoute(['e1', 'e2'], 'parking_updated', ['e2']), false);
 
-  console.log('✓ clientMigrations, crisisMode, whatIfSandbox, hotspotDigest, BOQ v3, furnitureAssets, tow/crane, urbanStructures, scheduledEvents, teamAccess, emergencyOverrides, liveNavSync & fastReroute OK');
+  // Phase CD: Parametric material catalog + spacing BOQ + EN 124 drainage designer + SVG XSS safety
+  const ltCmp = compareMaterialVariants('lighting_pole', 90, { bothSides: true });
+  assert.equal(ltCmp.length, 2);
+  const ltEst = computeMaterialVariantEstimate('lt_oct_9m_led', 90, { bothSides: true });
+  assert.ok(ltEst !== null && ltEst.qty.netCount === 8 && ltEst.qty.concreteFootingM3 > 0);
+  const drSpec: any = {
+    id: 'dr1', edgeId: 'e1', label: 'کانال <script>alert(9)</script>بلوار', startM: 0, endM: 60,
+    side: 'both', innerWidthMm: 300, innerDepthMm: 350, slopePct: 0.8, loadClass: 'C250',
+    grateMaterial: 'ductile_iron', bodyMaterial: 'polymer_concrete', catchBasinIntervalM: 25,
+    slotWidthMm: 12, lockedBoltAntiTheft: false, catchmentWidthM: 8, enabled: true,
+  };
+  const drHyd = evaluateDrainageHydraulics(drSpec, 55, 'arterial');
+  assert.ok(drHyd.capacityLs > 50 && drHyd.warnings.some((w: string) => w.includes('EN 124')));
+  assert.ok(drHyd.warnings.some((w: string) => w.includes('ضدسرقت')));
+  const drBoq = estimateDrainageChannelBoq(drSpec);
+  assert.equal(drBoq.totalLengthM, 120);
+  assert.ok(drBoq.capexTotalToman > 100_000_000);
+  const drSvg = buildDrainageCrossSectionSvg(drSpec, drHyd);
+  assert.ok(!drSvg.includes('<script>alert(9)</script>'));
+  const drHtml = buildDrainagePrintHtml(drSpec, drHyd, drBoq);
+  assert.ok(!drHtml.includes('<script>alert(9)</script>'));
+  const drNet: any = { ...boqNet, drainageChannels: [drSpec] };
+  const boqV4 = estimateNetworkBoq(drNet, { includeBaselineMarkings: false });
+  assert.ok(boqV4.items.some((i) => i.kind === 'drainage_channel_body' && i.quantity === 120));
+  assert.ok(boqV4.items.some((i) => i.kind === 'drainage_grate_panel' && i.quantity === 126));
+
+  console.log('✓ clientMigrations, crisisMode, whatIfSandbox, hotspotDigest, BOQ v4, furnitureAssets, tow/crane, urbanStructures, scheduledEvents, teamAccess, emergencyOverrides, liveNavSync, fastReroute & Phase CD material/drainage OK');
 })();
 `,
     );
