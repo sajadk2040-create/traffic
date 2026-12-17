@@ -578,6 +578,7 @@ import { calibrateXrayImage, makeXrayItem, snapOpeningToWall, validXrayItem, xra
 import { parseXrayDraft, serializeXrayDraft, XRAY_DRAFT_MAX_BYTES } from '${path.join(ROOT, 'src/sim/propertyXrayDraft.ts')}';
 import { decryptXrayDraft, encryptXrayDraft, isEncryptedXrayDraft } from '${path.join(ROOT, 'src/sim/propertyXrayEncryption.ts')}';
 import { selectDemoAreaBuildings } from '${path.join(ROOT, 'src/sim/fireOperationalArea.ts')}';
+import { buildXrayCoverage } from '${path.join(ROOT, 'src/sim/xrayCoverage.ts')}';
 import { auditUrbanStructure, buildTowReceiptPrintHtml, createTowAwayCase, estimateCraneOperation, lookupImpoundedCarByPlate } from '${path.join(ROOT, 'src/sim/urbanStructures.ts')}';
 
 function memStore() {
@@ -1186,6 +1187,16 @@ function memStore() {
   assert.ok(!buildCrisisBriefingHtml(cmDemo.media, xssAnn, cmRed.decision).includes('<script>alert(9)</script>'));
   assert.ok(!buildBridgeFrameSvg('<script>x</script>پل', 'red', xssAnn).includes('<script>x</script>'));
 
+  const regions = [{ id: 'r1', name: '۱', registerComplete: true, submissionsComplete: true }, { id: 'r2', name: '۲', registerComplete: false, submissionsComplete: false }, { id: 'r3', name: '۳', registerComplete: true, submissionsComplete: true }];
+  const props = [{ id: 'p1', regionId: 'r1', label: '۱' }, { id: 'p2', regionId: 'r1', label: '۲' }, { id: 'p3', regionId: 'r2', label: '۳' }, { id: 'p4', regionId: 'r2', label: '۴' }];
+  const coverage = buildXrayCoverage(regions, props, [{ propertyId: 'p1', status: 'received' }, { propertyId: 'p1', status: 'rejected' }, { propertyId: 'p3', status: 'received' }, { propertyId: 'unknown', status: 'received' }]);
+  assert.deepEqual(coverage.rows.map(r => r.status), ['submitted', 'not_submitted', 'submitted', 'unknown']);
+  assert.equal(coverage.summaries[0].submitted, 1); assert.equal(coverage.summaries[0].coveragePercent, 50);
+  assert.equal(coverage.summaries[1].coveragePercent, null); assert.equal(coverage.summaries[1].notSubmitted, null);
+  assert.equal(coverage.summaries[2].coveragePercent, null);
+  assert.equal(buildXrayCoverage([{ ...regions[0], submissionsComplete: false }], props.slice(0, 2), []).rows[0].status, 'unknown');
+  assert.throws(() => buildXrayCoverage(regions, [props[0], props[0]], []));
+  assert.throws(() => buildXrayCoverage(regions, [{ ...props[0], regionId: 'wrong' }], []));
   const areaBuildings = [{ id: 'a', label: 'الف', x: 0, y: 0 }, { id: 'b', label: 'ب', x: 3, y: 4 }, { id: 'c', label: 'ج', x: 30, y: 0 }];
   const area = selectDemoAreaBuildings(areaBuildings, { x: 0, y: 0 }, 10, 5, null);
   assert.deepEqual(area.map(b => b.id), ['a', 'b']);
