@@ -76,7 +76,7 @@ export function isShortChimeHazard(kind: string): boolean {
 export type VoicePackId = 'news' | 'warm';
 export const VOICE_PACK_STORAGE_KEY = 'shiraz_nav_voice_pack_v1';
 
-/** All 15 core clips synthesized in `/audio/nav_warm/` (voice-04 young & warm)! */
+/** All 19 clips synthesized in `/audio/nav_warm/` (100% parity with `/audio/nav/`). */
 export const WARM_PACK_READY_CUES = new Set<NavAudioCue>([
   'start',
   'turn_right',
@@ -85,6 +85,10 @@ export const WARM_PACK_READY_CUES = new Set<NavAudioCue>([
   'exit_right',
   'exit_left',
   'go_straight',
+  'then_right',
+  'then_left',
+  'then_uturn',
+  'then_straight',
   'roundabout_1',
   'roundabout_2',
   'roundabout_3',
@@ -101,6 +105,13 @@ const WARM_V11_CUES = new Set<NavAudioCue>([
   'police',
   'crash_jam',
   'arrive',
+]);
+
+const WARM_V12_CUES = new Set<NavAudioCue>([
+  'then_right',
+  'then_left',
+  'then_uturn',
+  'then_straight',
 ]);
 
 export function loadVoicePack(): VoicePackId {
@@ -124,7 +135,7 @@ export function saveVoicePack(pack: VoicePackId): VoicePackId {
 export function resolveNavCueUrl(cue: NavAudioCue, pack: VoicePackId = 'news'): string {
   const base = NAV_AUDIO_CUES[cue]?.url ?? '';
   if (pack === 'warm' && WARM_PACK_READY_CUES.has(cue)) {
-    const v = WARM_V11_CUES.has(cue) ? 11 : 10;
+    const v = WARM_V12_CUES.has(cue) ? 12 : WARM_V11_CUES.has(cue) ? 11 : 10;
     return `/audio/nav_warm/${cue}.mp3?v=${v}`;
   }
   return base;

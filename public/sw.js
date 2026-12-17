@@ -1,4 +1,4 @@
-const CACHE_NAME = 'shiraz-traffic-pwa-v13';
+const CACHE_NAME = 'shiraz-traffic-pwa-v14';
 const CORE_ASSETS = [
   '/',
   '/index.html',
@@ -42,6 +42,10 @@ const CORE_ASSETS = [
   '/audio/nav_warm/police.mp3?v=11',
   '/audio/nav_warm/crash_jam.mp3?v=11',
   '/audio/nav_warm/arrive.mp3?v=11',
+  '/audio/nav_warm/then_right.mp3?v=12',
+  '/audio/nav_warm/then_left.mp3?v=12',
+  '/audio/nav_warm/then_uturn.mp3?v=12',
+  '/audio/nav_warm/then_straight.mp3?v=12',
 ];
 
 self.addEventListener('message', (event) => {

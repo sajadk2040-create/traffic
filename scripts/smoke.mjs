@@ -396,6 +396,12 @@ function memStore() {
       stdio: 'pipe',
     });
     execFileSync(process.execPath, [mjsFile], { cwd: ROOT, stdio: 'inherit' });
+
+    // Phase BX: Audio pack parity (all 19 cues present in both /nav and /nav_warm)
+    const navFiles = fs.readdirSync(path.join(ROOT, 'public/audio/nav')).filter((f) => f.endsWith('.mp3')).sort();
+    const warmFiles = fs.readdirSync(path.join(ROOT, 'public/audio/nav_warm')).filter((f) => f.endsWith('.mp3')).sort();
+    assert.deepEqual(warmFiles, navFiles, 'nav_warm/ must match nav/ 19/19');
+    console.log(`✓ audio pack parity OK (${navFiles.length}/${warmFiles.length} mp3 cues)`);
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
