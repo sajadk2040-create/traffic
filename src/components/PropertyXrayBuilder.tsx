@@ -1,4 +1,5 @@
 import React, { useRef, useState } from 'react';
+import { decryptXrayDraft, encryptXrayDraft, isEncryptedXrayDraft, XRAY_ENCRYPTED_MAX_BYTES } from '../sim/propertyXrayEncryption';
 import { parseXrayDraft, serializeXrayDraft, XRAY_DRAFT_MAX_BYTES, XRAY_IMAGE_MAX_BYTES, type DraftBackground } from '../sim/propertyXrayDraft';
 import { calibrateXrayImage, makeXrayItem, snapOpeningToWall, validXrayItem, xrayWarnings, XRAY_SYMBOLS, type XrayPoint, type XrayFloor, type XrayItem, type XrayKind, type XrayLayer } from '../sim/propertyXrayBuilder';
 
@@ -36,6 +37,9 @@ export function PropertyXrayBuilder({ onClose }: { onClose: () => void }) {
   const [renovationCode, setRenovationCode] = useState('');
   const [plate, setPlate] = useState('');
   const [message, setMessage] = useState('');
+  const [password, setPassword] = useState('');
+  const [confirmation, setConfirmation] = useState('');
+  const [cryptoBusy, setCryptoBusy] = useState(false);
   const floor = floors.find(f => f.id === floorId)!;
   const selected = floor.items.find(i => i.id === selectedId);
   const changeItems = (items: XrayItem[]) => setFloors(prev => prev.map(f => f.id === floorId ? { ...f, items } : f));
@@ -56,26 +60,45 @@ export function PropertyXrayBuilder({ onClose }: { onClose: () => void }) {
   return <div dir="rtl" className="fixed inset-0 z-[1400] bg-slate-950/70 flex justify-center items-center p-2" role="dialog" aria-modal="true" aria-label="ویرایشگر نقشه شماتیک ملک">
     <div className="w-full max-w-5xl max-h-[96vh] overflow-auto rounded-2xl bg-white text-slate-900 p-4 space-y-3 shadow-xl">
       <header className="flex items-center justify-between gap-2"><h2 className="text-lg font-bold">نقشه شماتیک ملک · پیش‌نویس آزمایشی</h2><button className="border rounded-lg px-3 py-1" onClick={() => { if (window.confirm('پیش‌نویس ذخیره نشده و با بستن پاک می‌شود. ادامه می‌دهید؟')) onClose(); }}>بستن</button></header>
-      <p className="bg-amber-50 text-amber-900 rounded-lg p-2 text-sm">فقط در حافظه این صفحه است و با بستن پاک می‌شود؛ به پرونده ملک یا امداد متصل نیست. خروجی فایل حاوی اطلاعات حساس است؛ آن را امن نگه دارید. تصاویر و مقیاس در فایل بدون رمزگذاری ذخیره می‌شوند؛ فایل را محرمانه نگه دارید. نقشه خوداظهاری است؛ برای عملیات واقعی یا ناوبری در دود استفاده نشود.</p>
-      <div className="flex flex-wrap gap-2 text-sm"><button className="border rounded-lg px-2 py-1" onClick={() => {
+      <p className="bg-amber-50 text-amber-900 rounded-lg p-2 text-sm">فقط در حافظه این صفحه است و با بستن پاک می‌شود؛ به پرونده ملک یا امداد متصل نیست. خروجی حاوی اطلاعات حساس است؛ فایل رمزگذاری‌شده و گذرواژه قوی را ترجیح دهید. در صورت فراموشی گذرواژه بازیابی ممکن نیست. فایل JSON معمولی رمزگذاری نشده است. نقشه خوداظهاری است؛ برای عملیات واقعی یا ناوبری در دود استفاده نشود.</p>
+      <div className="rounded-lg bg-slate-100 p-2 space-y-2 text-sm">
+        <div className="grid sm:grid-cols-2 gap-2"><label>گذرواژه فایل رمزگذاری‌شده (حداقل ۱۲ نویسه)<input type="password" autoComplete="new-password" maxLength={1024} className={input} value={password} onChange={e => setPassword(e.target.value)} /></label><label>تکرار گذرواژه (فقط برای ذخیره)<input type="password" autoComplete="new-password" maxLength={1024} className={input} value={confirmation} onChange={e => setConfirmation(e.target.value)} /></label></div>
+        <div className="flex flex-wrap gap-2"><button disabled={cryptoBusy} className="border rounded-lg bg-sky-700 text-white px-2 py-1 disabled:opacity-50" onClick={async () => {
+          if (password.length < 12 || password !== confirmation) { setMessage('گذرواژه حداقل ۱۲ نویسه و تکرار یکسان لازم است.'); return; }
+          setCryptoBusy(true);
+          try {
+            const text = serializeXrayDraft({ version: 2, renovationCode, plate, floors, backgrounds });
+            const encrypted = await encryptXrayDraft(text, password);
+            const url = URL.createObjectURL(new Blob([new Uint8Array(encrypted)], { type: 'application/octet-stream' }));
+            const a = document.createElement('a'); a.href = url; a.download = 'property-xray-draft.xray'; a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
+            setMessage('درخواست دانلود فایل رمزگذاری‌شده ارسال شد؛ گذرواژه را در جای امن نگه دارید.');
+          } catch { setMessage('رمزگذاری ممکن نشد؛ از مرورگر امن و حجم کمتر از ۱۲ مگابایت استفاده کنید.'); }
+          finally { setCryptoBusy(false); setPassword(''); setConfirmation(''); }
+        }}>ذخیره رمزگذاری‌شده</button><button disabled={cryptoBusy} className="border rounded-lg px-2 py-1 disabled:opacity-50" onClick={() => {
+        if (!window.confirm('این فایل بدون رمزگذاری است و نقشه و تصاویر ملک در آن قابل خواندن هستند. ادامه می‌دهید؟')) return;
         try {
           const text = serializeXrayDraft({ version: 2, renovationCode, plate, floors, backgrounds });
           const blob = new Blob([text], { type: 'application/json' });
           const url = URL.createObjectURL(blob); const a = document.createElement('a'); a.href = url; a.download = 'property-xray-draft.json'; a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
           setMessage('درخواست دانلود فایل ارسال شد؛ پیش‌نویس رمزگذاری نشده است.');
         } catch { setMessage('حجم کل پیش‌نویس بیش از ۱۲ مگابایت است؛ تصویرهای کمتری استفاده کنید.'); }
-      }}>ذخیره فایل پیش‌نویس</button><label className="border rounded-lg px-2 py-1">بازکردن پیش‌نویس JSON<input type="file" accept=".json,application/json" className="block max-w-48 text-xs" onChange={async e => {
+      }}>ذخیره JSON بدون رمز</button><label className="border rounded-lg px-2 py-1">بازکردن فایل (برای فایل رمزدار ابتدا گذرواژه را وارد کنید)<input disabled={cryptoBusy} type="file" accept=".json,.xray,application/json,application/octet-stream" className="block max-w-48 text-xs" onChange={async e => {
         const file = e.target.files?.[0]; e.target.value = ''; if (!file) return;
-        const current = ++revision.current;
+        const current = ++revision.current; setCryptoBusy(true);
         try {
-          if (file.size > XRAY_DRAFT_MAX_BYTES) throw new Error('size');
-          const draft = parseXrayDraft(JSON.parse(await file.text()));
+          if (file.size > XRAY_ENCRYPTED_MAX_BYTES) throw new Error('size');
+          const bytes = new Uint8Array(await file.arrayBuffer());
+          const encrypted = isEncryptedXrayDraft(bytes);
+          if (!encrypted && bytes.length > XRAY_DRAFT_MAX_BYTES) throw new Error('size');
+          const text = encrypted ? await decryptXrayDraft(bytes, password) : new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+          const draft = parseXrayDraft(JSON.parse(text));
           await Promise.all(Object.values(draft.backgrounds).map(bg => checkImage(bg.dataUrl)));
           if (current !== revision.current || !window.confirm('پیش‌نویس فعلی جایگزین می‌شود. ادامه می‌دهید؟')) return;
           setFloors(draft.floors); setFloorId(draft.floors[0].id); setSelectedId(null); setBackgrounds(draft.backgrounds); setCalibrating(false); setPoints([]);
           setRenovationCode(draft.renovationCode); setPlate(draft.plate); setMessage('پیش‌نویس باز شد.');
-        } catch { if (current === revision.current) setMessage('فایل یا تصویر نامعتبر، یا بیش از حد بزرگ است.'); }
-      }} /></label></div>
+        } catch { if (current === revision.current) setMessage('فایل، تصویر یا گذرواژه نامعتبر است، یا فایل بیش از حد بزرگ است.'); }
+        finally { setCryptoBusy(false); setPassword(''); setConfirmation(''); }
+      }} /></label></div></div>
       <div className="grid sm:grid-cols-2 gap-2 text-sm"><label>کد نوسازی (صرفاً یادداشت)<input className={input} maxLength={100} value={renovationCode} onChange={e => setRenovationCode(e.target.value)} /></label><label>پلاک ثبتی (صرفاً یادداشت)<input className={input} maxLength={100} value={plate} onChange={e => setPlate(e.target.value)} /></label></div>
       <div className="flex flex-wrap items-end gap-2 text-sm"><label>طبقه <select className={input} value={floorId} onChange={e => { revision.current++; setFloorId(e.target.value); setSelectedId(null); setCalibrating(false); setPoints([]); }}>
         {floors.map(f => <option key={f.id} value={f.id}>{f.name}</option>)}

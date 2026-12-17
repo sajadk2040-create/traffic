@@ -576,6 +576,7 @@ import { allocateMciPatients, arbitrateEvpQueue, buildDemoEmsScenario, buildErPr
 import { buildBridgeFrameSvg, buildCrisisBriefingHtml, buildDemoCrisisMediaScenario, canShareCrisisMediaExternally, chooseAdaptiveMediaPlan, evaluateCrisisDecision, validateCrisisMediaSubmission } from '${path.join(ROOT, 'src/sim/crisisMedia.ts')}';
 import { calibrateXrayImage, makeXrayItem, snapOpeningToWall, validXrayItem, xrayWarnings, XRAY_SYMBOLS } from '${path.join(ROOT, 'src/sim/propertyXrayBuilder.ts')}';
 import { parseXrayDraft, serializeXrayDraft, XRAY_DRAFT_MAX_BYTES } from '${path.join(ROOT, 'src/sim/propertyXrayDraft.ts')}';
+import { decryptXrayDraft, encryptXrayDraft, isEncryptedXrayDraft } from '${path.join(ROOT, 'src/sim/propertyXrayEncryption.ts')}';
 import { auditUrbanStructure, buildTowReceiptPrintHtml, createTowAwayCase, estimateCraneOperation, lookupImpoundedCarByPlate } from '${path.join(ROOT, 'src/sim/urbanStructures.ts')}';
 
 function memStore() {
@@ -1215,6 +1216,20 @@ function memStore() {
   assert.throws(() => parseXrayDraft({ ...draftV2, backgrounds: [{ ...draftV2.backgrounds[0], floorId: 'other' }] }));
   assert.throws(() => parseXrayDraft({ ...draftV2, backgrounds: [{ ...draftV2.backgrounds[0], bounds: { ...bg, width: -1 } }] }));
   assert.throws(() => serializeXrayDraft({ ...restored, renovationCode: 'a'.repeat(XRAY_DRAFT_MAX_BYTES) }));
+  const draftText = serializeXrayDraft(restored), passphrase = 'sample passphrase 123';
+  const encryptedDraft = await encryptXrayDraft(draftText, passphrase);
+  assert.equal(isEncryptedXrayDraft(encryptedDraft), true);
+  assert.equal(await decryptXrayDraft(encryptedDraft, passphrase), draftText);
+  const anotherEncryption = await encryptXrayDraft(draftText, passphrase);
+  assert.notDeepEqual(encryptedDraft, anotherEncryption);
+  assert.equal(new TextDecoder().decode(encryptedDraft).includes('ground'), false);
+  await assert.rejects(() => decryptXrayDraft(encryptedDraft, 'wrong passphrase 456'));
+  await assert.rejects(() => encryptXrayDraft(draftText, 'short'));
+  const tampered = encryptedDraft.slice(); tampered[tampered.length - 1] ^= 1;
+  await assert.rejects(() => decryptXrayDraft(tampered, passphrase));
+  const badHeader = encryptedDraft.slice(); badHeader[8] ^= 1;
+  await assert.rejects(() => decryptXrayDraft(badHeader, passphrase));
+  await assert.rejects(() => decryptXrayDraft(encryptedDraft.slice(0, 10), passphrase));
   console.log('✓ frontend simulations including Phase CK and schematic editor OK');
 })();
 `,
