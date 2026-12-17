@@ -1189,9 +1189,14 @@ function memStore() {
 
   const regions = [{ id: 'r1', name: '۱', registerComplete: true, submissionsComplete: true }, { id: 'r2', name: '۲', registerComplete: false, submissionsComplete: false }, { id: 'r3', name: '۳', registerComplete: true, submissionsComplete: true }];
   const props = [{ id: 'p1', regionId: 'r1', label: '۱' }, { id: 'p2', regionId: 'r1', label: '۲' }, { id: 'p3', regionId: 'r2', label: '۳' }, { id: 'p4', regionId: 'r2', label: '۴' }];
-  const coverage = buildXrayCoverage(regions, props, [{ propertyId: 'p1', status: 'received' }, { propertyId: 'p1', status: 'rejected' }, { propertyId: 'p3', status: 'received' }, { propertyId: 'unknown', status: 'received' }]);
+  const coverage = buildXrayCoverage(regions, props, [{ propertyId: 'p1', version: 2, status: 'received' }, { propertyId: 'p1', version: 1, status: 'approved' }, { propertyId: 'p1', version: 2, status: 'received' }, { propertyId: 'p3', version: 1, status: 'received' }, { propertyId: 'unknown', version: 1, status: 'received' }]);
   assert.deepEqual(coverage.rows.map(r => r.status), ['submitted', 'not_submitted', 'submitted', 'unknown']);
   assert.equal(coverage.summaries[0].submitted, 1); assert.equal(coverage.summaries[0].coveragePercent, 50);
+  assert.equal(coverage.rows[0].reviewStatus, 'received'); assert.equal(coverage.rows[1].reviewStatus, 'none');
+  assert.equal(coverage.summaries[0].awaitingReview, 1); assert.equal(coverage.summaries[0].latestApproved, 0);
+  assert.equal(coverage.rows[2].reviewStatus, 'unknown'); assert.equal(coverage.summaries[1].awaitingReview, null);
+  assert.throws(() => buildXrayCoverage(regions, props, [{ propertyId: 'p1', version: 1, status: 'received' }, { propertyId: 'p1', version: 1, status: 'approved' }]));
+  assert.throws(() => buildXrayCoverage(regions, props, [{ propertyId: 'p1', version: 0, status: 'received' }]));
   assert.equal(coverage.summaries[1].coveragePercent, null); assert.equal(coverage.summaries[1].notSubmitted, null);
   assert.equal(coverage.summaries[2].coveragePercent, null);
   assert.equal(buildXrayCoverage([{ ...regions[0], submissionsComplete: false }], props.slice(0, 2), []).rows[0].status, 'unknown');
