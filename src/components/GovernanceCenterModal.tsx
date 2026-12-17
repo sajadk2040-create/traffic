@@ -19,6 +19,25 @@ import {
   X,
 } from 'lucide-react';
 import {
+  formatJalaliDisplay,
+  gregorianToJalali,
+} from '../sim/scheduledEvents';
+import {
+  CLASSIFICATION_META,
+  addJalaliMonths,
+  computeJalaliSubscriptionQuote,
+  evaluateTeamAccess,
+  redactPlateAndPhone,
+  seedDefaultTeams,
+  type AnonymizationMode,
+  type BillingCycle,
+  type DataClassification,
+  type OrgTeam,
+  type ResourceShareGrant,
+  type SharePermission,
+  type SubscriptionScope,
+} from '../sim/teamAccess';
+import {
   commitMapSnapshot,
   diffSnapshotAgainstNetwork,
   exportMapDiffReportCsv,
@@ -100,7 +119,7 @@ export interface GovernanceCenterModalProps {
   onToast: (text: string, tone?: 'ok' | 'warn') => void;
 }
 
-type TabId = 'org_city' | 'crashes' | 'anpr' | 'matrix' | 'map_diff' | 'licensing';
+type TabId = 'org_city' | 'crashes' | 'anpr' | 'matrix' | 'map_diff' | 'licensing' | 'teams_acl';
 
 const ALL_CAPS: OrgCapability[] = [
   'view_all',
@@ -142,6 +161,36 @@ export const GovernanceCenterModal: React.FC<GovernanceCenterModalProps> = ({
 
   // ANPR Watch state
   const [plateInput, setPlateInput] = useState('');
+
+  // Phase BZ: Dynamic Teams, ACL Sharing & Jalali Subscription Calculator
+  const [teams, setTeams] = useState<OrgTeam[]>(() => {
+    try {
+      const raw = localStorage.getItem('shiraz_org_teams_v1');
+      if (raw) return JSON.parse(raw) as OrgTeam[];
+    } catch { /* ignore */ }
+    return seedDefaultTeams(net.tenantId ?? 'tenant_shiraz');
+  });
+  const [shareGrants, setShareGrants] = useState<ResourceShareGrant[]>(() => {
+    try {
+      const raw = localStorage.getItem('shiraz_resource_shares_v1');
+      if (raw) return JSON.parse(raw) as ResourceShareGrant[];
+    } catch { /* ignore */ }
+    return [];
+  });
+  const [newTeamName, setNewTeamName] = useState('');
+  const [newTeamUnit, setNewTeamUnit] = useState<OrgTeam['unitKind']>('committee');
+  const [newTeamMaxCls, setNewTeamMaxCls] = useState<DataClassification>('internal_shared');
+  const [newTeamAnon, setNewTeamAnon] = useState<AnonymizationMode>('masked_pii');
+  const [newTeamDistrict, setNewTeamDistrict] = useState('');
+  const [shareResTitle, setShareResTitle] = useState('طرح اصلاح هندسی معبر مرکزی');
+  const [shareOwnerId, setShareOwnerId] = useState('team_engineering');
+  const [shareTargetId, setShareTargetId] = useState('team_police');
+  const [sharePerm, setSharePerm] = useState<SharePermission>('comment');
+  const [shareMonths, setShareMonths] = useState(1);
+  const [subCycle, setSubCycle] = useState<BillingCycle>('annual_jalali');
+  const [subScope, setSubScope] = useState<SubscriptionScope>('team_group');
+  const [subSeats, setSubSeats] = useState(10);
+  const [subEventDays, setSubEventDays] = useState(5);
   const [caseRefInput, setCaseRefInput] = useState('');
 
   // Phase AR: Git-like Map Diff state
@@ -312,6 +361,7 @@ export const GovernanceCenterModal: React.FC<GovernanceCenterModalProps> = ({
             { id: 'matrix' as TabId, label: 'ماتریس دسترسی', icon: ShieldCheck },
             { id: 'map_diff' as TabId, label: `تاریخچه نقشه (${snapshots.length})`, icon: GitBranch },
             { id: 'licensing' as TabId, label: 'لایسنس و نشست‌ها', icon: KeyRound },
+            { id: 'teams_acl' as TabId, label: `تیم‌ها، محرمانگی و اشتراک شمسی (${teams.length})`, icon: UserCheck },
           ].map((t) => {
             const Icon = t.icon;
             const active = tab === t.id;
@@ -1408,6 +1458,260 @@ export const GovernanceCenterModal: React.FC<GovernanceCenterModalProps> = ({
                     ))}
                   </div>
                 )}
+              </div>
+            );
+          })()}
+
+          {tab === 'teams_acl' && (() => {
+            const persistTeams = (next: OrgTeam[]) => {
+              setTeams(next);
+              try { localStorage.setItem('shiraz_org_teams_v1', JSON.stringify(next)); } catch { /* ignore */ }
+            };
+            const persistShares = (next: ResourceShareGrant[]) => {
+              setShareGrants(next);
+              try { localStorage.setItem('shiraz_resource_shares_v1', JSON.stringify(next)); } catch { /* ignore */ }
+            };
+            const quote = computeJalaliSubscriptionQuote({
+              cycle: subCycle,
+              scope: subScope,
+              seats: subSeats,
+              eventDays: subEventDays,
+            });
+            const samplePolTeam = teams.find((t) => t.id === shareTargetId) ?? teams[0];
+            const simDecision = samplePolTeam
+              ? evaluateTeamAccess(
+                  samplePolTeam,
+                  {
+                    ownerTeamId: shareOwnerId,
+                    classification: 'restricted_org',
+                    visibility: 'private_team',
+                  },
+                  shareGrants,
+                )
+              : null;
+
+            return (
+              <div className="space-y-4 text-xs">
+                {/* 1. Dynamic Team Builder */}
+                <div className="rounded-xl border border-sky-200 bg-sky-50/40 p-3 space-y-2.5">
+                  <div className="font-extrabold text-sky-950">تعریف تیم، گروه کاری، منطقه یا کمیته جدید (با سقف محرمانگی و محدوده جغرافیایی)</div>
+                  <div className="grid grid-cols-1 sm:grid-cols-6 gap-1.5 text-[10px]">
+                    <input
+                      value={newTeamName}
+                      onChange={(e) => setNewTeamName(e.target.value)}
+                      placeholder="نام تیم (مثلاً کمیته شب‌بازار منطقه ۳)"
+                      className="sm:col-span-2 rounded-lg border border-slate-300 bg-white px-2 py-1.5 font-bold"
+                    />
+                    <select value={newTeamUnit} onChange={(e) => setNewTeamUnit(e.target.value as OrgTeam['unitKind'])} className="rounded-lg border border-slate-300 bg-white px-2 py-1.5">
+                      <option value="committee">کمیته مشترک</option>
+                      <option value="engineering">مهندسی</option>
+                      <option value="police">پلیس راهور</option>
+                      <option value="deputy">معاونت</option>
+                      <option value="district">منطقه شهرداری</option>
+                      <option value="consultant">مشاور بیرونی</option>
+                    </select>
+                    <select value={newTeamMaxCls} onChange={(e) => setNewTeamMaxCls(e.target.value as DataClassification)} className="rounded-lg border border-slate-300 bg-white px-2 py-1.5">
+                      <option value="public">سقف: عمومی</option>
+                      <option value="internal_shared">سقف: داخلی مشترک</option>
+                      <option value="restricted_org">سقف: محدود به واحد</option>
+                      <option value="secret_pii">سقف: محرمانه (PII)</option>
+                    </select>
+                    <select value={newTeamAnon} onChange={(e) => setNewTeamAnon(e.target.value as AnonymizationMode)} className="rounded-lg border border-slate-300 bg-white px-2 py-1.5">
+                      <option value="aggregated_only">فقط آمار تجمیعی</option>
+                      <option value="masked_pii">ماسک پلاک/موبایل</option>
+                      <option value="raw_pii">خام (فقط مجاز)</option>
+                    </select>
+                    <div className="flex gap-1">
+                      <input
+                        value={newTeamDistrict}
+                        onChange={(e) => setNewTeamDistrict(e.target.value)}
+                        placeholder="مناطق (مثلاً 1,3)"
+                        className="w-full rounded-lg border border-slate-300 bg-white px-1.5 py-1.5"
+                      />
+                      <button
+                        onClick={() => {
+                          if (!newTeamName.trim()) return onToast('نام تیم را وارد کنید', 'warn');
+                          const distArr = newTeamDistrict
+                            .split(/[,،\s]+/)
+                            .map((x) => parseInt(x, 10))
+                            .filter((n) => !Number.isNaN(n) && n > 0);
+                          const created: OrgTeam = {
+                            id: `team_${Date.now().toString(36)}`,
+                            tenantId: net.tenantId ?? 'tenant_shiraz',
+                            name: newTeamName.trim(),
+                            unitKind: newTeamUnit,
+                            districtScope: distArr,
+                            maxClassification: newTeamMaxCls,
+                            anonymizationMode: newTeamAnon,
+                            minKAnonymity: 5,
+                            moduleScope: [],
+                            memberCount: 1,
+                            createdAtIso: new Date().toISOString(),
+                          };
+                          persistTeams([created, ...teams]);
+                          fetch('/api/teams', {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify(created),
+                          }).catch(() => {});
+                          setNewTeamName('');
+                          setNewTeamDistrict('');
+                          onToast(`تیم «${created.name}» ایجاد شد`, 'ok');
+                        }}
+                        className="px-2.5 py-1 rounded-lg bg-sky-700 text-white font-bold shrink-0"
+                      >
+                        افزودن
+                      </button>
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    {teams.map((tm) => (
+                      <div key={tm.id} className="rounded-lg bg-white border border-slate-200 p-2 flex items-center justify-between gap-2 text-[10px]">
+                        <div className="min-w-0">
+                          <div className="font-extrabold text-slate-900 truncate">{tm.name}</div>
+                          <div className="text-slate-600">
+                            سقف: <span className={`px-1 rounded border text-[9px] font-bold ${CLASSIFICATION_META[tm.maxClassification].badgeCls}`}>{CLASSIFICATION_META[tm.maxClassification].label}</span>
+                            {' · '}ناشناس‌سازی: <b>{tm.anonymizationMode === 'raw_pii' ? 'خام' : tm.anonymizationMode === 'masked_pii' ? 'ماسک PII' : `تجمیعی k≥${tm.minKAnonymity}`}</b>
+                            {tm.districtScope.length > 0 ? ` · مناطق ${tm.districtScope.join('،')}` : ' · کل شهر'}
+                          </div>
+                        </div>
+                        <button
+                          onClick={() => persistTeams(teams.filter((x) => x.id !== tm.id))}
+                          className="p-1 rounded bg-rose-50 text-rose-700 hover:bg-rose-100 shrink-0"
+                          title="حذف تیم"
+                        >
+                          <Trash2 className="w-3 h-3" />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                {/* 2. Resource Sharing ACL & Live Police↔Engineering Access Preview */}
+                <div className="rounded-xl border border-indigo-200 bg-indigo-50/40 p-3 space-y-2">
+                  <div className="font-extrabold text-indigo-950">اشتراک‌گذاری زمان‌دار منابع بین تیم‌ها (پلیس ↔ مهندسی ↔ معاونت ↔ مشاور)</div>
+                  <div className="grid grid-cols-1 sm:grid-cols-5 gap-1.5 text-[10px]">
+                    <input value={shareResTitle} onChange={(e) => setShareResTitle(e.target.value)} placeholder="عنوان منبع" className="rounded-lg border border-slate-300 bg-white px-2 py-1.5 font-bold" />
+                    <select value={shareOwnerId} onChange={(e) => setShareOwnerId(e.target.value)} className="rounded-lg border border-slate-300 bg-white px-2 py-1.5">
+                      {teams.map((t) => <option key={t.id} value={t.id}>مالک: {t.name}</option>)}
+                    </select>
+                    <select value={shareTargetId} onChange={(e) => setShareTargetId(e.target.value)} className="rounded-lg border border-slate-300 bg-white px-2 py-1.5">
+                      {teams.map((t) => <option key={t.id} value={t.id}>مقصد: {t.name}</option>)}
+                    </select>
+                    <select value={sharePerm} onChange={(e) => setSharePerm(e.target.value as SharePermission)} className="rounded-lg border border-slate-300 bg-white px-2 py-1.5">
+                      <option value="view">فقط مشاهده</option>
+                      <option value="comment">ثبت نظر کارشناسی</option>
+                      <option value="propose">پیشنهاد اصلاح</option>
+                      <option value="edit">ویرایش مشترک</option>
+                    </select>
+                    <div className="flex gap-1">
+                      <input type="number" min={1} max={12} value={shareMonths} onChange={(e) => setShareMonths(Math.max(1, Number(e.target.value) || 1))} className="w-12 rounded-lg border border-slate-300 bg-white px-1.5 py-1.5 text-center" title="مدت اشتراک (ماه شمسی)" />
+                      <button
+                        onClick={() => {
+                          const exp = addJalaliMonths(gregorianToJalali(new Date()), shareMonths);
+                          const grant: ResourceShareGrant = {
+                            id: `sh_${Date.now().toString(36)}`,
+                            resourceId: `res_${Date.now().toString(36)}`,
+                            resourceType: 'scenario',
+                            resourceTitle: shareResTitle.trim() || 'منبع مشترک',
+                            ownerTeamId: shareOwnerId,
+                            targetTeamId: shareTargetId,
+                            classification: 'restricted_org',
+                            permission: sharePerm,
+                            redactPii: true,
+                            expiresAtJalali: exp,
+                            createdAtIso: new Date().toISOString(),
+                          };
+                          persistShares([grant, ...shareGrants]);
+                          fetch('/api/resources/share', {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify(grant),
+                          }).catch(() => {});
+                          onToast(`اشتراک تا ${formatJalaliDisplay(exp)} ثبت شد`, 'ok');
+                        }}
+                        className="flex-1 rounded-lg bg-indigo-700 text-white font-bold px-2 py-1"
+                      >
+                        اشتراک ({shareMonths} ماه)
+                      </button>
+                    </div>
+                  </div>
+                  {simDecision && (
+                    <div className={`rounded-lg border p-2 text-[10px] font-bold ${simDecision.allowed ? 'bg-emerald-50 border-emerald-300 text-emerald-900' : 'bg-amber-50 border-amber-300 text-amber-900'}`}>
+                      شبیه‌سازی دسترسی تیم مقصد به پیش‌نویس «محدود به واحد» تیم مالک: {simDecision.allowed ? `✓ مجاز (${simDecision.permission})` : '⛔ مسدود'} — {simDecision.reason}
+                      {simDecision.redactPii && ' · ماسک PII فعال'}
+                      <span className="block font-normal opacity-80 mt-0.5">
+                        نمونه خروجی ماسک‌شده: {redactPlateAndPhone('تماس شهروند 09171234567 — پلاک 62ب314-63', samplePolTeam?.anonymizationMode ?? 'masked_pii')}
+                      </span>
+                    </div>
+                  )}
+                  {shareGrants.map((g) => (
+                    <div key={g.id} className="rounded-lg bg-white border border-indigo-200 px-2.5 py-1.5 flex items-center justify-between gap-2 text-[10px]">
+                      <div>
+                        <b>{g.resourceTitle}</b> · {g.permission} · {g.expiresAtJalali ? `تا ${formatJalaliDisplay(g.expiresAtJalali)}` : 'دائمی'} {g.redactPii ? '· بدون PII' : ''}
+                      </div>
+                      <button
+                        onClick={() => {
+                          persistShares(shareGrants.filter((x) => x.id !== g.id));
+                          fetch(`/api/resources/share/${encodeURIComponent(g.id)}`, { method: 'DELETE' }).catch(() => {});
+                        }}
+                        className="px-2 py-0.5 rounded bg-rose-50 text-rose-700 font-bold"
+                      >
+                        لغو
+                      </button>
+                    </div>
+                  ))}
+                </div>
+
+                {/* 3. Jalali Subscription & Seat Billing Calculator */}
+                <div className="rounded-xl border border-emerald-200 bg-emerald-50/40 p-3 space-y-2.5">
+                  <div className="font-extrabold text-emerald-950">محاسبه‌گر اشتراک شمسی سامانه (ماهانه / فصلی / سالانه / روزشمار مناسبتی × نفری / تیمی / سازمانی)</div>
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[10px]">
+                    <select value={subCycle} onChange={(e) => setSubCycle(e.target.value as BillingCycle)} className="rounded-lg border border-slate-300 bg-white px-2 py-1.5 font-bold">
+                      <option value="monthly_jalali">ماهانه شمسی (۵ روز مهلت)</option>
+                      <option value="quarterly_jalali">فصلی ۳ماهه (-۸٪)</option>
+                      <option value="annual_jalali">سالانه شمسی (-۱۸٪)</option>
+                      <option value="daily_event">روزشمار مناسبتی (پروژه‌ای)</option>
+                    </select>
+                    <select value={subScope} onChange={(e) => setSubScope(e.target.value as SubscriptionScope)} className="rounded-lg border border-slate-300 bg-white px-2 py-1.5 font-bold">
+                      <option value="individual">نفری (انفرادی)</option>
+                      <option value="team_group">تیمی / گروهی</option>
+                      <option value="organization">سازمانی / شهرداری</option>
+                      <option value="academic_cohort">دانشگاهی / پژوهشی</option>
+                    </select>
+                    <label className="flex items-center gap-1.5 bg-white rounded-lg border border-slate-300 px-2 py-1 font-bold">
+                      صندلی:
+                      <input type="number" min={1} max={500} value={subSeats} onChange={(e) => setSubSeats(Math.max(1, Number(e.target.value) || 1))} className="w-14 text-center outline-none" />
+                    </label>
+                    {subCycle === 'daily_event' && (
+                      <label className="flex items-center gap-1.5 bg-white rounded-lg border border-slate-300 px-2 py-1 font-bold">
+                        روز رویداد:
+                        <input type="number" min={1} max={30} value={subEventDays} onChange={(e) => setSubEventDays(Math.max(1, Math.min(30, Number(e.target.value) || 1)))} className="w-12 text-center outline-none" />
+                      </label>
+                    )}
+                  </div>
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[10px]">
+                    <div className="rounded-lg bg-white border border-emerald-200 p-2">
+                      <div className="text-slate-500">بازه شمسی اشتراک</div>
+                      <div className="font-extrabold text-slate-900">{formatJalaliDisplay(quote.startJalali)} ← {formatJalaliDisplay(quote.endJalali)}</div>
+                      <div className="text-[9px] text-slate-500">{quote.durationDays} روز · مهلت تمدید: {quote.graceDays} روز</div>
+                    </div>
+                    <div className="rounded-lg bg-white border border-emerald-200 p-2">
+                      <div className="text-slate-500">تخفیف حجمی و دوره‌ای</div>
+                      <div className="font-extrabold text-emerald-800">{quote.volumeDiscountPct}% تیمی + {quote.annualDiscountPct}% دوره‌ای</div>
+                      <div className="text-[9px] text-slate-500">روزانه هر صندلی: {quote.prorationPerSeatDayToman.toLocaleString('fa-IR')} تومان</div>
+                    </div>
+                    <div className="rounded-lg bg-white border border-emerald-200 p-2">
+                      <div className="text-slate-500">جمع قبل از مالیات</div>
+                      <div className="font-extrabold text-slate-900">{quote.subtotalToman.toLocaleString('fa-IR')} تومان</div>
+                      <div className="text-[9px] text-slate-500">ارزش افزوده: {quote.vatToman.toLocaleString('fa-IR')} تومان</div>
+                    </div>
+                    <div className="rounded-lg bg-emerald-700 text-white p-2">
+                      <div className="opacity-85 text-[9px]">مبلغ قابل پرداخت نهایی</div>
+                      <div className="font-extrabold text-xs">{quote.totalToman.toLocaleString('fa-IR')} تومان</div>
+                    </div>
+                  </div>
+                </div>
               </div>
             );
           })()}

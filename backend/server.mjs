@@ -56,6 +56,8 @@ const memStore = {
   walletLedger: [],
   towRecords: [],
   urbanStructures: [],
+  teams: [],
+  resourceShares: [],
   systemPolicy: {
     publicReportRateLimitPerHour: Number(process.env.PUBLIC_RATE_LIMIT_PER_HOUR ?? 30),
     publicReportBurstPerMin: 10,
@@ -360,7 +362,7 @@ const server = http.createServer(async (req, res) => {
     return sendJson(res, 200, {
       ready: true,
       storage: storage.health(),
-      schemaVersion: '0003_tow_and_structures',
+      schemaVersion: '0004_teams_acl_subscriptions',
       maxBodyBytes: MAX_BODY_BYTES,
     });
   }
@@ -1299,6 +1301,117 @@ const server = http.createServer(async (req, res) => {
         actorRole: roleId,
         ipAddr,
         detail: `حذف سازه شهری ${removed.id} (${removed.title})`,
+      });
+      return sendJson(res, 200, { ok: true, removedId: removed.id }, {}, req);
+    }
+
+    // Phase BZ: Dynamic Teams, Resource Sharing ACL & Confidentiality Guard APIs
+    const VALID_CLASSIFICATIONS = new Set(['public', 'internal_shared', 'restricted_org', 'secret_pii']);
+    if (url.pathname === '/api/teams' && req.method === 'GET') {
+      const list = memStore.teams.filter((x) => x.tenantId === tenantId);
+      return sendJson(res, 200, { tenantId, count: list.length, items: list });
+    }
+
+    if (url.pathname === '/api/teams' && req.method === 'POST') {
+      const body = await readBody(req);
+      const maxCls = String(body?.maxClassification ?? 'internal_shared');
+      if (!body?.name || !VALID_CLASSIFICATIONS.has(maxCls)) {
+        return sendJson(res, 400, { error: 'name and valid maxClassification are required' }, {}, req);
+      }
+      if (maxCls === 'secret_pii' && !ANPR_ALLOWED_ROLES.has(roleId) && roleId !== 'super_admin') {
+        pushAudit({
+          tenantId,
+          severity: 'security',
+          category: 'security',
+          action: 'team_secret_pii_denied',
+          actorRole: roleId,
+          ipAddr,
+          detail: `تلاش غیرمجاز نقش ${roleId} برای ایجاد تیم با سقف دسترسی secret_pii`,
+        });
+        return sendJson(res, 403, { error: 'Only police/control_center/super_admin may grant secret_pii ceiling' }, {}, req);
+      }
+      const team = {
+        id: String(body.id ?? `team_${crypto.randomBytes(4).toString('hex')}`),
+        tenantId,
+        name: String(body.name),
+        unitKind: String(body.unitKind ?? 'committee'),
+        districtScope: Array.isArray(body.districtScope) ? body.districtScope : [],
+        maxClassification: maxCls,
+        anonymizationMode: String(body.anonymizationMode ?? (maxCls === 'secret_pii' ? 'raw_pii' : 'masked_pii')),
+        minKAnonymity: Math.max(1, Number(body.minKAnonymity ?? 5)),
+        moduleScope: Array.isArray(body.moduleScope) ? body.moduleScope : [],
+        memberCount: Math.max(1, Number(body.memberCount ?? 1)),
+        createdAtIso: new Date().toISOString(),
+      };
+      memStore.teams.unshift(team);
+      pushAudit({
+        tenantId,
+        severity: 'info',
+        category: 'admin',
+        action: 'team_created',
+        actorRole: roleId,
+        ipAddr,
+        detail: `تعریف تیم جدید «${team.name}» با سقف محرمانگی ${team.maxClassification}`,
+      });
+      return sendJson(res, 201, { ok: true, item: team }, {}, req);
+    }
+
+    if (url.pathname === '/api/resources/share' && req.method === 'GET') {
+      const targetTeamId = url.searchParams.get('targetTeamId');
+      let list = memStore.resourceShares.filter((x) => x.tenantId === tenantId);
+      if (targetTeamId) list = list.filter((x) => x.targetTeamId === targetTeamId);
+      return sendJson(res, 200, { tenantId, count: list.length, items: list });
+    }
+
+    if (url.pathname === '/api/resources/share' && req.method === 'POST') {
+      const body = await readBody(req);
+      if (!body?.resourceId || !body?.ownerTeamId || !body?.targetTeamId) {
+        return sendJson(res, 400, { error: 'resourceId, ownerTeamId and targetTeamId are required' }, {}, req);
+      }
+      const cls = String(body.classification ?? 'restricted_org');
+      if (!VALID_CLASSIFICATIONS.has(cls)) {
+        return sendJson(res, 400, { error: 'Invalid classification' }, {}, req);
+      }
+      const grant = {
+        id: String(body.id ?? `sh_${crypto.randomBytes(4).toString('hex')}`),
+        tenantId,
+        resourceId: String(body.resourceId),
+        resourceType: String(body.resourceType ?? 'scenario'),
+        resourceTitle: String(body.resourceTitle ?? body.resourceId),
+        ownerTeamId: String(body.ownerTeamId),
+        targetTeamId: String(body.targetTeamId),
+        classification: cls,
+        permission: String(body.permission ?? 'view'),
+        redactPii: body.redactPii !== false,
+        expiresAtJalali: body.expiresAtJalali ?? undefined,
+        createdAtIso: new Date().toISOString(),
+      };
+      memStore.resourceShares.unshift(grant);
+      pushAudit({
+        tenantId,
+        severity: 'info',
+        category: 'admin',
+        action: 'resource_shared',
+        actorRole: roleId,
+        ipAddr,
+        detail: `اشتراک‌گذاری ${grant.resourceId} از ${grant.ownerTeamId} با ${grant.targetTeamId} (${grant.permission})`,
+      });
+      return sendJson(res, 201, { ok: true, item: grant }, {}, req);
+    }
+
+    const shareDelMatch = url.pathname.match(/^\/api\/resources\/share\/([^/]+)$/);
+    if (shareDelMatch && req.method === 'DELETE') {
+      const idx = memStore.resourceShares.findIndex((x) => x.id === shareDelMatch[1] && x.tenantId === tenantId);
+      if (idx === -1) return sendJson(res, 404, { error: 'Share grant not found' }, {}, req);
+      const [removed] = memStore.resourceShares.splice(idx, 1);
+      pushAudit({
+        tenantId,
+        severity: 'info',
+        category: 'admin',
+        action: 'resource_share_revoked',
+        actorRole: roleId,
+        ipAddr,
+        detail: `لغو اشتراک ${removed.resourceId} برای ${removed.targetTeamId}`,
       });
       return sendJson(res, 200, { ok: true, removedId: removed.id }, {}, req);
     }
