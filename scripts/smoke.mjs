@@ -580,6 +580,7 @@ import { decryptXrayDraft, encryptXrayDraft, isEncryptedXrayDraft } from '${path
 import { selectDemoAreaBuildings } from '${path.join(ROOT, 'src/sim/fireOperationalArea.ts')}';
 import { DEMO_UTILITY_ASSETS, DEMO_ACCESS_POINTS, findDemoUtilityConflicts } from '${path.join(ROOT, 'src/sim/utilityCoordinationDemo.ts')}';
 import { evaluateDemoReferralPrecheck } from '${path.join(ROOT, 'src/sim/utilityReferralDemo.ts')}';
+import { screenSyntheticUtilities } from '${path.join(ROOT, 'src/sim/utilitySpatialScreen.ts')}';
 import { buildXrayCoverage } from '${path.join(ROOT, 'src/sim/xrayCoverage.ts')}';
 import { addDemoCampaign, addDemoVisit, recordDemoOutreachResult } from '${path.join(ROOT, 'src/sim/xrayOutreachDemo.ts')}';
 import { auditUrbanStructure, buildTowReceiptPrintHtml, createTowAwayCase, estimateCraneOperation, lookupImpoundedCarByPlate } from '${path.join(ROOT, 'src/sim/urbanStructures.ts')}';
@@ -1217,6 +1218,21 @@ function memStore() {
   assert.equal(buildXrayCoverage([{ ...regions[0], submissionsComplete: false }], props.slice(0, 2), []).rows[0].status, 'unknown');
   assert.throws(() => buildXrayCoverage(regions, [props[0], props[0]], []));
   assert.throws(() => buildXrayCoverage(regions, [{ ...props[0], regionId: 'wrong' }], []));
+  const rect = { minX: 10, minY: 10, maxX: 20, maxY: 20 };
+  const line = (id, points, uncertaintyM = 0) => ({ id, agency: 'demo', label: id, points, uncertaintyM });
+  const spatial = screenSyntheticUtilities(rect, [
+    line('cross', [{x:0,y:15}, {x:30,y:15}]), line('touch', [{x:0,y:10}, {x:10,y:10}]),
+    line('near', [{x:0,y:8}, {x:30,y:8}], 2), line('far', [{x:0,y:7}, {x:30,y:7}], 2),
+    line('point', [{x:12,y:12}, {x:12,y:12}]), line('outside', [{x:30,y:30}, {x:30,y:30}]),
+    line('bend', [{x:0,y:0}, {x:15,y:15}, {x:30,y:30}])
+  ]);
+  assert.deepEqual(spatial.candidates.map(c => c.id), ['cross', 'touch', 'near', 'point', 'bend']);
+  assert.equal(spatial.datasetComplete, false);
+  assert.equal(screenSyntheticUtilities(rect, []).datasetComplete, false);
+  assert.throws(() => screenSyntheticUtilities({ ...rect, minX: 21 }, []));
+  assert.throws(() => screenSyntheticUtilities(rect, [line('bad', [{x:0,y:NaN}, {x:1,y:1}])]));
+  assert.throws(() => screenSyntheticUtilities(rect, [line('bad', [{x:0,y:0}, {x:1,y:1}], -1)]));
+  assert.throws(() => screenSyntheticUtilities(rect, [line('dup', [{x:0,y:0}, {x:1,y:1}]), line('dup', [{x:0,y:0}, {x:1,y:1}])]));
   const referralBase = { scopeRevision: 'v1', requiredAgencies: ['water', 'gas'], requirementsReviewed: true,
     referrals: ['water', 'gas'].map(agencyId => ({ agencyId, scopeRevision: 'v1', status: 'no_objection', evidenceReference: 'demo', receivedAt: 5, expiresAt: 20 })),
     fieldRecord: { scopeRevision: 'v1', documented: true, evidenceReference: 'demo' } };
