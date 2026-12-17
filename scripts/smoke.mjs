@@ -574,6 +574,7 @@ import { buildPropertyDossierPrintHtml, buildSamplePropertyDossier, computeRegio
 import { buildDemoFireScenario, buildXRayFloorSvg, canViewXRayPlan, computeBlindEgressRoute, createEvpController, evaluateFireConfirmation, findNearestHealthyHydrants, selectBestFireStation, stepEvpSignal } from '${path.join(ROOT, 'src/sim/fireDispatch.ts')}';
 import { allocateMciPatients, arbitrateEvpQueue, buildDemoEmsScenario, buildErPreNotificationHtml, canViewEmsClinicalPhi, computeStretcherRoute, isEvpEligibleForTriage, projectTrafficSafeEmsSummary, selectBestAmbulanceUnit, selectBestHospital, stepEmsEvpSignal } from '${path.join(ROOT, 'src/sim/emsDispatch.ts')}';
 import { buildBridgeFrameSvg, buildCrisisBriefingHtml, buildDemoCrisisMediaScenario, canShareCrisisMediaExternally, chooseAdaptiveMediaPlan, evaluateCrisisDecision, validateCrisisMediaSubmission } from '${path.join(ROOT, 'src/sim/crisisMedia.ts')}';
+import { makeXrayItem, validXrayItem, xrayWarnings, XRAY_SYMBOLS } from '${path.join(ROOT, 'src/sim/propertyXrayBuilder.ts')}';
 import { auditUrbanStructure, buildTowReceiptPrintHtml, createTowAwayCase, estimateCraneOperation, lookupImpoundedCarByPlate } from '${path.join(ROOT, 'src/sim/urbanStructures.ts')}';
 
 function memStore() {
@@ -1182,7 +1183,15 @@ function memStore() {
   assert.ok(!buildCrisisBriefingHtml(cmDemo.media, xssAnn, cmRed.decision).includes('<script>alert(9)</script>'));
   assert.ok(!buildBridgeFrameSvg('<script>x</script>پل', 'red', xssAnn).includes('<script>x</script>'));
 
-  console.log('✓ clientMigrations, crisisMode, whatIfSandbox, hotspotDigest, BOQ v4, furnitureAssets, tow/crane, urbanStructures, scheduledEvents, teamAccess, emergencyOverrides, liveNavSync, fastReroute, CD, CE, CF, CG, CH, CI, CJ & Phase CK crisis-media OK');
+  const stair = makeXrayItem('stairs', 1.12, 2.14, 's1');
+  assert.equal(stair.x, 1); assert.equal(stair.y, 2.25);
+  assert.equal(stair.width, 2); assert.equal(validXrayItem(stair), true);
+  assert.equal(validXrayItem({ ...stair, width: -1 }), false);
+  assert.equal(validXrayItem({ ...stair, height: Infinity }), false);
+  assert.ok(XRAY_SYMBOLS.hydrant && XRAY_SYMBOLS.gasMeter && XRAY_SYMBOLS.powerMeter && XRAY_SYMBOLS.window);
+  assert.equal(xrayWarnings([stair]).length, 1);
+  assert.equal(xrayWarnings([stair, makeXrayItem('exit', 1, 1, 'e')]).length, 0);
+  console.log('✓ frontend simulations including Phase CK and schematic editor OK');
 })();
 `,
     );

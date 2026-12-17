@@ -75,6 +75,7 @@ import {
   type GpsProbeSample,
 } from '../sim/liveTraffic';
 import { NavigatorNeshanOverlays } from './NavigatorNeshanOverlays';
+import { PropertyXrayBuilder } from './PropertyXrayBuilder';
 import {
   getHazardRepeatIntervalMs,
   isShortChimeHazard,
@@ -262,6 +263,7 @@ export const DriverNavigatorModal: React.FC<DriverNavigatorModalProps> = ({
   onApplyCalibratedDemand,
 }) => {
   const [tab, setTab] = useState<CockpitTab>('route');
+  const [xrayOpen, setXrayOpen] = useState(false);
   const [floatingMode, setFloatingMode] = useState(false);
   const [nightTheme, setNightTheme] = useState(() => net.timeOfDay === 'night');
   const [favorites, setFavorites] = useState<FavoritePlace[]>(() => loadFavoritePlaces());
@@ -1404,6 +1406,7 @@ export const DriverNavigatorModal: React.FC<DriverNavigatorModalProps> = ({
           : 'fixed inset-0 z-[1200] flex items-end sm:items-center justify-center bg-slate-950/60 p-2 sm:p-4 backdrop-blur-md'
       }
     >
+      {xrayOpen && <PropertyXrayBuilder onClose={() => setXrayOpen(false)} />}
       <div className={`w-full max-w-md max-h-[93vh] flex flex-col rounded-3xl shadow-2xl border overflow-hidden ${shellCls}`}>
         {/* Top Cockpit Header */}
         {liveAlert && (
@@ -1433,6 +1436,7 @@ export const DriverNavigatorModal: React.FC<DriverNavigatorModalProps> = ({
             </div>
           </div>
           <div className="flex items-center gap-1 shrink-0">
+            <button onClick={() => setXrayOpen(true)} className="p-1.5 rounded-xl border bg-sky-50 text-sky-800 text-xs" title="ترسیم شماتیک ملک (آزمایشی)">نقشه ملک</button>
             <button
               onClick={() => setFloatingMode(true)}
               className={`p-1.5 rounded-xl border transition ${nightTheme ? 'bg-slate-800 border-slate-700 text-sky-300' : 'bg-sky-50 border-sky-200 text-sky-700'}`}
