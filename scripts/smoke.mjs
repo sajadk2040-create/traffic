@@ -578,6 +578,7 @@ import { calibrateXrayImage, makeXrayItem, snapOpeningToWall, validXrayItem, xra
 import { parseXrayDraft, serializeXrayDraft, XRAY_DRAFT_MAX_BYTES } from '${path.join(ROOT, 'src/sim/propertyXrayDraft.ts')}';
 import { decryptXrayDraft, encryptXrayDraft, isEncryptedXrayDraft } from '${path.join(ROOT, 'src/sim/propertyXrayEncryption.ts')}';
 import { selectDemoAreaBuildings } from '${path.join(ROOT, 'src/sim/fireOperationalArea.ts')}';
+import { DEMO_UTILITY_ASSETS, DEMO_ACCESS_POINTS, findDemoUtilityConflicts } from '${path.join(ROOT, 'src/sim/utilityCoordinationDemo.ts')}';
 import { buildXrayCoverage } from '${path.join(ROOT, 'src/sim/xrayCoverage.ts')}';
 import { addDemoCampaign, addDemoVisit, recordDemoOutreachResult } from '${path.join(ROOT, 'src/sim/xrayOutreachDemo.ts')}';
 import { auditUrbanStructure, buildTowReceiptPrintHtml, createTowAwayCase, estimateCraneOperation, lookupImpoundedCarByPlate } from '${path.join(ROOT, 'src/sim/urbanStructures.ts')}';
@@ -1215,6 +1216,14 @@ function memStore() {
   assert.equal(buildXrayCoverage([{ ...regions[0], submissionsComplete: false }], props.slice(0, 2), []).rows[0].status, 'unknown');
   assert.throws(() => buildXrayCoverage(regions, [props[0], props[0]], []));
   assert.throws(() => buildXrayCoverage(regions, [{ ...props[0], regionId: 'wrong' }], []));
+  const dummyConflicts = findDemoUtilityConflicts({ corridor: 'demo-road', startM: 37, endM: 37 }, DEMO_UTILITY_ASSETS);
+  assert.ok(dummyConflicts.some(a => a.id === 'u1')); // uncertainty extends the possible interval
+  assert.ok(dummyConflicts.some(a => a.id === 'u2')); // exact uncertainty boundary
+  assert.equal(findDemoUtilityConflicts({ corridor: 'elsewhere', startM: 1, endM: 3 }, DEMO_UTILITY_ASSETS).length, 0);
+  assert.throws(() => findDemoUtilityConflicts({ corridor: 'demo-road', startM: 20, endM: 10 }, DEMO_UTILITY_ASSETS));
+  assert.throws(() => findDemoUtilityConflicts({ corridor: 'demo-road', startM: NaN, endM: 10 }, DEMO_UTILITY_ASSETS));
+  assert.throws(() => findDemoUtilityConflicts({ corridor: 'demo-road', startM: 0, endM: 10 }, [{ ...DEMO_UTILITY_ASSETS[0], uncertaintyM: -1 }]));
+  assert.deepEqual(new Set(DEMO_ACCESS_POINTS.map(p => p.kind)), new Set(['surface_inlet', 'storm_inspection', 'sewer_manhole']));
   const areaBuildings = [{ id: 'a', label: 'الف', x: 0, y: 0 }, { id: 'b', label: 'ب', x: 3, y: 4 }, { id: 'c', label: 'ج', x: 30, y: 0 }];
   const area = selectDemoAreaBuildings(areaBuildings, { x: 0, y: 0 }, 10, 5, null);
   assert.deepEqual(area.map(b => b.id), ['a', 'b']);
