@@ -34,3 +34,37 @@ export function xrayWarnings(items: XrayItem[]): string[] {
   if (!items.some(i => i.kind === 'stairs')) warnings.push('راه‌پله در این طبقه مشخص نشده است.');
   return warnings;
 }
+
+export interface XrayPoint { x: number; y: number }
+export interface XrayImageBounds { x: number; y: number; width: number; height: number }
+/** Snap an opening to the closest straight wall, keeping the opening within that wall.
+ * The item is positioned independently; later wall edits do not move it. */
+export function snapOpeningToWall(item: XrayItem, walls: XrayItem[], radius = 0.6): XrayItem | null {
+  if (item.kind !== 'door' && item.kind !== 'window') return null;
+  let best: XrayItem | null = null;
+  let bestDistance = radius;
+  for (const wall of walls) {
+    if (wall.kind !== 'wall' || wall.width < item.width || !validXrayItem(wall)) continue;
+    const angle = wall.rotation * Math.PI / 180;
+    const dx = item.x - wall.x, dy = item.y - wall.y;
+    const along = dx * Math.cos(angle) + dy * Math.sin(angle);
+    const across = -dx * Math.sin(angle) + dy * Math.cos(angle);
+    const offset = Math.max(0, Math.min(wall.width - item.width, along));
+    const distance = Math.hypot(along - offset, across);
+    if (distance > bestDistance) continue;
+    const x = wall.x + offset * Math.cos(angle), y = wall.y + offset * Math.sin(angle);
+    const candidate = { ...item, x, y, height: wall.height, rotation: wall.rotation };
+    if (!validXrayItem(candidate)) continue;
+    bestDistance = distance; best = candidate;
+  }
+  return best;
+}
+/** Uniformly scale an image around the first selected point; no stretching or rotation. */
+export function calibrateXrayImage(bounds: XrayImageBounds, a: XrayPoint, b: XrayPoint, meters: number): XrayImageBounds | null {
+  if (![bounds.x, bounds.y, bounds.width, bounds.height, a.x, a.y, b.x, b.y, meters].every(Number.isFinite) || bounds.width <= 0 || bounds.height <= 0 || meters <= 0) return null;
+  const measured = Math.hypot(b.x - a.x, b.y - a.y);
+  if (measured < 0.05) return null;
+  const factor = meters / measured;
+  if (factor < 0.01 || factor > 100 || bounds.width * factor > 2000 || bounds.height * factor > 2000) return null;
+  return { x: a.x + (bounds.x - a.x) * factor, y: a.y + (bounds.y - a.y) * factor, width: bounds.width * factor, height: bounds.height * factor };
+}

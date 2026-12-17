@@ -574,7 +574,7 @@ import { buildPropertyDossierPrintHtml, buildSamplePropertyDossier, computeRegio
 import { buildDemoFireScenario, buildXRayFloorSvg, canViewXRayPlan, computeBlindEgressRoute, createEvpController, evaluateFireConfirmation, findNearestHealthyHydrants, selectBestFireStation, stepEvpSignal } from '${path.join(ROOT, 'src/sim/fireDispatch.ts')}';
 import { allocateMciPatients, arbitrateEvpQueue, buildDemoEmsScenario, buildErPreNotificationHtml, canViewEmsClinicalPhi, computeStretcherRoute, isEvpEligibleForTriage, projectTrafficSafeEmsSummary, selectBestAmbulanceUnit, selectBestHospital, stepEmsEvpSignal } from '${path.join(ROOT, 'src/sim/emsDispatch.ts')}';
 import { buildBridgeFrameSvg, buildCrisisBriefingHtml, buildDemoCrisisMediaScenario, canShareCrisisMediaExternally, chooseAdaptiveMediaPlan, evaluateCrisisDecision, validateCrisisMediaSubmission } from '${path.join(ROOT, 'src/sim/crisisMedia.ts')}';
-import { makeXrayItem, validXrayItem, xrayWarnings, XRAY_SYMBOLS } from '${path.join(ROOT, 'src/sim/propertyXrayBuilder.ts')}';
+import { calibrateXrayImage, makeXrayItem, snapOpeningToWall, validXrayItem, xrayWarnings, XRAY_SYMBOLS } from '${path.join(ROOT, 'src/sim/propertyXrayBuilder.ts')}';
 import { auditUrbanStructure, buildTowReceiptPrintHtml, createTowAwayCase, estimateCraneOperation, lookupImpoundedCarByPlate } from '${path.join(ROOT, 'src/sim/urbanStructures.ts')}';
 
 function memStore() {
@@ -1191,6 +1191,17 @@ function memStore() {
   assert.ok(XRAY_SYMBOLS.hydrant && XRAY_SYMBOLS.gasMeter && XRAY_SYMBOLS.powerMeter && XRAY_SYMBOLS.window);
   assert.equal(xrayWarnings([stair]).length, 1);
   assert.equal(xrayWarnings([stair, makeXrayItem('exit', 1, 1, 'e')]).length, 0);
+  const wall = { ...makeXrayItem('wall', 2, 3, 'w'), rotation: 90 };
+  const door = makeXrayItem('door', 2.25, 4, 'd');
+  const snapped = snapOpeningToWall(door, [wall]);
+  assert.ok(snapped); assert.ok(Math.abs(snapped.x - 2) < 1e-9); assert.equal(snapped.y, 4); assert.equal(snapped.rotation, 90);
+  assert.equal(snapOpeningToWall(door, [{ ...wall, width: 0.5 }]), null);
+  assert.equal(snapOpeningToWall(door, [{ ...wall, x: 10 }]), null);
+  assert.equal(snapOpeningToWall(stair, [wall]), null);
+  const bg = { x: 0, y: 0, width: 20, height: 10 };
+  assert.deepEqual(calibrateXrayImage(bg, { x: 2, y: 2 }, { x: 4, y: 2 }, 4), { x: -2, y: -2, width: 40, height: 20 });
+  assert.equal(calibrateXrayImage(bg, { x: 2, y: 2 }, { x: 2, y: 2 }, 4), null);
+  assert.equal(calibrateXrayImage(bg, { x: 2, y: 2 }, { x: 4, y: 2 }, -1), null);
   console.log('✓ frontend simulations including Phase CK and schematic editor OK');
 })();
 `,
