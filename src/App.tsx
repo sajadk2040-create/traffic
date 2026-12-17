@@ -149,6 +149,7 @@ const GradeLoopsModal = lazy(() => import('./components/GradeLoopsModal').then((
 const SecurityAdminModal = lazy(() => import('./components/SecurityAdminModal').then((m) => ({ default: m.SecurityAdminModal })));
 import { PortalEntryModal } from './components/PortalEntryModal';
 const PricingAndAcademicModal = lazy(() => import('./components/PricingAndAcademicModal').then((m) => ({ default: m.PricingAndAcademicModal })));
+const FireResponseTab = lazy(() => import('./components/FireResponseTab').then((m) => ({ default: m.FireResponseTab })));
 const UrbanFrictionModal = lazy(() => import('./components/UrbanFrictionModal').then((m) => ({ default: m.UrbanFrictionModal })));
 import type { GradeLoopPreviewGeometry } from './sim/gradeLoops';
 import { moveTransitStopToStation } from './sim/transit';
@@ -395,6 +396,7 @@ export default function App() {
   const [showPortalEntry, setShowPortalEntry] = useState(false);
   const [showPricingAcademic, setShowPricingAcademic] = useState(false);
   const [showUrbanFriction, setShowUrbanFriction] = useState(false);
+  const [showFireResponse, setShowFireResponse] = useState(false);
   const [parkingPickMode, setParkingPickMode] = useState(false);
   const [pickedParkingPoint, setPickedParkingPoint] = useState<{ x: number; y: number } | null>(null);
   // Phase AU: Multi-touch pinch-to-zoom & two-finger pan arbiter for iOS/Android phones & tablets
@@ -4092,6 +4094,7 @@ export default function App() {
         onOpenSecurityAdmin={() => setShowSecurityAdmin(true)}
         onOpenPricingAcademic={() => setShowPricingAcademic(true)}
         onOpenUrbanFriction={() => setShowUrbanFriction(true)}
+        onOpenFireResponse={() => setShowFireResponse(true)}
         crisisAlertCount={Object.values(engineRef.current?.net.edges ?? {}).filter((e) => e.closed && e.closedByWeather).length}
         onOpenPortalEntry={() => setShowPortalEntry(true)}
         onOpenPalette={() => setShowPalette(true)}
@@ -4942,6 +4945,25 @@ export default function App() {
       />
       </Suspense>
 
+      {showFireResponse && (
+        <div dir="rtl" className="fixed inset-0 z-[2000] bg-slate-950/70 flex items-stretch sm:items-center justify-center sm:p-3" role="dialog" aria-modal="true" aria-labelledby="fire-dialog-title" onKeyDown={(e) => { if (e.key === 'Escape') setShowFireResponse(false); }}>
+          <div className="w-full sm:max-w-5xl h-[100dvh] sm:h-[90dvh] bg-white sm:rounded-2xl shadow-2xl flex flex-col overflow-hidden">
+            <header className="shrink-0 bg-rose-950 text-white px-4 py-3 flex items-center justify-between gap-3 safe-top">
+              <div><h2 id="fire-dialog-title" className="font-extrabold">🚒 آتش‌نشانی و ایمنی</h2><p className="text-xs text-rose-100">محیط آزمایشی · اطلاعات ساختگی</p></div>
+              <button autoFocus onClick={() => setShowFireResponse(false)} className="min-h-[44px] min-w-[44px] rounded-lg border border-rose-300 px-3 font-bold">بستن</button>
+            </header>
+            <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-3 sm:p-4">
+              <Suspense fallback={<p>در حال بارگذاری…</p>}>
+                <FireResponseTab net={currentNet} edgeIds={Object.keys(currentNet.edges)} onToast={showToast} onSpawnEmergency={(kind, eid) => {
+                  const ok = engineRef.current?.spawnEmergencyVehicle(kind, eid);
+                  showToast(ok ? 'خودروی امدادی در شبیه‌ساز اعزام شد' : 'معبر برای اعزام آزمایشی پر یا نامعتبر است', ok ? 'ok' : 'warn');
+                }} />
+              </Suspense>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Phase AI: Global Command Palette (Ctrl+K) */}
       <CommandPalette
         open={showPalette}
@@ -4975,6 +4997,7 @@ export default function App() {
           { id: 'act_sec', label: 'امنیت، لاگ‌های قابل اقدام، کاربران و بازیابی رمز', group: 'دستور سریع', onRun: () => setShowSecurityAdmin(true) },
           { id: 'act_portal', label: 'انتخاب درگاه (مسیریاب عمومی بدون ورود / ورود سازمانی)', group: 'دستور سریع', onRun: () => setShowPortalEntry(true) },
           { id: 'act_pricing', label: 'نرخ‌گذاری مدیر، پورتال دانشگاهی، Rate Limit و SHP/آفلاین', group: 'دستور سریع', onRun: () => setShowPricingAcademic(true) },
+          { id: 'act_fire', label: 'آتش‌نشانی و ایمنی · اطفاء حریق و X-Ray', group: 'دستور سریع', onRun: () => setShowFireResponse(true) },
           { id: 'act_friction', label: 'مدیریت سد معبر، اشغال پیاده‌راه، پارک دوبل درمانی و گیت کوچه‌ها', group: 'دستور سریع', onRun: () => setShowUrbanFriction(true) },
           { id: 'act_draw_fz', label: 'رسم محدوده ممنوعیت بار (Freight Zone) روی نقشه', group: 'دستور سریع', onRun: () => startMapDraw('freight_zone') },
           { id: 'act_draw_bs', label: 'ثبت نقطه حادثه‌خیز (Blackspot) با کلیک روی نقشه', group: 'دستور سریع', onRun: () => startMapDraw('blackspot') },

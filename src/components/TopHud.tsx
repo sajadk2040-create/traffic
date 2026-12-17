@@ -79,6 +79,7 @@ interface TopHudProps {
   onOpenSecurityAdmin?: () => void;
   onOpenPricingAcademic?: () => void;
   onOpenUrbanFriction?: () => void;
+  onOpenFireResponse?: () => void;
   crisisAlertCount?: number;
   onOpenPortalEntry?: () => void;
   onOpenPalette?: () => void;
@@ -131,6 +132,7 @@ export const TopHud: React.FC<TopHudProps> = ({
   onOpenSecurityAdmin,
   onOpenPricingAcademic,
   onOpenUrbanFriction,
+  onOpenFireResponse,
   crisisAlertCount = 0,
   onOpenPortalEntry,
   onOpenPalette,
@@ -534,6 +536,12 @@ export const TopHud: React.FC<TopHudProps> = ({
           >
             <span className="hidden sm:inline">امنیت و لاگ</span>
             <span className="sm:hidden">لاگ</span>
+          </button>
+        )}
+
+        {onOpenFireResponse && (
+          <button onClick={onOpenFireResponse} className="shrink-0 min-h-[44px] px-3 rounded-xl border border-rose-300 bg-rose-50 text-rose-950 text-xs font-bold shadow-pill" title="آتش‌نشانی و ایمنی · نمونه آزمایشی">
+            🚒 آتش‌نشانی
           </button>
         )}
 
