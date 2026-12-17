@@ -63,6 +63,7 @@ const memStore = {
   propertyDossiers: [],
   fireIncidents: [],
   emsIncidents: [],
+  crisisMedia: [],
   usedTreasuryRefs: new Set(),
   usedReceiptHashes: new Set(),
   usedPhotoHashes: new Set(),
@@ -393,7 +394,7 @@ const server = http.createServer(async (req, res) => {
     return sendJson(res, 200, {
       ready: true,
       storage: storage.health(),
-      schemaVersion: '0008_ems_dispatch',
+      schemaVersion: '0009_crisis_media',
       maxBodyBytes: MAX_BODY_BYTES,
     });
   }
@@ -1923,6 +1924,114 @@ const server = http.createServer(async (req, res) => {
         detail: `پایان مأموریت اورژانس ${rec.trackingCode} و ابطال دسترسی بالینی/کد درب`,
       });
       return sendJson(res, 200, { ok: true, id: rec.id, status: rec.status, indoorAccessActive: false }, {}, req);
+    }
+
+    // Phase CK: Remote Crisis Media, Bridge/Asset Telestration & Dual-Signature Risk Decisions
+    if (url.pathname === '/api/crisis-media' && req.method === 'GET') {
+      const list = memStore.crisisMedia.filter((x) => x.tenantId === tenantId);
+      return sendJson(res, 200, { tenantId, count: list.length, items: list });
+    }
+
+    if (url.pathname === '/api/crisis-media' && req.method === 'POST') {
+      const body = await readBody(req);
+      const hash = String(body?.sha256Hash ?? '').toLowerCase();
+      if (!body?.assetId || !body?.edgeId || !/^[a-f0-9]{64}$/.test(hash)) {
+        return sendJson(res, 400, { error: 'assetId, edgeId and valid 64-hex sha256Hash are required' }, {}, req);
+      }
+      if (memStore.usedPhotoHashes.has(hash)) {
+        return sendJson(res, 409, { error: 'Duplicate media sha256Hash detected' }, {}, req);
+      }
+      const gpsDistanceM = Number(body?.gpsDistanceM ?? 999);
+      if (!Number.isFinite(gpsDistanceM) || gpsDistanceM > 120) {
+        return sendJson(res, 400, { error: 'GPS distance exceeds 120m asset geofence' }, {}, req);
+      }
+      if (!body?.expertSafetyConfirmed) {
+        return sendJson(res, 400, { error: 'expertSafetyConfirmed must be true' }, {}, req);
+      }
+      memStore.usedPhotoHashes.add(hash);
+      const rec = {
+        id: String(body.id ?? `cm_${crypto.randomBytes(4).toString('hex')}`),
+        tenantId,
+        assetId: String(body.assetId),
+        edgeId: String(body.edgeId),
+        captureSource: body.captureSource === 'gallery' ? 'gallery' : 'live_camera',
+        sha256Hash: hash,
+        gpsDistanceM,
+        bearingDeg: Number(body.bearingDeg ?? 0),
+        expertId: String(body.expertId ?? roleId),
+        riskLevel: ['green', 'yellow', 'orange', 'red'].includes(body.riskLevel) ? body.riskLevel : 'yellow',
+        annotations: [],
+        decision: null,
+        createdAtIso: new Date().toISOString(),
+      };
+      memStore.crisisMedia.unshift(rec);
+      pushAudit({
+        tenantId,
+        severity: rec.riskLevel === 'red' || rec.riskLevel === 'orange' ? 'security' : 'info',
+        category: 'admin',
+        action: 'crisis_media_uploaded',
+        actorRole: roleId,
+        ipAddr,
+        detail: `ثبت مدرک بحران ${rec.assetId} (${rec.riskLevel}) با فاصله GPS ${gpsDistanceM}m`,
+      });
+      return sendJson(res, 201, { ok: true, item: rec }, {}, req);
+    }
+
+    const cmAnnotateMatch = url.pathname.match(/^\/api\/crisis-media\/([^/]+)\/annotate$/);
+    if (cmAnnotateMatch && req.method === 'POST') {
+      const rec = memStore.crisisMedia.find((x) => x.id === cmAnnotateMatch[1] && x.tenantId === tenantId);
+      if (!rec) return sendJson(res, 404, { error: 'Crisis media not found' }, {}, req);
+      const body = await readBody(req);
+      if (!body?.note) return sendJson(res, 400, { error: 'note is required' }, {}, req);
+      const ann = {
+        id: `ann_${crypto.randomBytes(3).toString('hex')}`,
+        authorRole: String(body.authorRole ?? roleId),
+        xPct: Math.min(100, Math.max(0, Number(body.xPct ?? 50))),
+        yPct: Math.min(100, Math.max(0, Number(body.yPct ?? 50))),
+        note: String(body.note),
+        createdAtIso: new Date().toISOString(),
+      };
+      rec.annotations.push(ann);
+      return sendJson(res, 201, { ok: true, annotation: ann }, {}, req);
+    }
+
+    const cmDecideMatch = url.pathname.match(/^\/api\/crisis-media\/([^/]+)\/decision$/);
+    if (cmDecideMatch && req.method === 'POST') {
+      const rec = memStore.crisisMedia.find((x) => x.id === cmDecideMatch[1] && x.tenantId === tenantId);
+      if (!rec) return sendJson(res, 404, { error: 'Crisis media not found' }, {}, req);
+      const body = await readBody(req);
+      const riskLevel = ['green', 'yellow', 'orange', 'red'].includes(body?.riskLevel) ? body.riskLevel : rec.riskLevel;
+      const dutyManagerId = String(body?.dutyManagerId ?? '').trim();
+      if ((riskLevel === 'orange' || riskLevel === 'red') && (!dutyManagerId || dutyManagerId === rec.expertId)) {
+        return sendJson(res, 400, { error: 'Dual-signature required for orange/red crisis closure' }, {}, req);
+      }
+      rec.riskLevel = riskLevel;
+      rec.decision = {
+        riskLevel,
+        fieldExpertId: rec.expertId,
+        dutyManagerId: dutyManagerId || null,
+        rerouteFireAndEms: riskLevel === 'red',
+        decidedAtIso: new Date().toISOString(),
+      };
+      if (riskLevel !== 'green') {
+        broadcastLiveEvent({
+          kind: 'emergency_applied',
+          edgeIds: [rec.edgeId],
+          priority: riskLevel === 'red' ? 'P0' : 'P1',
+          confidential: false,
+          message: `تصمیم اتاق بحران روی سازه ${rec.assetId} (${riskLevel}) اعمال شد.`,
+        });
+      }
+      pushAudit({
+        tenantId,
+        severity: riskLevel === 'red' ? 'security' : 'info',
+        category: 'admin',
+        action: 'crisis_decision_issued',
+        actorRole: roleId,
+        ipAddr,
+        detail: `تصمیم ${riskLevel} روی ${rec.assetId} (تأیید دوگانه: ${rec.expertId}/${dutyManagerId || 'none'})`,
+      });
+      return sendJson(res, 200, { ok: true, decision: rec.decision }, {}, req);
     }
 
     return sendJson(res, 404, { error: 'Not found', path: url.pathname });
