@@ -4665,6 +4665,13 @@ export default function App() {
             bbox={bb}
             onClose={() => setExecPlanOpen(false)}
             onNotify={showToast}
+            onPushClosures={(events) => {
+              updateNetwork((d) => {
+                const existing = new Set((d.scheduledEvents ?? []).map((x) => x.id));
+                const fresh = events.filter((ev) => !existing.has(ev.id));
+                d.scheduledEvents = [...(d.scheduledEvents ?? []), ...fresh];
+              }, true);
+            }}
           />
         );
       })()}
