@@ -22,6 +22,7 @@ import {
   formatJalaliDisplay,
   gregorianToJalali,
 } from '../sim/scheduledEvents';
+import { InterAgencyWorkflowTab } from './InterAgencyWorkflowTab';
 import {
   CLASSIFICATION_META,
   addJalaliMonths,
@@ -119,7 +120,7 @@ export interface GovernanceCenterModalProps {
   onToast: (text: string, tone?: 'ok' | 'warn') => void;
 }
 
-type TabId = 'org_city' | 'crashes' | 'anpr' | 'matrix' | 'map_diff' | 'licensing' | 'teams_acl';
+type TabId = 'org_city' | 'crashes' | 'anpr' | 'matrix' | 'map_diff' | 'licensing' | 'teams_acl' | 'interagency';
 
 const ALL_CAPS: OrgCapability[] = [
   'view_all',
@@ -362,6 +363,7 @@ export const GovernanceCenterModal: React.FC<GovernanceCenterModalProps> = ({
             { id: 'map_diff' as TabId, label: `تاریخچه نقشه (${snapshots.length})`, icon: GitBranch },
             { id: 'licensing' as TabId, label: 'لایسنس و نشست‌ها', icon: KeyRound },
             { id: 'teams_acl' as TabId, label: `تیم‌ها، محرمانگی و اشتراک شمسی (${teams.length})`, icon: UserCheck },
+            { id: 'interagency' as TabId, label: 'مجوز، بودجه، مناقصه و ضدتبانی', icon: ShieldCheck },
           ].map((t) => {
             const Icon = t.icon;
             const active = tab === t.id;
@@ -1715,6 +1717,10 @@ export const GovernanceCenterModal: React.FC<GovernanceCenterModalProps> = ({
               </div>
             );
           })()}
+
+          {tab === 'interagency' && (
+            <InterAgencyWorkflowTab net={net} onToast={onToast} />
+          )}
         </div>
       </div>
     </div>

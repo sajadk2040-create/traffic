@@ -294,7 +294,100 @@ async function runBackendChecks() {
     const v2 = await (await fetch(`${base}/api/audit-logs/verify`, { headers: { Cookie: cookiePair } })).json();
     assert.equal(v2.ok, true);
 
-    console.log('✓ backend security, hash-chain, wallet idempotency, tow-away, urban-structures, teams/ACL, emergency, SSE & /metrics OK');
+    // Phase CE: Owner-isolated permit cases, treasury receipt anti-fraud & restoration anti-collusion backend checks
+    const badPc = await fetch(`${base}/api/permit-cases`, {
+      method: 'POST',
+      headers: authHdr,
+      body: JSON.stringify({ edgeId: 'e1' }),
+    });
+    assert.equal(badPc.status, 400);
+    const createdPc = await (
+      await fetch(`${base}/api/permit-cases`, {
+        method: 'POST',
+        headers: authHdr,
+        body: JSON.stringify({
+          ownerAgencyId: 'water_wastewater',
+          edgeId: 'e1',
+          district: 3,
+          ownerPrivate: { secretBudget: 999_000_000 },
+          agencyLedgers: {
+            municipality: [
+              { id: 'mf1', feeKind: 'asphalt_restoration_fee', payerMode: 'direct_applicant', amountToman: 10_000_000, status: 'invoiced', createdByActorId: 'mun_clerk_1' },
+            ],
+          },
+        }),
+      })
+    ).json();
+    assert.equal(createdPc.ok, true);
+    const pcId = createdPc.item.id;
+
+    // Non-owner (municipality) cannot read ownerPrivate, and water_wastewater cannot read municipality ledger
+    const munList = await (await fetch(`${base}/api/permit-cases?agencyId=municipality`, { headers: authHdr })).json();
+    const munView = munList.items.find((x) => x.id === pcId);
+    assert.equal(munView.ownerPrivate, null);
+    assert.equal(munView.ownLedger.length, 0 + 1);
+    const wfList = await (await fetch(`${base}/api/permit-cases?agencyId=water_wastewater`, { headers: authHdr })).json();
+    const wfView = wfList.items.find((x) => x.id === pcId);
+    assert.equal(wfView.ownerPrivate.secretBudget, 999_000_000);
+    assert.equal(wfView.ownLedger.length, 0);
+
+    // Self-verification blocked (403 Four-Eyes)
+    const selfVerify = await fetch(`${base}/api/permit-cases/${pcId}/verify-fee`, {
+      method: 'POST',
+      headers: authHdr,
+      body: JSON.stringify({
+        agencyId: 'municipality', entryId: 'mf1', verifiedByActorId: 'mun_clerk_1',
+        treasuryRef: 'SHAP-1', receiptSha256: 'a'.repeat(64), bankWebhookStatus: 'matched', paidAmountToman: 10_000_000,
+      }),
+    });
+    assert.equal(selfVerify.status, 403);
+
+    // Valid webhook verification passes (200), replay of same treasuryRef/receiptSha256 rejected (409)
+    const okVerify = await fetch(`${base}/api/permit-cases/${pcId}/verify-fee`, {
+      method: 'POST',
+      headers: authHdr,
+      body: JSON.stringify({
+        agencyId: 'municipality', entryId: 'mf1', verifiedByActorId: 'webhook_treasury',
+        treasuryRef: 'SHAP-1', receiptSha256: 'a'.repeat(64), bankWebhookStatus: 'matched', paidAmountToman: 10_000_000,
+      }),
+    });
+    assert.equal(okVerify.status, 200);
+    const dupVerify = await fetch(`${base}/api/permit-cases/${pcId}/verify-fee`, {
+      method: 'POST',
+      headers: authHdr,
+      body: JSON.stringify({
+        agencyId: 'municipality', entryId: 'mf1', verifiedByActorId: 'webhook_treasury',
+        treasuryRef: 'SHAP-1', receiptSha256: 'a'.repeat(64), bankWebhookStatus: 'matched', paidAmountToman: 10_000_000,
+      }),
+    });
+    assert.equal(dupVerify.status, 409);
+
+    // Restoration anti-collusion: same actor 403, valid dual-sign passes 200, duplicate photo hash blocked 409
+    const sameIns = await fetch(`${base}/api/permit-cases/${pcId}/verify-restoration`, {
+      method: 'POST',
+      headers: authHdr,
+      body: JSON.stringify({ inspectorId: 'ins1', supervisorId: 'ins1', evidence: [] }),
+    });
+    assert.equal(sameIns.status, 403);
+    const evs = [
+      { sha256: '1'.repeat(64), gpsDistanceM: 8 },
+      { sha256: '2'.repeat(64), gpsDistanceM: 12 },
+      { sha256: '3'.repeat(64), gpsDistanceM: 10 },
+    ];
+    const okRest = await fetch(`${base}/api/permit-cases/${pcId}/verify-restoration`, {
+      method: 'POST',
+      headers: authHdr,
+      body: JSON.stringify({ inspectorId: 'ins_d1', supervisorId: 'sup_d2', evidence: evs }),
+    });
+    assert.equal(okRest.status, 200);
+    const dupPhoto = await fetch(`${base}/api/permit-cases/${pcId}/verify-restoration`, {
+      method: 'POST',
+      headers: authHdr,
+      body: JSON.stringify({ inspectorId: 'ins_d4', supervisorId: 'sup_d5', evidence: evs }),
+    });
+    assert.equal(dupPhoto.status, 409);
+
+    console.log('✓ backend security, hash-chain, wallet idempotency, tow-away, urban-structures, teams/ACL, emergency, SSE, permit-cases anti-collusion & /metrics OK');
   } finally {
     srv.kill('SIGTERM');
     await new Promise((res) => srv.once('exit', res));
@@ -347,6 +440,7 @@ import { buildWeeklyHotspotDigest, buildHotspotDigestPrintHtml } from '${path.jo
 import { BOQ_UNIT_RATES, buildPrintableBoqHtml, estimateNetworkBoq, exportBoqCatalogCsv, exportBoqCsv, importBoqCatalogCsv } from '${path.join(ROOT, 'src/sim/boqEstimator.ts')}';
 import { compareMaterialVariants, computeMaterialVariantEstimate } from '${path.join(ROOT, 'src/sim/materialCatalog.ts')}';
 import { buildDrainageCrossSectionSvg, buildDrainagePrintHtml, estimateDrainageChannelBoq, evaluateDrainageHydraulics } from '${path.join(ROOT, 'src/sim/drainageDesigner.ts')}';
+import { advanceReferralStep, assignBlindRestorationInspector, awardThreeEnvelopeTender, buildCitizenSewerPermitCase, buildPermitCertificatePrintHtml, detectDigOnceConflicts, deterministicHex64, evaluateRestorationApprovalGuard, exportPermitCasesCsv, readPermitCaseForAgency, reserveBudgetLine, verifyAgencyFeePayment, verifyCaseAuditChain } from '${path.join(ROOT, 'src/sim/interAgencyWorkflow.ts')}';
 import { auditUrbanStructure, buildTowReceiptPrintHtml, createTowAwayCase, estimateCraneOperation, lookupImpoundedCarByPlate } from '${path.join(ROOT, 'src/sim/urbanStructures.ts')}';
 
 function memStore() {
@@ -672,7 +766,93 @@ function memStore() {
   assert.ok(boqV4.items.some((i) => i.kind === 'drainage_channel_body' && i.quantity === 120));
   assert.ok(boqV4.items.some((i) => i.kind === 'drainage_grate_panel' && i.quantity === 126));
 
-  console.log('✓ clientMigrations, crisisMode, whatIfSandbox, hotspotDigest, BOQ v4, furnitureAssets, tow/crane, urbanStructures, scheduledEvents, teamAccess, emergencyOverrides, liveNavSync, fastReroute & Phase CD material/drainage OK');
+  // Phase CE: Owner-isolated inter-agency permit workflow, budget/tender, treasury verification & anti-collusion guards
+  const pc1 = buildCitizenSewerPermitCase({ id: 'sew1', edgeId: 'e1', district: 3 });
+  assert.equal(verifyCaseAuditChain(pc1).ok, true);
+  // Strict owner isolation + masked applicant PII + independent per-agency fee ledger
+  const vOwner = readPermitCaseForAgency(pc1, 'water_wastewater');
+  const vMun = readPermitCaseForAgency(pc1, 'municipality');
+  assert.ok(vOwner.ownerPrivate !== null && vOwner.ownLedger.length === 1);
+  assert.equal(vMun.ownerPrivate, null);
+  assert.equal(vMun.ownLedger.length, 2);
+  assert.ok(vMun.applicant !== null && !vMun.applicant.phone.includes('09171234567'));
+  // Atomic budget reservation & deficit block
+  assert.equal(reserveBudgetLine(pc1.ownerPrivate.budgetLines[0], 100_000_000).ok, true);
+  assert.equal(reserveBudgetLine(pc1.ownerPrivate.budgetLines[0], 900_000_000).ok, false);
+  // 3-envelope tender awarding restricted to owner & honors minTechnicalScore (b2=62 disqualified even though cheapest)
+  assert.equal(awardThreeEnvelopeTender(pc1, pc1.ownerPrivate.tenders[0].id, 'municipality', 'm1').ok, false);
+  const aw = awardThreeEnvelopeTender(pc1, pc1.ownerPrivate.tenders[0].id, 'water_wastewater', 'wf_chair');
+  assert.equal(aw.ok, true);
+  assert.equal(aw.winner?.contractorId, 'c_pars');
+  // Fee gate stops step approval before webhook match
+  assert.equal(advanceReferralStep(pc1, 's1_water', 'approved', 'water_wastewater', 'wf_mgr').ok, false);
+  const gRefs = new Set<string>();
+  const gRHashes = new Set<string>();
+  // Block Four-Eyes self-verification
+  assert.equal(verifyAgencyFeePayment(pc1, 'water_wastewater', 'fee_wf_sew1', {
+    treasuryRef: 'T1', bankWebhookStatus: 'matched', paidAmountToman: 24_000_000, receiptSha256: deterministicHex64('r1'),
+    verifiedByActorId: 'wf_clerk_1', verifiedAtIso: new Date().toISOString(), gatewayChannel: 'shaparak_gov',
+  }, gRefs, gRHashes).ok, false);
+  // Valid payment verification clears s1_water -> s2_mun
+  assert.equal(verifyAgencyFeePayment(pc1, 'water_wastewater', 'fee_wf_sew1', {
+    treasuryRef: 'T1', bankWebhookStatus: 'matched', paidAmountToman: 24_000_000, receiptSha256: deterministicHex64('r1'),
+    verifiedByActorId: 'treasury_sys', verifiedAtIso: new Date().toISOString(), gatewayChannel: 'shaparak_gov',
+  }, gRefs, gRHashes).ok, true);
+  assert.equal(advanceReferralStep(pc1, 's1_water', 'approved', 'water_wastewater', 'wf_mgr').ok, true);
+  // Duplicate treasuryRef blocked globally
+  assert.equal(verifyAgencyFeePayment(pc1, 'municipality', 'fee_mun_sew1', {
+    treasuryRef: 'T1', bankWebhookStatus: 'matched', paidAmountToman: 18_500_000, receiptSha256: deterministicHex64('r2'),
+    verifiedByActorId: 'treasury_sys', verifiedAtIso: new Date().toISOString(), gatewayChannel: 'shaparak_gov',
+  }, gRefs, gRHashes).ok, false);
+  assert.equal(verifyAgencyFeePayment(pc1, 'municipality', 'fee_mun_sew1', {
+    treasuryRef: 'T2', bankWebhookStatus: 'matched', paidAmountToman: 18_500_000, receiptSha256: deterministicHex64('r2'),
+    verifiedByActorId: 'treasury_sys', verifiedAtIso: new Date().toISOString(), gatewayChannel: 'shaparak_gov',
+  }, gRefs, gRHashes).ok, true);
+  assert.equal(verifyAgencyFeePayment(pc1, 'municipality', 'dep_mun_sew1', {
+    treasuryRef: 'T3', bankWebhookStatus: 'matched', paidAmountToman: 15_000_000, receiptSha256: deterministicHex64('r3'),
+    verifiedByActorId: 'treasury_sys', verifiedAtIso: new Date().toISOString(), gatewayChannel: 'shaparak_gov',
+  }, gRefs, gRHashes).ok, true);
+  assert.equal(advanceReferralStep(pc1, 's2_mun', 'approved', 'municipality', 'mun_d3').ok, true);
+  assert.equal(advanceReferralStep(pc1, 's3_gas', 'approved', 'gas_utility', 'gas_1').ok, true);
+  assert.equal(advanceReferralStep(pc1, 's3_power', 'approved_conditional', 'power_utility', 'pwr_1').ok, true);
+  assert.equal(advanceReferralStep(pc1, 's4_police', 'approved', 'traffic_police', 'pol_1').ok, true);
+  // Anti-collusion restoration gate blocks incomplete submission
+  assert.equal(evaluateRestorationApprovalGuard(pc1, new Set()).ok, false);
+  const excFin = Date.now() - 30 * 60_000;
+  pc1.restoration.excavationFinishedAtIso = new Date(excFin).toISOString();
+  const insRes = assignBlindRestorationInspector(pc1, [
+    { actorId: 'ins_d1', district: 1, agencyId: 'municipality' },
+    { actorId: 'ins_d3', district: 3, agencyId: 'municipality' },
+  ], ['wf_clerk_1']);
+  assert.equal(insRes.district, 1); // Always cross-district when available
+  pc1.restoration.evidence = (['before', 'during_backfill', 'after_asphalt'] as const).map((ph, i) => ({
+    id: 'p' + i, phase: ph, sha256: deterministicHex64('ph_' + ph), gpsDistanceM: 10,
+    capturedAtIso: new Date(excFin + (i + 1) * 5 * 60_000).toISOString(), uploadedByActorId: 'ins_d1',
+  }));
+  pc1.restoration.checklist = { compactionTestPassed: true, asphaltThicknessOk: true, flushLevelOk: true, sawCutSealed: true, debrisCleared: true };
+  pc1.restoration.inspectorSignedAtIso = new Date(excFin + 20 * 60_000).toISOString();
+  pc1.restoration.supervisorActorId = 'ins_d1'; // Same actor must fail!
+  pc1.restoration.supervisorSignedAtIso = new Date(excFin + 25 * 60_000).toISOString();
+  assert.equal(evaluateRestorationApprovalGuard(pc1, new Set()).ok, false);
+  pc1.restoration.supervisorActorId = 'sup_senior';
+  if (pc1.restoration.requiresIndependentAudit) {
+    pc1.restoration.independentAuditorActorId = 'auditor_9';
+    pc1.restoration.auditorSignedAtIso = new Date(excFin + 28 * 60_000).toISOString();
+  }
+  assert.equal(advanceReferralStep(pc1, 's5_restore', 'approved', 'municipality', 'sup_senior').ok, true);
+  assert.equal(pc1.status, 'closed');
+  assert.equal(pc1.agencyLedgers.municipality?.[1].status, 'deposit_released');
+  assert.equal(verifyCaseAuditChain(pc1).ok, true);
+  // Dig Once & XSS/CSV safety
+  const pcA = buildCitizenSewerPermitCase({ id: 'da', edgeId: 'e9', district: 3 });
+  const pcB = buildCitizenSewerPermitCase({ id: 'db', edgeId: 'e9', district: 3 });
+  pcB.ownerAgencyId = 'gas_utility';
+  assert.equal(detectDigOnceConflicts([pcA, pcB]).length, 1);
+  pcA.title = '=cmd|<script>alert(1)</script>';
+  assert.ok(!buildPermitCertificatePrintHtml(pcA, 'municipality').includes('<script>alert(1)</script>'));
+  assert.ok(exportPermitCasesCsv([pcA], 'municipality').includes("'=cmd|"));
+
+  console.log('✓ clientMigrations, crisisMode, whatIfSandbox, hotspotDigest, BOQ v4, furnitureAssets, tow/crane, urbanStructures, scheduledEvents, teamAccess, emergencyOverrides, liveNavSync, fastReroute, Phase CD & Phase CE inter-agency anti-collusion OK');
 })();
 `,
     );
