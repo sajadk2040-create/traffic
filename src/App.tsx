@@ -3983,6 +3983,7 @@ export default function App() {
         );
       })()}
 
+      {view.showOsmUnderlay && <div dir="ltr" className="fixed bottom-0 left-0 z-[1200] bg-white/95 px-2 text-[10px] text-slate-800">© <a className="underline" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap contributors</a> · © <a className="underline" href="https://carto.com/attributions" target="_blank" rel="noreferrer">CARTO</a></div>}
       {fireMapPick && (
         <div dir="rtl" role="status" className="fixed bottom-4 inset-x-3 z-[1900] mx-auto max-w-lg rounded-xl bg-slate-950 text-white p-3 shadow-xl flex flex-wrap items-center justify-between gap-2 text-sm">
           <span>روی نقشه محل تقریبی {fireMapPick === 'incident' ? 'حادثه' : 'ملک مورد بررسی'} را لمس کنید. این انتخاب، پلاک یا ساختمان را شناسایی نمی‌کند.</span>
@@ -4984,7 +4985,7 @@ export default function App() {
             <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-3 sm:p-4">
               <section className="mb-4 rounded-xl border-2 border-sky-700 bg-sky-50 p-3 space-y-3 text-sm" aria-label="انتخاب نقاط روی نقشه">
                 <h3 className="font-extrabold">انتخاب موقعیت روی نقشه اصلی · آزمایشی</h3>
-                <p>ابتدا نقشه را در محل مناسب تنظیم کنید؛ سپس دکمه انتخاب را بزنید و یک نقطه را لمس کنید. پس‌زمینه نقشه اینترنتی است و ممکن است بارگذاری نشود. مختصات تقریبی‌اند و مرز یا هویت ملک را تعیین نمی‌کنند.</p>
+                <p>ابتدا نقشه را در محل مناسب تنظیم کنید؛ سپس دکمه انتخاب را بزنید و یک نقطه را لمس کنید. پس‌زمینه از CARTO و OpenStreetMap از طریق اینترنت بارگذاری می‌شود؛ محدوده مشاهده‌شده به ارائه‌دهنده نقشه ارسال می‌شود و ممکن است تصاویر در دسترس نباشند. مختصات تقریبی‌اند و مرز یا هویت ملک را تعیین نمی‌کنند.</p>
                 {(['incident', 'property'] as const).map(kind => <div key={kind} className="flex flex-wrap items-center gap-2 rounded-lg border bg-white p-2">
                   <button className="min-h-[44px] rounded-lg bg-sky-800 px-3 text-white font-bold" onClick={() => { setView(prev => ({ ...prev, showOsmUnderlay: true, osmOpacity: 0.85 })); setShowFireResponse(false); setFireMapPick(kind); }}>{kind === 'incident' ? 'انتخاب نقطه حادثه روی نقشه' : 'انتخاب نقطه ملک روی نقشه'}</button>
                   <span>{fireMapPoints[kind] ? `عرض ${fireMapPoints[kind]!.lat.toFixed(6)}، طول ${fireMapPoints[kind]!.lon.toFixed(6)}` : 'انتخاب نشده'}</span>
