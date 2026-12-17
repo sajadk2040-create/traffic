@@ -196,10 +196,48 @@ async function runBackendChecks() {
     ).json();
     assert.equal(delSt.ok, true);
 
+    // Phase BZ: Dynamic teams, secret_pii guard & resource sharing ACL API checks
+    const denySecretTeam = await fetch(`${base}/api/teams`, {
+      method: 'POST',
+      headers: { ...authHdr, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: 'Unauthorized PII Team', maxClassification: 'secret_pii' }),
+    });
+    assert.equal(denySecretTeam.status, 403);
+    const createdTeam = await (
+      await fetch(`${base}/api/teams`, {
+        method: 'POST',
+        headers: { ...authHdr, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: 'team_smoke_eng', name: 'تیم مهندسی تست', unitKind: 'engineering', maxClassification: 'restricted_org' }),
+      })
+    ).json();
+    assert.equal(createdTeam.ok, true);
+    const qTeams = await (await fetch(`${base}/api/teams`, { headers: authHdr })).json();
+    assert.equal(qTeams.count, 1);
+    const createdShare = await (
+      await fetch(`${base}/api/resources/share`, {
+        method: 'POST',
+        headers: { ...authHdr, 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          id: 'sh_smoke_1',
+          resourceId: 'evt_1',
+          ownerTeamId: 'team_smoke_eng',
+          targetTeamId: 'team_police',
+          classification: 'internal_shared',
+          permission: 'comment',
+          redactPii: true,
+        }),
+      })
+    ).json();
+    assert.equal(createdShare.ok, true);
+    const delShare = await (
+      await fetch(`${base}/api/resources/share/sh_smoke_1`, { method: 'DELETE', headers: authHdr })
+    ).json();
+    assert.equal(delShare.ok, true);
+
     const v2 = await (await fetch(`${base}/api/audit-logs/verify`, { headers: { Cookie: cookiePair } })).json();
     assert.equal(v2.ok, true);
 
-    console.log('✓ backend security, hash-chain, wallet idempotency, tow-away, urban-structures & /metrics OK');
+    console.log('✓ backend security, hash-chain, wallet idempotency, tow-away, urban-structures, teams/ACL & /metrics OK');
   } finally {
     srv.kill('SIGTERM');
     await new Promise((res) => srv.once('exit', res));
@@ -216,6 +254,14 @@ function runFrontendSimChecks() {
       `
 import assert from 'node:assert/strict';
 import { runClientMigrations, exportFullClientBackupJson, restoreFullClientBackupJson } from '${path.join(ROOT, 'src/sim/clientMigrations.ts')}';
+import {
+  addJalaliMonths,
+  computeJalaliSubscriptionQuote,
+  evaluateTeamAccess,
+  redactPlateAndPhone,
+  seedDefaultTeams,
+  suppressSmallCounts,
+} from '${path.join(ROOT, 'src/sim/teamAccess.ts')}';
 import {
   buildEventPreset,
   checkScheduledEventConflicts,
@@ -441,7 +487,35 @@ function memStore() {
   assert.equal(conf.severity, 'critical');
   assert.ok(conf.issues.length >= 3);
 
-  console.log('✓ clientMigrations, crisisMode, whatIfSandbox, hotspotDigest, BOQ v3, furnitureAssets, tow/crane, urbanStructures & scheduledEvents OK');
+  // Phase BZ: Team ACL, classification ceiling, PII redaction, k-anonymity & Jalali subscription quotes
+  const teams = seedDefaultTeams('tenant_shiraz');
+  const engTeam = teams.find((t) => t.id === 'team_engineering');
+  const polTeam = teams.find((t) => t.id === 'team_police');
+  const dist3 = teams.find((t) => t.id === 'team_district3');
+  assert.equal(evaluateTeamAccess(engTeam, { ownerTeamId: 'team_police', classification: 'secret_pii', visibility: 'private_team' }, []).allowed, false);
+  assert.equal(evaluateTeamAccess(polTeam, { ownerTeamId: 'team_police', classification: 'secret_pii', visibility: 'private_team' }, []).allowed, true);
+  assert.equal(evaluateTeamAccess(dist3, { ownerTeamId: 'team_engineering', classification: 'internal_shared', visibility: 'org_published', district: 5 }, []).allowed, false);
+  assert.equal(evaluateTeamAccess(dist3, { ownerTeamId: 'team_engineering', classification: 'internal_shared', visibility: 'org_published', district: 3 }, []).allowed, true);
+  const expShare = {
+    id: 'sh1', resourceId: 'r1', resourceType: 'scenario', resourceTitle: 'طرح تست',
+    ownerTeamId: 'team_engineering', targetTeamId: 'team_police', classification: 'internal_shared',
+    permission: 'comment', redactPii: true, expiresAtJalali: { jy: 1405, jm: 1, jd: 1 }, createdAtIso: '',
+  };
+  assert.equal(evaluateTeamAccess(polTeam, { ownerTeamId: 'team_engineering', classification: 'internal_shared', visibility: 'private_team' }, [expShare], new Date(2026, 2, 20)).allowed, true);
+  assert.equal(evaluateTeamAccess(polTeam, { ownerTeamId: 'team_engineering', classification: 'internal_shared', visibility: 'private_team' }, [expShare], new Date(2026, 3, 10)).allowed, false);
+  assert.ok(!redactPlateAndPhone('تماس 09171234567 پلاک 62ب314-63', 'masked_pii').includes('09171234567'));
+  assert.equal(suppressSmallCounts(3, 5), '<k');
+  assert.equal(suppressSmallCounts(8, 5), 8);
+
+  // Jalali leap-year safe month addition (30 Esfand 1403 -> 29 Esfand 1404)
+  assert.deepEqual(addJalaliMonths({ jy: 1403, jm: 12, jd: 30 }, 12), { jy: 1404, jm: 12, jd: 29 });
+  const subAnnual = computeJalaliSubscriptionQuote({ cycle: 'annual_jalali', scope: 'team_group', seats: 12, startJalali: { jy: 1405, jm: 1, jd: 1 } });
+  assert.equal(subAnnual.volumeDiscountPct, 12);
+  assert.equal(subAnnual.annualDiscountPct, 18);
+  assert.equal(subAnnual.graceDays, 14);
+  assert.ok(subAnnual.totalToman > subAnnual.subtotalToman);
+
+  console.log('✓ clientMigrations, crisisMode, whatIfSandbox, hotspotDigest, BOQ v3, furnitureAssets, tow/crane, urbanStructures, scheduledEvents & teamAccess OK');
 })();
 `,
     );
