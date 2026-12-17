@@ -579,6 +579,7 @@ import { parseXrayDraft, serializeXrayDraft, XRAY_DRAFT_MAX_BYTES } from '${path
 import { decryptXrayDraft, encryptXrayDraft, isEncryptedXrayDraft } from '${path.join(ROOT, 'src/sim/propertyXrayEncryption.ts')}';
 import { selectDemoAreaBuildings } from '${path.join(ROOT, 'src/sim/fireOperationalArea.ts')}';
 import { DEMO_UTILITY_ASSETS, DEMO_ACCESS_POINTS, findDemoUtilityConflicts } from '${path.join(ROOT, 'src/sim/utilityCoordinationDemo.ts')}';
+import { evaluateDemoReferralPrecheck } from '${path.join(ROOT, 'src/sim/utilityReferralDemo.ts')}';
 import { buildXrayCoverage } from '${path.join(ROOT, 'src/sim/xrayCoverage.ts')}';
 import { addDemoCampaign, addDemoVisit, recordDemoOutreachResult } from '${path.join(ROOT, 'src/sim/xrayOutreachDemo.ts')}';
 import { auditUrbanStructure, buildTowReceiptPrintHtml, createTowAwayCase, estimateCraneOperation, lookupImpoundedCarByPlate } from '${path.join(ROOT, 'src/sim/urbanStructures.ts')}';
@@ -1216,6 +1217,19 @@ function memStore() {
   assert.equal(buildXrayCoverage([{ ...regions[0], submissionsComplete: false }], props.slice(0, 2), []).rows[0].status, 'unknown');
   assert.throws(() => buildXrayCoverage(regions, [props[0], props[0]], []));
   assert.throws(() => buildXrayCoverage(regions, [{ ...props[0], regionId: 'wrong' }], []));
+  const referralBase = { scopeRevision: 'v1', requiredAgencies: ['water', 'gas'], requirementsReviewed: true,
+    referrals: ['water', 'gas'].map(agencyId => ({ agencyId, scopeRevision: 'v1', status: 'no_objection', evidenceReference: 'demo', receivedAt: 5, expiresAt: 20 })),
+    fieldRecord: { scopeRevision: 'v1', documented: true, evidenceReference: 'demo' } };
+  assert.equal(evaluateDemoReferralPrecheck(referralBase, 10).readyForHumanReview, true);
+  assert.equal(evaluateDemoReferralPrecheck({ ...referralBase, requirementsReviewed: false }, 10).readyForHumanReview, false);
+  assert.equal(evaluateDemoReferralPrecheck({ ...referralBase, requiredAgencies: [] }, 10).readyForHumanReview, false);
+  assert.equal(evaluateDemoReferralPrecheck({ ...referralBase, scopeRevision: 'v2' }, 10).readyForHumanReview, false);
+  assert.equal(evaluateDemoReferralPrecheck({ ...referralBase, referrals: referralBase.referrals.slice(0, 1) }, 10).readyForHumanReview, false);
+  assert.equal(evaluateDemoReferralPrecheck({ ...referralBase, referrals: [referralBase.referrals[0], referralBase.referrals[0], referralBase.referrals[1]] }, 10).readyForHumanReview, false);
+  for (const status of ['conditional', 'rejected', 'pending']) assert.equal(evaluateDemoReferralPrecheck({ ...referralBase, referrals: [{ ...referralBase.referrals[0], status }, referralBase.referrals[1]] }, 10).readyForHumanReview, false);
+  assert.equal(evaluateDemoReferralPrecheck(referralBase, 20).readyForHumanReview, false);
+  assert.equal(evaluateDemoReferralPrecheck({ ...referralBase, fieldRecord: { ...referralBase.fieldRecord, documented: false } }, 10).readyForHumanReview, false);
+  assert.equal(evaluateDemoReferralPrecheck({ ...referralBase, referrals: [{ ...referralBase.referrals[0], evidenceReference: ' ' }, referralBase.referrals[1]] }, 10).readyForHumanReview, false);
   const dummyConflicts = findDemoUtilityConflicts({ corridor: 'demo-road', startM: 37, endM: 37 }, DEMO_UTILITY_ASSETS);
   assert.ok(dummyConflicts.some(a => a.id === 'u1')); // uncertainty extends the possible interval
   assert.ok(dummyConflicts.some(a => a.id === 'u2')); // exact uncertainty boundary

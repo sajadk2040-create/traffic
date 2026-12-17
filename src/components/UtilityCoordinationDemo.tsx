@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { UtilityReferralDemo } from './UtilityReferralDemo';
 import { DEMO_ACCESS_POINTS, DEMO_UTILITY_ASSETS, findDemoUtilityConflicts, type DemoAccessKind } from '../sim/utilityCoordinationDemo';
 
 const accessType: Record<DemoAccessKind, string> = { surface_inlet: 'آبگیر سطحی', storm_inspection: 'بازدید شبکه آب سطحی', sewer_manhole: 'منهول فاضلاب' };
@@ -20,6 +21,7 @@ export function UtilityCoordinationDemo() {
       {conflicts.length ? <ul className="list-disc mr-5">{conflicts.map(a => <li key={a.id}>{a.label} · متولی {a.agency} · بازه {a.startM} تا {a.endM} متر · عدم‌قطعیت فرضی {a.uncertaintyM} متر · تأیید نشده</li>)}</ul> : <p>در داده فرضی موردی پیدا نشد؛ این نتیجه تأیید ایمنی نیست.</p>}
       <p className="font-bold">هیچ استعلام یا مجوز واقعی صادر یا ارسال نشده است.</p>
     </div>
+    <UtilityReferralDemo key={`${owner}:${start}:${end}`} scopeRevision={`${owner}:${start}:${end}`} />
     <div className="rounded border bg-white p-2 space-y-1"><strong>بررسی مقدماتی کانال مشترک — بدون تأیید فنی</strong><p>نیازمند بررسی فضای زیرزمینی، آب زیرزمینی، دسترسی نگهداری، مسئولیت بهره‌برداری و نظر مستقل همه متولیان است. هم‌مکانی شبکه‌ها، به‌خصوص گاز و برق، به تأیید ضوابط و طراحی تخصصی نیاز دارد؛ این بخش چیدمان ایمن ارائه نمی‌کند.</p></div>
     <div className="rounded border bg-white p-2 space-y-1"><strong>نقاط دسترسی فرضی — آب سطحی و فاضلاب جداگانه</strong><ul className="list-disc mr-5">{DEMO_ACCESS_POINTS.map(p => <li key={p.id}>{p.label} · {accessType[p.kind]} · متر فرضی {p.locationM} · {stateLabel[p.state]}</li>)}</ul><p>جانمایی واقعی آبگیر یا دریچه نیازمند بررسی شیب، ظرفیت، ایمنی عابران، دسترسی نگهداری و تأیید متولی است. گزارش فرضی نشانه بازبودن واقعی نیست. به منهول فاضلاب به‌عنوان آبگیر سطحی اتکا نشود.</p></div>
   </section>;
