@@ -421,7 +421,23 @@ async function runBackendChecks() {
     assert.equal(pv1.violation.stage, 'warning_1');
     assert.equal(pv2.violation.stage, 'warning_2');
 
-    console.log('✓ backend security, hash-chain, wallet idempotency, tow-away, urban-structures, teams/ACL, emergency, SSE, permit-cases, properties/violations & /metrics OK');
+    // Phase CI: Fire dispatch API (preliminary vs P0 confirmation + close revokes X-Ray access)
+    const fPrelim = await (await fetch(`${base}/api/fire-incidents`, {
+      method: 'POST', headers: authHdr, body: JSON.stringify({ edgeId: 'e1', kind: 'highrise_fire', reporterCount: 1 }),
+    })).json();
+    assert.equal(fPrelim.item.status, 'preliminary');
+    assert.equal(fPrelim.item.xrayAccessActive, false);
+    const fP0 = await (await fetch(`${base}/api/fire-incidents`, {
+      method: 'POST', headers: authHdr, body: JSON.stringify({ edgeId: 'e1', kind: 'highrise_fire', dispatcherConfirmed: true, etaSec: 180 }),
+    })).json();
+    assert.equal(fP0.item.status, 'confirmed_p0');
+    assert.equal(fP0.item.xrayAccessActive, true);
+    const fClosed = await (await fetch(`${base}/api/fire-incidents/${fP0.item.id}/close`, {
+      method: 'POST', headers: authHdr,
+    })).json();
+    assert.equal(fClosed.item.xrayAccessActive, false);
+
+    console.log('✓ backend security, hash-chain, wallet idempotency, tow-away, urban-structures, teams/ACL, emergency, SSE, permit-cases, properties/violations, fire-dispatch & /metrics OK');
   } finally {
     srv.kill('SIGTERM');
     await new Promise((res) => srv.once('exit', res));
@@ -478,6 +494,7 @@ import { advanceReferralStep, assignBlindRestorationInspector, awardThreeEnvelop
 import { buildCivilReportPrintHtml, buildClosuresFromWbs, buildSCurveSvg, buildUrbanRoadRehabProject, computeCpmSchedule, computeEarnedValueAndSCurve, exportWbsCsv } from '${path.join(ROOT, 'src/sim/civilProject.ts')}';
 import { buildDemoShirazHighwayAmenities, buildShareLinks, computeAdCampaignQuote, evaluateAdEligibility, isIntercityRoute, projectHighwayAmenities } from '${path.join(ROOT, 'src/sim/navigatorEnhancements.ts')}';
 import { buildPropertyDossierPrintHtml, buildSamplePropertyDossier, computeRegionalFeeBreakdown, createInstallmentPlan, evaluatePropertyClearanceGate, evaluateRevenueDashboard, exportRevenueDebtCsv, issueArticle100Ruling, recordConstructionInspection, recordEncroachmentPatrol, verifyDossierAuditChain, verifyReceivablePayment } from '${path.join(ROOT, 'src/sim/propertyViolations.ts')}';
+import { buildDemoFireScenario, buildXRayFloorSvg, canViewXRayPlan, computeBlindEgressRoute, createEvpController, evaluateFireConfirmation, findNearestHealthyHydrants, selectBestFireStation, stepEvpSignal } from '${path.join(ROOT, 'src/sim/fireDispatch.ts')}';
 import { auditUrbanStructure, buildTowReceiptPrintHtml, createTowAwayCase, estimateCraneOperation, lookupImpoundedCarByPlate } from '${path.join(ROOT, 'src/sim/urbanStructures.ts')}';
 
 function memStore() {
@@ -970,7 +987,49 @@ function memStore() {
   assert.ok(!buildPropertyDossierPrintHtml(prop, true).includes('<script>alert(5)</script>'));
   assert.ok(exportRevenueDebtCsv([prop]).includes('Z2'));
 
-  console.log('✓ clientMigrations, crisisMode, whatIfSandbox, hotspotDigest, BOQ v4, furnitureAssets, tow/crane, urbanStructures, scheduledEvents, teamAccess, emergencyOverrides, liveNavSync, fastReroute, CD, CE, CF, CG & Phase CH property/revenue OK');
+  // Phase CI: Fire dispatch, traffic-aware station selection, hydrants, safe EVP state machine & blind X-Ray nav
+  const fDemo = buildDemoFireScenario(['e1', 'e2', 'e3']);
+  assert.equal(evaluateFireConfirmation({ reporterIds: ['u1'], hasPhotoEvidence: false, dispatcherConfirmed: false }), 'preliminary');
+  assert.equal(evaluateFireConfirmation({ reporterIds: ['u1', 'u2'], hasPhotoEvidence: false, dispatcherConfirmed: false }), 'confirmed_p0');
+  const fPick = selectBestFireStation(fDemo.stations, { kind: 'highrise_fire', x: 110, y: 120 });
+  assert.equal(fPick.primary?.station.id, 'st_102'); // Has ladder capability despite being farther!
+  const hyd = findNearestHealthyHydrants(fDemo.hydrants, 260, 160, 2);
+  assert.equal(hyd.length, 2);
+  assert.ok(hyd.every((h) => h.status === 'healthy') && Boolean(hyd[0].warning));
+  // Safe EVP: normal -> yellow_clear(3s) -> all_red_clear(2s) -> preempt_green -> rollback_sync -> normal (restores savedPhaseIndex)
+  let evpS = createEvpController('n1', 1);
+  evpS = stepEvpSignal(evpS, { dtSec: 1, requestActive: true, distanceToNodeM: 180, vehiclePassedNode: false, targetFirePhaseIndex: 3 });
+  assert.equal(evpS.state, 'yellow_clear');
+  evpS = stepEvpSignal(evpS, { dtSec: 3, requestActive: true, distanceToNodeM: 140, vehiclePassedNode: false, targetFirePhaseIndex: 3 });
+  assert.equal(evpS.state, 'all_red_clear');
+  evpS = stepEvpSignal(evpS, { dtSec: 2, requestActive: true, distanceToNodeM: 110, vehiclePassedNode: false, targetFirePhaseIndex: 3 });
+  assert.equal(evpS.state, 'preempt_green');
+  assert.equal(evpS.currentPhaseIndex, 3);
+  evpS = stepEvpSignal(evpS, { dtSec: 1, requestActive: true, distanceToNodeM: 25, vehiclePassedNode: true, targetFirePhaseIndex: 3 });
+  assert.equal(evpS.state, 'rollback_sync');
+  assert.equal(evpS.lastRollbackReason, 'vehicle_passed');
+  evpS = stepEvpSignal(evpS, { dtSec: 2, requestActive: true, distanceToNodeM: 50, vehiclePassedNode: true, targetFirePhaseIndex: 3 });
+  assert.equal(evpS.state, 'normal');
+  assert.equal(evpS.currentPhaseIndex, 1); // Exact restored snapshot!
+  // Watchdog timeout protects intersection if GPS drops
+  let evpW = createEvpController('n2', 0);
+  evpW = stepEvpSignal(evpW, { dtSec: 1, requestActive: true, distanceToNodeM: 200, vehiclePassedNode: false, targetFirePhaseIndex: 2 });
+  evpW = stepEvpSignal(evpW, { dtSec: 3, requestActive: true, distanceToNodeM: 200, vehiclePassedNode: false, targetFirePhaseIndex: 2 });
+  evpW = stepEvpSignal(evpW, { dtSec: 2, requestActive: true, distanceToNodeM: 200, vehiclePassedNode: false, targetFirePhaseIndex: 2 });
+  evpW = stepEvpSignal(evpW, { dtSec: 90, requestActive: true, distanceToNodeM: 200, vehiclePassedNode: false, targetFirePhaseIndex: 2 });
+  assert.equal(evpW.state, 'rollback_sync');
+  assert.equal(evpW.lastRollbackReason, 'watchdog_timeout');
+  // Time-boxed X-Ray access & Blind Egress avoiding HAZMAT + SVG XSS safety
+  assert.equal(canViewXRayPlan('preliminary', 'fire_dept'), false);
+  assert.equal(canViewXRayPlan('closed', 'fire_dept'), false);
+  assert.equal(canViewXRayPlan('en_route', 'citizen'), false);
+  assert.equal(canViewXRayPlan('en_route', 'fire_dept'), true);
+  const eg = computeBlindEgressRoute(fDemo.xrayPlan, 'in', ['exit']);
+  assert.ok(eg.ok && !eg.pathNodeIds.includes('haz') && eg.steps.length >= 2);
+  const xPlanXss = { ...fDemo.xrayPlan, floorLabel: '<script>alert(3)</script>همکف' };
+  assert.ok(!buildXRayFloorSvg(xPlanXss, eg.pathNodeIds).includes('<script>alert(3)</script>'));
+
+  console.log('✓ clientMigrations, crisisMode, whatIfSandbox, hotspotDigest, BOQ v4, furnitureAssets, tow/crane, urbanStructures, scheduledEvents, teamAccess, emergencyOverrides, liveNavSync, fastReroute, CD, CE, CF, CG, CH & Phase CI fire/EVP/X-Ray OK');
 })();
 `,
     );

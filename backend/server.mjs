@@ -61,6 +61,7 @@ const memStore = {
   emergencyOverrides: [],
   permitCases: [],
   propertyDossiers: [],
+  fireIncidents: [],
   usedTreasuryRefs: new Set(),
   usedReceiptHashes: new Set(),
   usedPhotoHashes: new Set(),
@@ -391,7 +392,7 @@ const server = http.createServer(async (req, res) => {
     return sendJson(res, 200, {
       ready: true,
       storage: storage.health(),
-      schemaVersion: '0006_property_violations',
+      schemaVersion: '0007_fire_dispatch',
       maxBodyBytes: MAX_BODY_BYTES,
     });
   }
@@ -1749,6 +1750,71 @@ const server = http.createServer(async (req, res) => {
         detail: `ثبت تخلف ${vRec.category} (${stage}) روی ${prop.renovationCode}`,
       });
       return sendJson(res, 201, { ok: true, violation: vRec, repeatCount: priorEnc + 1 }, {}, req);
+    }
+
+    // Phase CI: Fire Dispatch, Live Signal Preemption (EVP) Telemetry & SSE Push
+    if (url.pathname === '/api/fire-incidents' && req.method === 'GET') {
+      const list = memStore.fireIncidents.filter((x) => x.tenantId === tenantId);
+      return sendJson(res, 200, { tenantId, count: list.length, items: list });
+    }
+
+    if (url.pathname === '/api/fire-incidents' && req.method === 'POST') {
+      const body = await readBody(req);
+      if (!body?.edgeId || !body?.kind) {
+        return sendJson(res, 400, { error: 'edgeId and kind are required' }, {}, req);
+      }
+      const reporterCount = Math.max(1, Number(body.reporterCount ?? 1));
+      const status = body.dispatcherConfirmed || body.hasPhotoEvidence || reporterCount >= 2 ? 'confirmed_p0' : 'preliminary';
+      const rec = {
+        id: String(body.id ?? `fire_${crypto.randomBytes(4).toString('hex')}`),
+        tenantId,
+        kind: String(body.kind),
+        edgeId: String(body.edgeId),
+        renovationCode: body.renovationCode ? String(body.renovationCode) : null,
+        status,
+        reporterCount,
+        etaSec: body.etaSec ? Number(body.etaSec) : null,
+        xrayAccessActive: status === 'confirmed_p0',
+        createdAtIso: new Date().toISOString(),
+      };
+      memStore.fireIncidents.unshift(rec);
+      pushAudit({
+        tenantId,
+        severity: status === 'confirmed_p0' ? 'security' : 'info',
+        category: 'admin',
+        action: 'fire_incident_created',
+        actorRole: roleId,
+        ipAddr,
+        detail: `ثبت حادثه حریق ${rec.id} (${status}) روی معبر ${rec.edgeId}`,
+      });
+      if (status === 'confirmed_p0') {
+        broadcastLiveEvent({
+          kind: 'emergency_applied',
+          edgeIds: [rec.edgeId],
+          priority: 'P0',
+          confidential: false,
+          message: 'خودروی آتش‌نشانی در مسیر است — لطفاً راه را به سمت راست باز کنید.',
+        });
+      }
+      return sendJson(res, 201, { ok: true, item: rec }, {}, req);
+    }
+
+    const fireCloseMatch = url.pathname.match(/^\/api\/fire-incidents\/([^/]+)\/close$/);
+    if (fireCloseMatch && req.method === 'POST') {
+      const rec = memStore.fireIncidents.find((x) => x.id === fireCloseMatch[1] && x.tenantId === tenantId);
+      if (!rec) return sendJson(res, 404, { error: 'Fire incident not found' }, {}, req);
+      rec.status = 'closed';
+      rec.xrayAccessActive = false;
+      pushAudit({
+        tenantId,
+        severity: 'info',
+        category: 'admin',
+        action: 'fire_incident_closed',
+        actorRole: roleId,
+        ipAddr,
+        detail: `پایان عملیات حریق ${rec.id} و ابطال دسترسی موقت X-Ray`,
+      });
+      return sendJson(res, 200, { ok: true, item: rec }, {}, req);
     }
 
     return sendJson(res, 404, { error: 'Not found', path: url.pathname });

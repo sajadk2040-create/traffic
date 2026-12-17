@@ -46,6 +46,7 @@ import {
 } from '../sim/scheduledEvents';
 import { JalaliSchedulePicker } from './JalaliSchedulePicker';
 import { MaterialsDrainageTab } from './MaterialsDrainageTab';
+import { FireResponseTab } from './FireResponseTab';
 import {
   listAllParkingFacilities,
   seedDemoParkingLots,
@@ -111,7 +112,7 @@ export const UrbanFrictionModal: React.FC<UrbanFrictionModalProps> = ({
   onClearPickedParkingPoint,
   onToast,
 }) => {
-  const [tab, setTab] = useState<'cases' | 'crowd' | 'audit' | 'parking' | 'tow_crane' | 'events' | 'materials_drainage'>('cases');
+  const [tab, setTab] = useState<'cases' | 'crowd' | 'audit' | 'parking' | 'tow_crane' | 'events' | 'materials_drainage' | 'fire_dispatch'>('cases');
   const [editingEventId, setEditingEventId] = useState<string | null>(null);
   const [emgKind, setEmgKind] = useState<EmergencyOverrideKind>('urgent_excavation');
   const [emgTitle, setEmgTitle] = useState('');
@@ -380,6 +381,7 @@ export const UrbanFrictionModal: React.FC<UrbanFrictionModalProps> = ({
               { id: 'tow_crane' as const, label: `🏗️ جرثقیل و توقیفگاه (${towRecords.length})` },
               { id: 'events' as const, label: `📅 مناسبت‌ها و بازارها (${(net.scheduledEvents ?? []).length})` },
               { id: 'materials_drainage' as const, label: `🧱 متریال و زهکشی (${(net.drainageChannels ?? []).length})` },
+              { id: 'fire_dispatch' as const, label: '🚒 اطفاء حریق و X-Ray' },
             ].map((t) => (
               <button
                 key={t.id}
@@ -1640,6 +1642,15 @@ export const UrbanFrictionModal: React.FC<UrbanFrictionModalProps> = ({
               edgeIds={edgeIds}
               onUpdateNetwork={onUpdateNetwork}
               onFocusEdge={onFocusEdge}
+              onToast={onToast}
+            />
+          )}
+
+          {tab === 'fire_dispatch' && (
+            <FireResponseTab
+              net={net}
+              edgeIds={edgeIds}
+              onSpawnEmergency={onSpawnEmergency}
               onToast={onToast}
             />
           )}
