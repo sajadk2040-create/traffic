@@ -74,6 +74,7 @@ import {
   snapPointToEdge,
   type GpsProbeSample,
 } from '../sim/liveTraffic';
+import { NavigatorNeshanOverlays } from './NavigatorNeshanOverlays';
 import {
   getHazardRepeatIntervalMs,
   isShortChimeHazard,
@@ -1231,6 +1232,29 @@ export const DriverNavigatorModal: React.FC<DriverNavigatorModalProps> = ({
               <span className="truncate flex-1 text-center">{progState.upcomingHazard.label}</span>
               <span className="w-6 h-6 rounded-full bg-amber-400 text-slate-950 flex items-center justify-center text-xs shrink-0">!</span>
             </div>
+          )}
+
+          {/* Phase CG: Neshan-style Highway Amenities Strip, Safety-Gated Geo-Ads, 5-Mode Selector, 3x3 Report Grid, Offline Packs & Share */}
+          {activeRoute && (
+            <NavigatorNeshanOverlays
+              routePoints={activeRoute.points}
+              routeLengthM={activeRoute.distanceM}
+              progressedM={progState?.traveledM ?? 0}
+              speedKmh={lastSpeedKmh ?? 0}
+              nextManeuverDistM={progState?.nextTurnDistM ?? 999}
+              hasActiveHazard={Boolean(progState?.upcomingHazard)}
+              onAddWaypoint={(pt, name) => {
+                setStops((prev) =>
+                  prev.length >= 2
+                    ? [...prev.slice(0, prev.length - 1), { label: name, x: pt.x, y: pt.y }, prev[prev.length - 1]]
+                    : [...prev, { label: name, x: pt.x, y: pt.y }],
+                );
+              }}
+              onQuickReport={(_rid, label) => {
+                onToast?.(`گزارش «${label}» ثبت شد`);
+              }}
+              onToast={onToast}
+            />
           )}
 
           {/* Side Floating Compass ('شمال') + Quick Report ('+') */}

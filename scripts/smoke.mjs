@@ -442,6 +442,7 @@ import { compareMaterialVariants, computeMaterialVariantEstimate } from '${path.
 import { buildDrainageCrossSectionSvg, buildDrainagePrintHtml, estimateDrainageChannelBoq, evaluateDrainageHydraulics } from '${path.join(ROOT, 'src/sim/drainageDesigner.ts')}';
 import { advanceReferralStep, assignBlindRestorationInspector, awardThreeEnvelopeTender, buildCitizenSewerPermitCase, buildPermitCertificatePrintHtml, detectDigOnceConflicts, deterministicHex64, evaluateRestorationApprovalGuard, exportPermitCasesCsv, readPermitCaseForAgency, reserveBudgetLine, verifyAgencyFeePayment, verifyCaseAuditChain } from '${path.join(ROOT, 'src/sim/interAgencyWorkflow.ts')}';
 import { buildCivilReportPrintHtml, buildClosuresFromWbs, buildSCurveSvg, buildUrbanRoadRehabProject, computeCpmSchedule, computeEarnedValueAndSCurve, exportWbsCsv } from '${path.join(ROOT, 'src/sim/civilProject.ts')}';
+import { buildDemoShirazHighwayAmenities, buildShareLinks, computeAdCampaignQuote, evaluateAdEligibility, isIntercityRoute, projectHighwayAmenities } from '${path.join(ROOT, 'src/sim/navigatorEnhancements.ts')}';
 import { auditUrbanStructure, buildTowReceiptPrintHtml, createTowAwayCase, estimateCraneOperation, lookupImpoundedCarByPlate } from '${path.join(ROOT, 'src/sim/urbanStructures.ts')}';
 
 function memStore() {
@@ -869,7 +870,30 @@ function memStore() {
   assert.ok(buildSCurveSvg(evm, cpm.totalDurationDays).includes('polyline'));
   assert.ok(exportWbsCsv(civProj, cpm).includes('بحرانی'));
 
-  console.log('✓ clientMigrations, crisisMode, whatIfSandbox, hotspotDigest, BOQ v4, furnitureAssets, tow/crane, urbanStructures, scheduledEvents, teamAccess, emergencyOverrides, liveNavSync, fastReroute, Phase CD, Phase CE & Phase CF civil/CPM/EVM OK');
+  // Phase CG: Highway Amenities Strip projection + Safety-Gated Geo-Ads (5 hard gates) + Quote + Share Links
+  const pts = [{ x: 0, y: 0 }, { x: 1000, y: 0 }, { x: 3000, y: 0 }];
+  assert.equal(isIntercityRoute(12_500), true);
+  assert.equal(isIntercityRoute(2_500), false);
+  const demoAm = buildDemoShirazHighwayAmenities(pts);
+  const projAm = projectHighwayAmenities(pts, demoAm, { maxLateralM: 400, progressedM: 100 });
+  assert.ok(projAm.length >= 4 && projAm[0].distanceAheadM < projAm[projAm.length - 1].distanceAheadM);
+  const farAm = [{ id: 'far', kind: 'fuel' as const, name: 'دور', x: 1000, y: 900, open24h: true, rating: 4, corridorName: '' }];
+  assert.equal(projectHighwayAmenities(pts, farAm, { maxLateralM: 400 }).length, 0);
+  // Ads hard safety gates
+  const baseAd = { speedKmh: 0, stoppedDwellMs: 4000, currentlyVisible: false, nextManeuverDistM: 300, hasActiveHazard: false, hasEmergencyP0P1: false, msSinceLastAd: 200_000, adsShownInTrip: 1, userDismissed: false };
+  assert.equal(evaluateAdEligibility(baseAd).allowed, true);
+  assert.equal(evaluateAdEligibility({ ...baseAd, speedKmh: 15 }).allowed, false);
+  assert.equal(evaluateAdEligibility({ ...baseAd, currentlyVisible: true, speedKmh: 14 }).fadeOutMs < 300, true);
+  assert.equal(evaluateAdEligibility({ ...baseAd, stoppedDwellMs: 1500 }).allowed, false);
+  assert.equal(evaluateAdEligibility({ ...baseAd, nextManeuverDistM: 120 }).allowed, false);
+  assert.equal(evaluateAdEligibility({ ...baseAd, hasEmergencyP0P1: true }).allowed, false);
+  assert.equal(evaluateAdEligibility({ ...baseAd, msSinceLastAd: 60_000 }).allowed, false);
+  assert.equal(evaluateAdEligibility({ ...baseAd, adsShownInTrip: 4 }).allowed, false);
+  const adQuote = computeAdCampaignQuote({ billingModel: 'CPM', rateToman: 40_000, bundleWithLedBillboard: true }, 10_000);
+  assert.equal(adQuote.netToman, 340_000);
+  assert.ok(buildShareLinks('تست', 29.6, 52.5).snappUrl.includes('dest_lat=29.60000'));
+
+  console.log('✓ clientMigrations, crisisMode, whatIfSandbox, hotspotDigest, BOQ v4, furnitureAssets, tow/crane, urbanStructures, scheduledEvents, teamAccess, emergencyOverrides, liveNavSync, fastReroute, CD, CE, CF & Phase CG navigator OK');
 })();
 `,
     );
