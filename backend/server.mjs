@@ -321,6 +321,29 @@ function extractContext(req) {
   return { tenantId: 'tenant_shiraz', roleId: 'guest', aud: 'public_guest', sessionId: null, authSource: 'none', ipAddr, authOk: false };
 }
 
+// Phase CB: Zero-dep Server-Sent Events (SSE) Live Push Hub for Citizen Navigators
+const sseClients = new Set();
+let liveSeq = 0;
+function broadcastLiveEvent(evt) {
+  liveSeq += 1;
+  const payload = JSON.stringify({
+    id: `srv_${Date.now().toString(36)}_${liveSeq}`,
+    rev: liveSeq,
+    atIso: new Date().toISOString(),
+    ...evt,
+    message: evt.confidential
+      ? 'محدودیت موقت ترافیکی — مسیر جایگزین در مسیریاب فعال است.'
+      : evt.message,
+  });
+  for (const clientRes of sseClients) {
+    try {
+      clientRes.write(`data: ${payload}\n\n`);
+    } catch {
+      sseClients.delete(clientRes);
+    }
+  }
+}
+
 const server = http.createServer(async (req, res) => {
   metricsState.httpRequestsTotal += 1;
   res.on('finish', () => {
@@ -1417,6 +1440,19 @@ const server = http.createServer(async (req, res) => {
       return sendJson(res, 200, { ok: true, removedId: removed.id }, {}, req);
     }
 
+    if (url.pathname === '/api/live-events' && req.method === 'GET') {
+      res.writeHead(200, {
+        'Content-Type': 'text/event-stream; charset=utf-8',
+        'Cache-Control': 'no-cache, no-transform',
+        Connection: 'keep-alive',
+        'X-Accel-Buffering': 'no',
+      });
+      res.write(': connected\n\n');
+      sseClients.add(res);
+      req.on('close', () => { sseClients.delete(res); });
+      return;
+    }
+
     // Phase CA: Unplanned Emergency Overrides, Temporary Detours & Atomic Rollback APIs
     if (url.pathname === '/api/emergency-overrides' && req.method === 'GET') {
       const canSeeSecret = ANPR_ALLOWED_ROLES.has(roleId) || roleId === 'deputy' || roleId === 'super_admin';
@@ -1448,6 +1484,13 @@ const server = http.createServer(async (req, res) => {
         actorRole: roleId,
         ipAddr,
         detail: `اعمال انسداد اضطراری ${rec.id} (${rec.kind}) روی ${rec.closedEdgeIds.length} معبر`,
+      });
+      broadcastLiveEvent({
+        kind: 'emergency_applied',
+        edgeIds: rec.closedEdgeIds,
+        priority: rec.priority ?? 'P1',
+        confidential: Boolean(rec.confidential || rec.kind === 'security_assembly'),
+        message: `انسداد فوری روی ${rec.closedEdgeIds.length} معبر: ${rec.title ?? rec.kind}`,
       });
       return sendJson(res, 201, { ok: true, item: rec }, {}, req);
     }
@@ -1486,6 +1529,13 @@ const server = http.createServer(async (req, res) => {
         actorRole: roleId,
         ipAddr,
         detail: `بازگشت اتمیک انسداد اضطراری ${rec.id} و بازگشایی معابر`,
+      });
+      broadcastLiveEvent({
+        kind: 'emergency_reverted',
+        edgeIds: rec.closedEdgeIds ?? [],
+        priority: 'P1',
+        confidential: false,
+        message: 'محدودیت موقت پایان یافت و مسیر بازگشایی شد.',
       });
       return sendJson(res, 200, { ok: true, item: rec }, {}, req);
     }

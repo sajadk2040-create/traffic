@@ -402,3 +402,75 @@ export function estimateWorkZoneEquipment(input: {
     estimatedCostToman,
   };
 }
+
+function escapePermitHtml(raw: string): string {
+  return String(raw)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+const TASK_LABEL: Record<WorkZoneTaskKind, string> = {
+  excavation_trench: 'حفاری و ترانشه تأسیسات',
+  asphalt_paving: 'روکش و لکه‌گیری آسفالت',
+  road_painting: 'خط‌کشی و رنگ‌آمیزی ترافیکی',
+  utility_manhole: 'عملیات دریچه و کابل',
+};
+
+/** XSS-safe RTL printable Work-Zone / Excavation Safety Permit & Handover Checklist */
+export function buildWorkZonePermitPrintHtml(
+  est: WorkZoneEquipmentEstimate,
+  meta: { streetName: string; contractorName?: string; permitCode?: string },
+): string {
+  const code = escapePermitHtml(meta.permitCode ?? `WZ-${Date.now().toString(36).toUpperCase()}`);
+  const street = escapePermitHtml(meta.streetName || 'معبر انتخاب‌شده');
+  const contractor = escapePermitHtml(meta.contractorName || 'پیمانکار مجاز شهرداری / تأسیسات');
+  const issuedAt = escapePermitHtml(new Date().toLocaleString('fa-IR'));
+  return `<!doctype html><html lang="fa" dir="rtl"><head><meta charset="utf-8"><title>مجوز ایمنی کارگاه ${code}</title>
+<style>
+  body{font-family:Vazirmatn,Tahoma,sans-serif;padding:24px;color:#0f172a;line-height:1.7}
+  h1{margin:0 0 6px;font-size:18px;border-bottom:2px solid #0f172a;padding-bottom:6px}
+  .meta{display:grid;grid-template-columns:repeat(2,1fr);gap:6px;background:#f8fafc;border:1px solid #cbd5e1;padding:10px;border-radius:8px;font-size:12px;margin:12px 0}
+  table{width:100%;border-collapse:collapse;font-size:12px;margin:12px 0}
+  th,td{border:1px solid #94a3b8;padding:6px 8px;text-align:right}
+  th{background:#e2e8f0}
+  .chk{list-style:none;padding:0;font-size:12px}.chk li{margin:4px 0}
+  .sign{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-top:28px;font-size:11px;text-align:center}
+  .box{border-top:1px dashed #334155;padding-top:6px;margin-top:34px}
+  @media print{button{display:none}}
+</style></head><body>
+<h1>برگه مجوز ایمنی کارگاه و تحویل تجهیزات ترافیکی (${code})</h1>
+<div class="meta">
+  <div><b>معبر:</b> ${street}</div>
+  <div><b>نوع عملیات:</b> ${escapePermitHtml(TASK_LABEL[est.taskKind])}</div>
+  <div><b>مجری / پیمانکار:</b> ${contractor}</div>
+  <div><b>زمان صدور:</b> ${issuedAt}</div>
+  <div><b>ابعاد:</b> طول ${est.lengthM}m × عرض ${est.widthM}m</div>
+  <div><b>سرعت مجاز معبر:</b> ${est.approachSpeedKmh} km/h · مدت: ${est.durationDays} روز ${est.isNightWork ? '(شبانه)' : '(روزانه)'}</div>
+</div>
+<table><thead><tr><th>شرح تجهیز / شاخص ایمنی</th><th>مقدار الزامی</th><th>ضابطه محاسبه</th></tr></thead><tbody>
+  <tr><td>طول تیپر انتقال (Taper)</td><td>${est.taperLengthM} متر</td><td>استاندارد سرعت ${est.approachSpeedKmh} km/h</td></tr>
+  <tr><td>بافر طولی ایمنی (Buffer)</td><td>${est.bufferLengthM} متر</td><td>فضای خالی ایمنی بین مخروط و کارگران</td></tr>
+  <tr><td>نیوجرسی ۲ متری</td><td>${est.newJerseyBarriers} عدد</td><td>محصورسازی پیرامون کارگاه</td></tr>
+  <tr><td>مخروط ترافیکی شبرنگ</td><td>${est.trafficCones} عدد</td><td>هر ۳متر روی تیپر / هر ۶متر روی بدنه</td></tr>
+  <tr><td>چراغ چشمک‌زن خورشیدی</td><td>${est.flashingBeacons} عدد</td><td>الزامی در کار شبانه و بالای ۱ روز</td></tr>
+  <tr><td>تابلو پیش‌آگاهی و جهت انحراف</td><td>${est.advanceWarningSigns + est.detourDirectionSigns} عدد</td><td>نصب در ۵۰/۱۰۰/۲۰۰ متری قبل از گودال</td></tr>
+  <tr><td>پرچم‌دار / راهبر ایمنی در شیفت</td><td>${est.flaggersPerShift} نفر</td><td>کنترل جریان و عبور عابر</td></tr>
+  <tr><td>رنگ موقت و ترمیم آسفالت</td><td>${est.estimatedPaintLiters} لیتر / ${est.restorationAsphaltTons} تن</td><td>اعاده به وضع سابق</td></tr>
+  <tr><td><b>برآورد کل هزینه تجهیز و عملیات</b></td><td colspan="2"><b>${est.estimatedCostToman.toLocaleString('fa-IR')} تومان</b></td></tr>
+</tbody></table>
+<ul class="chk">
+  <li>☐ عکس نصب کامل نیوجرسی و مخروط‌های تیپر قبل از شروع حفاری بارگذاری شد.</li>
+  <li>☐ حداقل عرض کریدور امدادی ۳.۵ متر یا مسیر انحراف رسمی بررسی و تأیید شد.</li>
+  <li>☐ چراغ چشمک‌زن شبانه، جلیقه شبرنگ کارگران و پاکسازی نهایی پس از پایان تعهد شد.</li>
+</ul>
+<div class="sign">
+  <div class="box">امضای نماینده پیمانکار</div>
+  <div class="box">تأیید اداره‌کل ایمنی و ترافیک</div>
+  <div class="box">تأیید پلیس راهور / مرکز کنترل</div>
+</div>
+<p style="margin-top:16px"><button onclick="window.print()">چاپ مجوز</button></p>
+</body></html>`;
+}

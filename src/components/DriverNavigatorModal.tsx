@@ -145,6 +145,10 @@ import {
 } from '../sim/smartParking';
 import { detectActiveCrisisSnapshot } from '../sim/crisisMode';
 import {
+  subscribeLiveNavEvents,
+  type LiveNavChangeEvent,
+} from '../sim/liveNavSync';
+import {
   buildTowReceiptPrintHtml,
   lookupImpoundedCarByPlate,
   type TowAwayRecord,
@@ -319,6 +323,16 @@ export const DriverNavigatorModal: React.FC<DriverNavigatorModalProps> = ({
   const [towLookupPlate, setTowLookupPlate] = useState('');
   const [towLookupResults, setTowLookupResults] = useState<TowAwayRecord[]>([]);
   const [towLookupDone, setTowLookupDone] = useState(false);
+  const [liveAlert, setLiveAlert] = useState<LiveNavChangeEvent | null>(null);
+
+  // Phase CB: Real-time live sync subscription (BroadcastChannel <5ms + SSE /api/live-events)
+  useEffect(() => {
+    if (!open) return;
+    return subscribeLiveNavEvents((evt) => {
+      setLiveAlert(evt);
+      onToast?.(`⚡ به‌روزرسانی زنده: ${evt.message}`);
+    });
+  }, [open, onToast]);
 
   // Phase BO: Reconcile credit wallet from backend API when available (graceful offline fallback)
   useEffect(() => {
@@ -1291,6 +1305,14 @@ export const DriverNavigatorModal: React.FC<DriverNavigatorModalProps> = ({
     >
       <div className={`w-full max-w-md max-h-[93vh] flex flex-col rounded-3xl shadow-2xl border overflow-hidden ${shellCls}`}>
         {/* Top Cockpit Header */}
+        {liveAlert && (
+          <div className="px-3 py-1.5 bg-amber-500 text-slate-950 text-[10px] font-extrabold flex items-center justify-between gap-2 shrink-0">
+            <span className="truncate">⚡ {liveAlert.message}</span>
+            <button onClick={() => setLiveAlert(null)} className="px-1.5 py-0.5 rounded bg-slate-950/15 text-[9px] shrink-0">
+              بستن
+            </button>
+          </div>
+        )}
         <div className={`flex items-center justify-between px-3 py-2.5 border-b shrink-0 ${nightTheme ? 'border-slate-800 bg-slate-900/70' : 'border-slate-200 bg-slate-50'}`}>
           <div className="flex items-center gap-2 min-w-0">
             <div className="w-8 h-8 rounded-2xl bg-gradient-to-br from-sky-500 to-emerald-500 flex items-center justify-center text-white shadow shrink-0">
