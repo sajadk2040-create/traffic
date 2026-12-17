@@ -33,8 +33,8 @@ export const NAV_AUDIO_CUES: Record<NavAudioCue, { url: string; label: string }>
   roundabout_2: { url: '/audio/nav/roundabout_2.mp3?v=5', label: 'میدان: دومین خروجی' },
   roundabout_3: { url: '/audio/nav/roundabout_3.mp3?v=5', label: 'میدان: سومین خروجی' },
   roundabout_4: { url: '/audio/nav/roundabout_4.mp3?v=5', label: 'میدان: چهارمین خروجی' },
-  then_right: { url: '/audio/nav/then_right.mp3?v=11', label: 'سپس به راست برانید' },
-  then_left: { url: '/audio/nav/then_left.mp3?v=11', label: 'سپس به چپ برانید' },
+  then_right: { url: '/audio/nav/then_right.mp3?v=11', label: 'سپس به راست بپیچید' },
+  then_left: { url: '/audio/nav/then_left.mp3?v=11', label: 'سپس به چپ بپیچید' },
   then_uturn: { url: '/audio/nav/then_uturn.mp3?v=11', label: 'سپس دور بزنید' },
   then_straight: { url: '/audio/nav/then_straight.mp3?v=11', label: 'سپس مستقیم ادامه دهید' },
   speed_cam: { url: '/audio/nav/speed_cam.mp3?v=5', label: 'دوربین کنترل سرعت' },
@@ -107,7 +107,7 @@ const WARM_V11_CUES = new Set<NavAudioCue>([
   'arrive',
 ]);
 
-const WARM_V12_CUES = new Set<NavAudioCue>([
+const WARM_V13_CUES = new Set<NavAudioCue>([
   'then_right',
   'then_left',
   'then_uturn',
@@ -135,7 +135,7 @@ export function saveVoicePack(pack: VoicePackId): VoicePackId {
 export function resolveNavCueUrl(cue: NavAudioCue, pack: VoicePackId = 'news'): string {
   const base = NAV_AUDIO_CUES[cue]?.url ?? '';
   if (pack === 'warm' && WARM_PACK_READY_CUES.has(cue)) {
-    const v = WARM_V12_CUES.has(cue) ? 12 : WARM_V11_CUES.has(cue) ? 11 : 10;
+    const v = WARM_V13_CUES.has(cue) ? 13 : WARM_V11_CUES.has(cue) ? 11 : 10;
     return `/audio/nav_warm/${cue}.mp3?v=${v}`;
   }
   return base;
