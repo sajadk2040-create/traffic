@@ -1,3 +1,4 @@
+import type { EmergencyOverrideRecord } from './emergencyOverrides';
 import type { ScheduledTrafficEvent } from './scheduledEvents';
 import type { UrbanStructureAsset } from './urbanStructures';
 
@@ -1200,6 +1201,8 @@ export interface ShirazNetwork {
   urbanStructures?: UrbanStructureAsset[];
   /** Phase BY: scheduled recurring & ceremonial traffic events (markets, Friday prayer, Muharram, Eid, Nowruz) */
   scheduledEvents?: ScheduledTrafficEvent[];
+  /** Phase CA: unplanned emergency closures, temporary detours & atomic rollback snapshots */
+  emergencyOverrides?: EmergencyOverrideRecord[];
   /** Phase AD: Transit line inspectors, freight restriction zones, loading bays, digital permits & random pull-overs */
   inspectionPosts?: Record<string, InspectionPost>;
   inspectionReports?: InspectionReport[];

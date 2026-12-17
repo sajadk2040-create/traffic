@@ -1,3 +1,4 @@
+import { EMERGENCY_KIND_META, formatEmergencyVmsMessage } from '../sim/emergencyOverrides';
 import { EVENT_ARCHETYPE_META, evaluateEventAtDate } from '../sim/scheduledEvents';
 import { listAllParkingFacilities, loadParkedCarSpot, type SavedParkedCar } from '../sim/smartParking';
 import { buildNetworkPoiCatalog, POI_CATEGORY_META } from '../sim/navigatorPois';
@@ -4618,11 +4619,46 @@ export class ShirazCanvasRenderer {
         0,
       );
       const nowEvalDate = new Date();
+      const activeEmergencies = (net.emergencyOverrides ?? []).filter((ov) => ov.status !== 'reverted');
+      const liveEmergencyVmsMsg = activeEmergencies[0] ? formatEmergencyVmsMessage(activeEmergencies[0]) : '';
       const activeSchedStates = (net.scheduledEvents ?? [])
         .filter((ev) => ev.approvalState === 'published')
         .map((ev) => ({ ev, st: evaluateEventAtDate(ev, nowEvalDate) }))
         .filter((x) => x.st.phase !== 'inactive');
-      const liveEventVmsMsg = activeSchedStates[0]?.st.vmsMessage ?? '';
+      const liveEventVmsMsg = liveEmergencyVmsMsg || activeSchedStates[0]?.st.vmsMessage || '';
+
+      // Phase CA: Draw active emergency closures (solid red/purple) & suggested temporary detours (amber dashed)
+      for (const ov of activeEmergencies) {
+        const metaOv = EMERGENCY_KIND_META[ov.kind];
+        for (const eid of ov.closedEdgeIds) {
+          const eOv = net.edges[eid];
+          const cOv = eOv ? getEdgeCurve(eOv, net.nodes) : null;
+          if (!eOv || !cOv) continue;
+          ctx.save();
+          ctx.strokeStyle = ov.status === 'staged_reopen' ? '#d97706' : metaOv.color;
+          ctx.globalAlpha = 0.85;
+          ctx.lineWidth = Math.max(5, getEdgeTotalWidth(eOv) * 0.72);
+          ctx.beginPath();
+          ctx.moveTo(cOv.p0.x, cOv.p0.y);
+          ctx.quadraticCurveTo(cOv.p1.x, cOv.p1.y, cOv.p2.x, cOv.p2.y);
+          ctx.stroke();
+          ctx.restore();
+        }
+        for (const eid of ov.detourEdgeIds) {
+          const eDet = net.edges[eid];
+          const cDet = eDet ? getEdgeCurve(eDet, net.nodes) : null;
+          if (!eDet || !cDet) continue;
+          ctx.save();
+          ctx.strokeStyle = '#f59e0b';
+          ctx.lineWidth = Math.max(3, getEdgeTotalWidth(eDet) * 0.45);
+          ctx.setLineDash([7 * inv, 4 * inv]);
+          ctx.beginPath();
+          ctx.moveTo(cDet.p0.x, cDet.p0.y);
+          ctx.quadraticCurveTo(cDet.p1.x, cDet.p1.y, cDet.p2.x, cDet.p2.y);
+          ctx.stroke();
+          ctx.restore();
+        }
+      }
 
       // Phase BY: Draw active/pre-clear scheduled traffic event overlays on map
       for (const { ev, st } of activeSchedStates) {

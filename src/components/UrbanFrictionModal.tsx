@@ -21,6 +21,17 @@ import {
 } from '../sim/urbanFriction';
 import { CROWD_CATEGORY_META } from '../sim/crowdReports';
 import {
+  EMERGENCY_KIND_META,
+  applyEmergencyOverride,
+  estimateWorkZoneEquipment,
+  extendEmergencyOverride,
+  formatEmergencyVmsMessage,
+  revertEmergencyOverride,
+  stageReopenEmergencyOverride,
+  type EmergencyOverrideKind,
+  type WorkZoneTaskKind,
+} from '../sim/emergencyOverrides';
+import {
   EVENT_ARCHETYPE_META,
   buildEventPreset,
   checkScheduledEventConflicts,
@@ -99,6 +110,16 @@ export const UrbanFrictionModal: React.FC<UrbanFrictionModalProps> = ({
 }) => {
   const [tab, setTab] = useState<'cases' | 'crowd' | 'audit' | 'parking' | 'tow_crane' | 'events'>('cases');
   const [editingEventId, setEditingEventId] = useState<string | null>(null);
+  const [emgKind, setEmgKind] = useState<EmergencyOverrideKind>('urgent_excavation');
+  const [emgTitle, setEmgTitle] = useState('');
+  const [emgEdgeId, setEmgEdgeId] = useState('');
+  const [emgHours, setEmgHours] = useState(6);
+  const [wzTask, setWzTask] = useState<WorkZoneTaskKind>('excavation_trench');
+  const [wzLenM, setWzLenM] = useState(50);
+  const [wzWidthM, setWzWidthM] = useState(3.5);
+  const [wzSpeedKmh, setWzSpeedKmh] = useState(60);
+  const [wzDays, setWzDays] = useState(3);
+  const [wzNight, setWzNight] = useState(true);
   const [hour, setHour] = useState(18);
   const edgeIds = useMemo(() => Object.keys(net.edges), [net.edges]);
 
@@ -1205,6 +1226,151 @@ export const UrbanFrictionModal: React.FC<UrbanFrictionModalProps> = ({
 
             return (
               <div className="space-y-3 text-xs">
+                {/* Phase CA: Unplanned Emergency Override, Temporary Detour & Atomic Rollback */}
+                {(() => {
+                  const overrides = net.emergencyOverrides ?? [];
+                  const wzEst = estimateWorkZoneEquipment({
+                    taskKind: wzTask,
+                    lengthM: wzLenM,
+                    widthM: wzWidthM,
+                    approachSpeedKmh: wzSpeedKmh,
+                    durationDays: wzDays,
+                    isNightWork: wzNight,
+                  });
+                  return (
+                    <div className="rounded-xl border border-rose-200 bg-rose-50/40 p-3 space-y-2.5">
+                      <div className="font-extrabold text-rose-950">
+                        ⚡ انسداد پیش‌بینی‌نشده / حادثه فوری، مسیر موقت و بازگشت اتمیک به حالت قبل ({overrides.filter((x) => x.status !== 'reverted').length} فعال)
+                      </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-5 gap-1.5 text-[10px]">
+                        <select value={emgKind} onChange={(e) => setEmgKind(e.target.value as EmergencyOverrideKind)} className="rounded-lg border border-slate-300 bg-white px-2 py-1.5 font-bold">
+                          {(Object.keys(EMERGENCY_KIND_META) as EmergencyOverrideKind[]).map((k) => (
+                            <option key={k} value={k}>{EMERGENCY_KIND_META[k].label}</option>
+                          ))}
+                        </select>
+                        <select value={emgEdgeId || edgeIds[0] || ''} onChange={(e) => setEmgEdgeId(e.target.value)} className="rounded-lg border border-slate-300 bg-white px-2 py-1.5">
+                          {edgeIds.slice(0, 60).map((eid) => (
+                            <option key={eid} value={eid}>{net.edges[eid]?.name || eid}</option>
+                          ))}
+                        </select>
+                        <input value={emgTitle} onChange={(e) => setEmgTitle(e.target.value)} placeholder="شرح کوتاه (در حالت امنیتی مخفی)" className="rounded-lg border border-slate-300 bg-white px-2 py-1.5" />
+                        <label className="flex items-center gap-1 bg-white rounded-lg border border-slate-300 px-2 py-1 font-bold">
+                          مدت (ساعت):
+                          <input type="number" min={1} max={168} value={emgHours} onChange={(e) => setEmgHours(Math.max(1, Number(e.target.value) || 2))} className="w-12 text-center outline-none" />
+                        </label>
+                        <button
+                          onClick={() => {
+                            const target = emgEdgeId || edgeIds[0];
+                            if (!target) return;
+                            let createdId = '';
+                            let payload: Record<string, unknown> = {};
+                            onUpdateNetwork((d) => {
+                              const rec = applyEmergencyOverride(d, {
+                                kind: emgKind,
+                                title: emgTitle || EMERGENCY_KIND_META[emgKind].label,
+                                closedEdgeIds: [target],
+                                durationHours: emgHours,
+                                workLengthM: wzLenM,
+                              });
+                              createdId = rec.id;
+                              payload = { ...rec };
+                            }, true);
+                            fetch('/api/emergency-overrides', {
+                              method: 'POST',
+                              headers: { 'Content-Type': 'application/json' },
+                              body: JSON.stringify(payload),
+                            }).catch(() => {});
+                            setEmgTitle('');
+                            onToast(`انسداد فوری ثبت شد (${createdId}) — مسیر جایگزین و اسنپ‌شات بازگشت فعال است`, 'ok');
+                          }}
+                          className="rounded-lg bg-rose-700 hover:bg-rose-800 text-white font-bold px-2 py-1.5"
+                        >
+                          اعمال انسداد فوری
+                        </button>
+                      </div>
+
+                      {overrides.slice(0, 4).map((ov) => (
+                        <div key={ov.id} className="rounded-lg bg-white border border-rose-200 p-2 flex flex-wrap items-center justify-between gap-2 text-[10px]">
+                          <div className="min-w-0">
+                            <div className="font-extrabold text-slate-900">
+                              <span className="px-1.5 py-0.5 rounded text-white text-[9px] ml-1" style={{ backgroundColor: EMERGENCY_KIND_META[ov.kind].color }}>{ov.priority}</span>
+                              {ov.title}
+                              {ov.confidential && <span className="mr-1 px-1 rounded bg-purple-100 text-purple-900 text-[9px]">علت محرمانه در VMS</span>}
+                            </div>
+                            <div className="text-slate-600 mt-0.5">
+                              وضعیت: <b>{ov.status === 'active' ? 'مسدود' : ov.status === 'staged_reopen' ? 'بازگشایی مرحله‌ای' : 'بازگردانده‌شده به حالت قبل'}</b>
+                              {' · '}معابر جایگزین: <b>{ov.detourEdgeIds.length}</b>
+                              {ov.suspendedEventIds.length > 0 ? ` · رویداد معلق‌شده: ${ov.suspendedEventIds.length}` : ''}
+                            </div>
+                          </div>
+                          {ov.status !== 'reverted' && (
+                            <div className="flex flex-wrap gap-1 shrink-0 text-[9.5px]">
+                              <button
+                                onClick={() => {
+                                  onUpdateNetwork((d) => { extendEmergencyOverride(d, ov.id, 2); }, false);
+                                  fetch(`/api/emergency-overrides/${encodeURIComponent(ov.id)}/extend`, {
+                                    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ addHours: 2 }),
+                                  }).catch(() => {});
+                                  onToast('بازه انسداد ۲ ساعت تمدید شد');
+                                }}
+                                className="px-2 py-1 rounded bg-slate-100 border border-slate-300 font-bold"
+                              >
+                                +۲ ساعت
+                              </button>
+                              <button
+                                onClick={() => {
+                                  onUpdateNetwork((d) => { stageReopenEmergencyOverride(d, ov.id); }, true);
+                                  onToast('بازگشایی مرحله‌ای با سقف سرعت ۳۰ km/h انجام شد');
+                                }}
+                                className="px-2 py-1 rounded bg-amber-100 text-amber-950 border border-amber-300 font-bold"
+                              >
+                                بازگشایی مرحله‌ای
+                              </button>
+                              <button
+                                onClick={() => {
+                                  onUpdateNetwork((d) => { revertEmergencyOverride(d, ov.id); }, true);
+                                  fetch(`/api/emergency-overrides/${encodeURIComponent(ov.id)}/revert`, { method: 'POST' }).catch(() => {});
+                                  onToast('معابر دقیقاً به وضعیت قبل از انسداد بازگردانده شدند', 'ok');
+                                }}
+                                className="px-2 py-1 rounded bg-emerald-700 text-white font-bold"
+                              >
+                                بازگشت اتمیک
+                              </button>
+                            </div>
+                          )}
+                        </div>
+                      ))}
+
+                      {/* Meterage-Based Work-Zone / Excavation / Painting / New Jersey Estimator */}
+                      <div className="rounded-lg bg-white border border-amber-300 p-2.5 space-y-2">
+                        <div className="font-extrabold text-amber-950 text-[10.5px]">
+                          برآورد خودکار تجهیزات ترافیکی بر اساس متراژ (حفاری، روکش آسفالت، خط‌کشی و نیوجرسی)
+                        </div>
+                        <div className="grid grid-cols-2 sm:grid-cols-6 gap-1.5 text-[9.5px]">
+                          <select value={wzTask} onChange={(e) => setWzTask(e.target.value as WorkZoneTaskKind)} className="rounded border border-slate-300 bg-white px-1.5 py-1 font-bold">
+                            <option value="excavation_trench">حفاری و ترانشه</option>
+                            <option value="asphalt_paving">روکش آسفالت</option>
+                            <option value="road_painting">خط‌کشی و رنگ‌آمیزی</option>
+                            <option value="utility_manhole">عملیات دریچه/کابل</option>
+                          </select>
+                          <label className="flex items-center justify-between gap-1 bg-slate-50 border border-slate-200 rounded px-1.5 py-1">طول(m)<input type="number" min={5} value={wzLenM} onChange={(e) => setWzLenM(Math.max(5, Number(e.target.value) || 5))} className="w-11 text-center bg-transparent font-bold" /></label>
+                          <label className="flex items-center justify-between gap-1 bg-slate-50 border border-slate-200 rounded px-1.5 py-1">عرض(m)<input type="number" step={0.5} min={1.5} value={wzWidthM} onChange={(e) => setWzWidthM(Math.max(1.5, Number(e.target.value) || 1.5))} className="w-10 text-center bg-transparent font-bold" /></label>
+                          <label className="flex items-center justify-between gap-1 bg-slate-50 border border-slate-200 rounded px-1.5 py-1">سرعت<input type="number" min={20} max={120} value={wzSpeedKmh} onChange={(e) => setWzSpeedKmh(Number(e.target.value) || 60)} className="w-10 text-center bg-transparent font-bold" /></label>
+                          <label className="flex items-center justify-between gap-1 bg-slate-50 border border-slate-200 rounded px-1.5 py-1">روز<input type="number" min={1} max={90} value={wzDays} onChange={(e) => setWzDays(Math.max(1, Number(e.target.value) || 1))} className="w-10 text-center bg-transparent font-bold" /></label>
+                          <label className="flex items-center gap-1 justify-center bg-slate-50 border border-slate-200 rounded px-1.5 py-1 font-bold"><input type="checkbox" checked={wzNight} onChange={(e) => setWzNight(e.target.checked)} />شبانه</label>
+                        </div>
+                        <div className="grid grid-cols-2 sm:grid-cols-5 gap-1.5 text-[9.5px]">
+                          <div className="rounded bg-amber-50 border border-amber-200 p-1.5">طول تیپر انتقال: <b>{wzEst.taperLengthM}m</b><br />بافر ایمنی: <b>{wzEst.bufferLengthM}m</b></div>
+                          <div className="rounded bg-amber-50 border border-amber-200 p-1.5">نیوجرسی ۲متر: <b>{wzEst.newJerseyBarriers}</b> عدد<br />مخروط: <b>{wzEst.trafficCones}</b> عدد</div>
+                          <div className="rounded bg-amber-50 border border-amber-200 p-1.5">چراغ چشمک‌زن: <b>{wzEst.flashingBeacons}</b><br />تابلو پیش‌آگاهی: <b>{wzEst.advanceWarningSigns + wzEst.detourDirectionSigns}</b></div>
+                          <div className="rounded bg-amber-50 border border-amber-200 p-1.5">رنگ موقت: <b>{wzEst.estimatedPaintLiters} L</b><br />ترمیم آسفالت: <b>{wzEst.restorationAsphaltTons} تن</b></div>
+                          <div className="rounded bg-slate-900 text-white p-1.5">پرچم‌دار/شیفت: <b>{wzEst.flaggersPerShift}</b><br />برآورد: <b>{(wzEst.estimatedCostToman / 1e6).toFixed(1)} م.ت</b></div>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })()}
+
                 <div className="rounded-xl border border-emerald-200 bg-emerald-50/50 p-3 space-y-2">
                   <div className="font-extrabold text-emerald-950">
                     تقویم یکپارچه رویدادهای زمان‌بندی‌شده و مناسبتی (بدون تخریب نقشه اصلی)
