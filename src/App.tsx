@@ -397,6 +397,9 @@ export default function App() {
   const [showPricingAcademic, setShowPricingAcademic] = useState(false);
   const [showUrbanFriction, setShowUrbanFriction] = useState(false);
   const [showFireResponse, setShowFireResponse] = useState(false);
+  const [fireMapPick, setFireMapPick] = useState<'incident' | 'property' | null>(null);
+  const [fireMapPoints, setFireMapPoints] = useState<{ incident?: {lat: number; lon: number}; property?: {lat: number; lon: number} }>({});
+  const firePickPointer = useRef<{ id: number; x: number; y: number } | null>(null);
   const [parkingPickMode, setParkingPickMode] = useState(false);
   const [pickedParkingPoint, setPickedParkingPoint] = useState<{ x: number; y: number } | null>(null);
   // Phase AU: Multi-touch pinch-to-zoom & two-finger pan arbiter for iOS/Android phones & tablets
@@ -1374,6 +1377,11 @@ export default function App() {
   const handlePointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
     e.currentTarget.setPointerCapture(e.pointerId);
     const { sx, sy, wx, wy } = getCanvasPoint(e);
+    if (fireMapPick) {
+      if (e.button === 0 && !firePickPointer.current) firePickPointer.current = { id: e.pointerId, x: sx, y: sy };
+      else firePickPointer.current = null;
+      return;
+    }
     if (longPressMenu) setLongPressMenu(null);
     if (longPressTimerRef.current !== null) {
       window.clearTimeout(longPressTimerRef.current);
@@ -2815,6 +2823,7 @@ export default function App() {
   };
 
   const handlePointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (fireMapPick) return;
     const { sx, sy, wx, wy } = getCanvasPoint(e);
     if (longPressTimerRef.current !== null && longPressOriginRef.current) {
       if (Math.hypot(sx - longPressOriginRef.current.sx, sy - longPressOriginRef.current.sy) > 10) {
@@ -3432,6 +3441,19 @@ export default function App() {
   };
 
   const handlePointerUp = (e?: React.PointerEvent<HTMLCanvasElement>) => {
+    if (fireMapPick) {
+      const start = firePickPointer.current;
+      firePickPointer.current = null;
+      if (e && e.type === 'pointerup' && start && start.id === e.pointerId) {
+        const p = getCanvasPoint(e);
+        if (Math.hypot(p.sx - start.x, p.sy - start.y) <= 10) {
+          setFireMapPoints(prev => ({ ...prev, [fireMapPick]: worldToLatLon(p.wx, p.wy) }));
+          setFireMapPick(null);
+          setShowFireResponse(true);
+        }
+      }
+      return;
+    }
     if (longPressTimerRef.current !== null) {
       window.clearTimeout(longPressTimerRef.current);
       longPressTimerRef.current = null;
@@ -3821,7 +3843,7 @@ export default function App() {
         onWheel={handleWheel}
         onContextMenu={(e) => e.preventDefault()}
         className={`w-full h-full block touch-none canvas-touch-lock ${
-          mapDrawSession || navPickRole || transitPickKind || tool === 'road' || tool === 'injector' || tool === 'building'
+          fireMapPick || mapDrawSession || navPickRole || transitPickKind || tool === 'road' || tool === 'injector' || tool === 'building'
             ? 'cursor-crosshair'
             : tool === 'bulldoze'
             ? 'cursor-not-allowed'
@@ -3960,6 +3982,13 @@ export default function App() {
           </div>
         );
       })()}
+
+      {fireMapPick && (
+        <div dir="rtl" role="status" className="fixed bottom-4 inset-x-3 z-[1900] mx-auto max-w-lg rounded-xl bg-slate-950 text-white p-3 shadow-xl flex flex-wrap items-center justify-between gap-2 text-sm">
+          <span>روی نقشه محل تقریبی {fireMapPick === 'incident' ? 'حادثه' : 'ملک مورد بررسی'} را لمس کنید. این انتخاب، پلاک یا ساختمان را شناسایی نمی‌کند.</span>
+          <button className="min-h-[44px] px-4 rounded-lg bg-rose-700" onClick={() => { firePickPointer.current = null; setFireMapPick(null); setShowFireResponse(true); }}>انصراف و بازگشت</button>
+        </div>
+      )}
 
       {/* Phase U: Floating banner during click-on-map navigator stop picking */}
       {navPickRole && (
@@ -4953,7 +4982,18 @@ export default function App() {
               <button autoFocus onClick={() => setShowFireResponse(false)} className="min-h-[44px] min-w-[44px] rounded-lg border border-rose-300 px-3 font-bold">بستن</button>
             </header>
             <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-3 sm:p-4">
+              <section className="mb-4 rounded-xl border-2 border-sky-700 bg-sky-50 p-3 space-y-3 text-sm" aria-label="انتخاب نقاط روی نقشه">
+                <h3 className="font-extrabold">انتخاب موقعیت روی نقشه اصلی · آزمایشی</h3>
+                <p>ابتدا نقشه را در محل مناسب تنظیم کنید؛ سپس دکمه انتخاب را بزنید و یک نقطه را لمس کنید. پس‌زمینه نقشه اینترنتی است و ممکن است بارگذاری نشود. مختصات تقریبی‌اند و مرز یا هویت ملک را تعیین نمی‌کنند.</p>
+                {(['incident', 'property'] as const).map(kind => <div key={kind} className="flex flex-wrap items-center gap-2 rounded-lg border bg-white p-2">
+                  <button className="min-h-[44px] rounded-lg bg-sky-800 px-3 text-white font-bold" onClick={() => { setView(prev => ({ ...prev, showOsmUnderlay: true, osmOpacity: 0.85 })); setShowFireResponse(false); setFireMapPick(kind); }}>{kind === 'incident' ? 'انتخاب نقطه حادثه روی نقشه' : 'انتخاب نقطه ملک روی نقشه'}</button>
+                  <span>{fireMapPoints[kind] ? `عرض ${fireMapPoints[kind]!.lat.toFixed(6)}، طول ${fireMapPoints[kind]!.lon.toFixed(6)}` : 'انتخاب نشده'}</span>
+                  {fireMapPoints[kind] && <button className="min-h-[44px] rounded-lg border px-3" onClick={() => setFireMapPoints(prev => ({ ...prev, [kind]: undefined }))}>پاک کردن</button>}
+                </div>)}
+                <p className="font-bold text-amber-950">هیچ پلاک ثبتی، ساختمان مجاور یا پلان واقعی شناسایی یا بررسی نمی‌شود. ماکت پایین مستقل و ساختگی است و به نقاط انتخاب‌شده ارتباط ندارد؛ برای عملیات استفاده نشود. اطلاعات فقط تا زمان باز بودن صفحه در حافظه است.</p>
+              </section>
               <Suspense fallback={<p>در حال بارگذاری…</p>}>
+
                 <FireResponseTab net={currentNet} edgeIds={Object.keys(currentNet.edges)} onToast={showToast} onSpawnEmergency={(kind, eid) => {
                   const ok = engineRef.current?.spawnEmergencyVehicle(kind, eid);
                   showToast(ok ? 'خودروی امدادی در شبیه‌ساز اعزام شد' : 'معبر برای اعزام آزمایشی پر یا نامعتبر است', ok ? 'ok' : 'warn');
