@@ -311,6 +311,7 @@ function runFrontendSimChecks() {
       `
 import assert from 'node:assert/strict';
 import { runClientMigrations, exportFullClientBackupJson, restoreFullClientBackupJson } from '${path.join(ROOT, 'src/sim/clientMigrations.ts')}';
+import { doesLiveEventBlockRoute, evaluateFastReroute } from '${path.join(ROOT, 'src/sim/fastReroute.ts')}';
 import { sanitizePublicNavEvent } from '${path.join(ROOT, 'src/sim/liveNavSync.ts')}';
 import {
   applyEmergencyOverride,
@@ -630,7 +631,20 @@ function memStore() {
   });
   assert.ok(!redLive.message.includes('راز امنیتی'));
 
-  console.log('✓ clientMigrations, crisisMode, whatIfSandbox, hotspotDigest, BOQ v3, furnitureAssets, tow/crane, urbanStructures, scheduledEvents, teamAccess, emergencyOverrides & liveNavSync OK');
+  // Phase CC: Fast heading-aware auto-reroute & live closure intersection guard
+  assert.equal(evaluateFastReroute({ driftM: 90, gpsAccuracyM: 85, speedKmh: 40, prevOffRouteTicks: 0, msSinceLastReroute: 5000 }).shouldReroute, false);
+  assert.equal(evaluateFastReroute({ driftM: 65, gpsAccuracyM: 12, speedKmh: 45, prevOffRouteTicks: 0, msSinceLastReroute: 3000 }).reason, 'large_drift');
+  const tick1 = evaluateFastReroute({ driftM: 42, gpsAccuracyM: 10, speedKmh: 45, prevOffRouteTicks: 0, msSinceLastReroute: 5000 });
+  assert.equal(tick1.shouldReroute, false);
+  assert.equal(tick1.nextOffRouteTicks, 1);
+  const tick2 = evaluateFastReroute({ driftM: 42, gpsAccuracyM: 10, speedKmh: 45, prevOffRouteTicks: tick1.nextOffRouteTicks, msSinceLastReroute: 5000 });
+  assert.equal(tick2.shouldReroute, true);
+  assert.equal(tick2.reason, 'sustained_drift');
+  assert.equal(evaluateFastReroute({ driftM: 22, gpsAccuracyM: 10, speedKmh: 35, driverHeadingDeg: 180, routeHeadingDeg: 10, prevOffRouteTicks: 0, msSinceLastReroute: 5000 }).reason, 'wrong_heading');
+  assert.equal(doesLiveEventBlockRoute(['e1', 'e2', 'e3'], 'emergency_applied', ['e2']), true);
+  assert.equal(doesLiveEventBlockRoute(['e1', 'e2'], 'parking_updated', ['e2']), false);
+
+  console.log('✓ clientMigrations, crisisMode, whatIfSandbox, hotspotDigest, BOQ v3, furnitureAssets, tow/crane, urbanStructures, scheduledEvents, teamAccess, emergencyOverrides, liveNavSync & fastReroute OK');
 })();
 `,
     );

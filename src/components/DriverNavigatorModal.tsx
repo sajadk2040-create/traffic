@@ -145,6 +145,10 @@ import {
 } from '../sim/smartParking';
 import { detectActiveCrisisSnapshot } from '../sim/crisisMode';
 import {
+  doesLiveEventBlockRoute,
+  evaluateFastReroute,
+} from '../sim/fastReroute';
+import {
   subscribeLiveNavEvents,
   type LiveNavChangeEvent,
 } from '../sim/liveNavSync';
@@ -325,14 +329,20 @@ export const DriverNavigatorModal: React.FC<DriverNavigatorModalProps> = ({
   const [towLookupDone, setTowLookupDone] = useState(false);
   const [liveAlert, setLiveAlert] = useState<LiveNavChangeEvent | null>(null);
 
-  // Phase CB: Real-time live sync subscription (BroadcastChannel <5ms + SSE /api/live-events)
+  // Phase CB/CC: Real-time live sync subscription + instant auto-reroute if active route gets blocked
   useEffect(() => {
     if (!open) return;
     return subscribeLiveNavEvents((evt) => {
       setLiveAlert(evt);
-      onToast?.(`⚡ به‌روزرسانی زنده: ${evt.message}`);
+      const active = routes[selectedIdx] ?? routes[0];
+      if (active && doesLiveEventBlockRoute(active.edgeIds, evt.kind, evt.edgeIds) && stops.length >= 2) {
+        onToast?.(`⚡ انسداد زنده در مسیر فعال — بازمحاسبه فوری مسیر جایگزین`);
+        window.setTimeout(() => handlePlan(stops), 0);
+      } else {
+        onToast?.(`⚡ به‌روزرسانی زنده: ${evt.message}`);
+      }
     });
-  }, [open, onToast]);
+  }, [open, onToast, routes, selectedIdx, stops]);
 
   // Phase BO: Reconcile credit wallet from backend API when available (graceful offline fallback)
   useEffect(() => {
@@ -396,6 +406,7 @@ export const DriverNavigatorModal: React.FC<DriverNavigatorModalProps> = ({
   const lastGpsFixMsRef = useRef<number>(0);
   const lastOverspeedAlertMsRef = useRef<number>(0);
   const lastRerouteMsRef = useRef(0);
+  const offRouteTicksRef = useRef(0);
   const preferredEdgeIdRef = useRef<string | null>(null);
   const preferredElevRef = useRef<number | null>(null);
   const profileFileRef = useRef<HTMLInputElement>(null);
@@ -797,18 +808,32 @@ export const DriverNavigatorModal: React.FC<DriverNavigatorModalProps> = ({
         }
         if (spdKmh === null || spdKmh < 1) return;
         if (autoFollowMap) onFocusPoint?.(w.x, w.y);
-        // Silent visual + camera-bell auto-reroute when live GPS drifts >85m off active route (10s cooldown)
-        if (
-          activeRoute &&
-          progState &&
-          stops.length >= 2 &&
-          nowMs - lastRerouteMsRef.current > 10_000
-        ) {
+        // Phase CC: Fast heading-aware wrong-turn auto-reroute (38m city / 48m expressway, >105° heading, 2.5s cooldown)
+        if (activeRoute && progState && stops.length >= 2) {
           const driftM = computeMinDistanceToPolylineM(
             w,
             progState.remainingPoints.length >= 2 ? progState.remainingPoints : activeRoute.points
           );
-          if (driftM > 85) {
+          const remPts = progState.remainingPoints;
+          let routeHeadingDeg: number | null = null;
+          if (remPts.length >= 2) {
+            const dx = remPts[1].x - remPts[0].x;
+            const dy = remPts[1].y - remPts[0].y;
+            if (Math.hypot(dx, dy) > 1) {
+              routeHeadingDeg = ((Math.atan2(dx, -dy) * 180) / Math.PI + 360) % 360;
+            }
+          }
+          const decision = evaluateFastReroute({
+            driftM,
+            gpsAccuracyM: accM,
+            speedKmh: spdKmh,
+            driverHeadingDeg: pos.coords.heading ?? null,
+            routeHeadingDeg,
+            prevOffRouteTicks: offRouteTicksRef.current,
+            msSinceLastReroute: nowMs - lastRerouteMsRef.current,
+          });
+          offRouteTicksRef.current = decision.nextOffRouteTicks;
+          if (decision.shouldReroute) {
             lastRerouteMsRef.current = nowMs;
             const destStop = stops[stops.length - 1];
             const liveStops = [
@@ -816,8 +841,12 @@ export const DriverNavigatorModal: React.FC<DriverNavigatorModalProps> = ({
               destStop,
             ];
             playHazardAlertChime('camera', chimesOn);
-            setCaption('خارج از مسیر — در حال بازمحاسبه مسیر...');
-            onToast?.(`خارج از مسیر (${Math.round(driftM)}m)؛ بازمحاسبه خودکار انجام شد`);
+            const reasonTxt =
+              decision.reason === 'wrong_heading'
+                ? 'چرخش اشتباه تشخیص داده شد — بازمحاسبه فوری مسیر!'
+                : `خارج از مسیر (${Math.round(driftM)}m) — بازمحاسبه فوری مسیر!`;
+            setCaption(reasonTxt);
+            onToast?.(reasonTxt);
             window.setTimeout(() => handlePlan(liveStops), 0);
           }
         }
@@ -1060,8 +1089,9 @@ export const DriverNavigatorModal: React.FC<DriverNavigatorModalProps> = ({
         : { txt: 'حالت شبیه‌ساز', cls: 'bg-sky-500/20 text-sky-200 border-sky-400/40' };
     return (
       <div className="fixed inset-0 z-[1200] pointer-events-none flex flex-col justify-between p-2.5 sm:p-3">
-        {/* Floating Top Maneuver + Status + Alternative Route Switcher */}
-        <div className="pointer-events-auto w-full max-w-md mx-auto rounded-2xl bg-slate-900/94 text-white p-2.5 shadow-2xl border border-sky-400/40 backdrop-blur-md space-y-1.5">
+        {/* Floating Top Maneuver — High-Contrast Black Header + White Upcoming Hazard Strip */}
+        <div className="pointer-events-auto w-full max-w-md mx-auto space-y-1.5">
+          <div className="rounded-2xl bg-black/95 text-white p-2.5 shadow-2xl border border-slate-700/80 space-y-1.5">
           {/* Compact Connectivity & Current Road Bar */}
           <div className="flex items-center justify-between gap-1.5 text-[7.8px] font-bold">
             <div className="flex items-center gap-1 flex-wrap">
@@ -1079,12 +1109,12 @@ export const DriverNavigatorModal: React.FC<DriverNavigatorModalProps> = ({
           </div>
 
           <div className="flex items-center gap-2.5">
-            <div className="w-10 h-10 rounded-xl bg-emerald-500 text-slate-950 flex items-center justify-center shrink-0 shadow">
-              <TurnArrowIcon turn={progState?.nextTurnKind ?? 'start'} className="w-6 h-6 stroke-[2.5]" />
+            <div className="w-11 h-11 rounded-xl bg-emerald-500 text-slate-950 flex items-center justify-center shrink-0 shadow">
+              <TurnArrowIcon turn={progState?.nextTurnKind ?? 'start'} className="w-7 h-7 stroke-[2.6]" />
             </div>
             <div className="flex-1 min-w-0">
               <div className="flex items-baseline justify-between gap-2">
-                <span className="text-base font-extrabold text-emerald-300 tabular-nums leading-none">
+                <span className="text-lg font-black text-white tabular-nums leading-none">
                   {progState
                     ? progState.nextTurnKind === 'arrive'
                       ? 'رسیدید!'
@@ -1097,7 +1127,7 @@ export const DriverNavigatorModal: React.FC<DriverNavigatorModalProps> = ({
                     : 'بدون مسیر فعال'}
                 </span>
               </div>
-              <div className="text-[10.5px] font-bold truncate mt-0.5">
+              <div className="text-[11px] font-extrabold text-sky-200 truncate mt-0.5">
                 {progState?.nextInstruction ?? 'نقشه زنده آماده است — برای انتخاب مقصد پنجره را باز کنید'}
               </div>
               {progState?.followupTurn && mapFollowupTurnToThenCue(progState.followupTurn) && (
@@ -1184,24 +1214,70 @@ export const DriverNavigatorModal: React.FC<DriverNavigatorModalProps> = ({
               <span className="tabular-nums shrink-0">{formatDistancePersian(nearbyHistoricalPolice.distM)}</span>
             </div>
           )}
-          {progState?.upcomingHazard && (
-            <div className="rounded-lg bg-amber-500/25 border border-amber-400/60 px-2 py-1 text-[9px] font-extrabold text-amber-200 flex justify-between animate-pulse">
-              <span className="truncate">{progState.upcomingHazard.label}</span>
-              {progState.upcomingHazardDistM !== undefined && (
-                <span className="tabular-nums shrink-0">{formatDistancePersian(progState.upcomingHazardDistM)}</span>
-              )}
-            </div>
-          )}
           {caption && (
             <div className="text-[8.5px] text-sky-200 truncate flex items-center gap-1">
               <Volume2 className="w-3 h-3 text-emerald-400 shrink-0" />
               <span>{caption}</span>
             </div>
           )}
+          </div>
+
+          {/* Crisp White Upcoming Hazard Strip (high-contrast daylight style) */}
+          {progState?.upcomingHazard && (
+            <div className="rounded-2xl bg-white text-slate-950 px-3 py-2 shadow-xl border border-slate-200 flex items-center justify-between gap-2 text-[11px] font-black">
+              <span className="tabular-nums text-slate-900 shrink-0">
+                {progState.upcomingHazardDistM !== undefined ? formatDistancePersian(progState.upcomingHazardDistM) : ''}
+              </span>
+              <span className="truncate flex-1 text-center">{progState.upcomingHazard.label}</span>
+              <span className="w-6 h-6 rounded-full bg-amber-400 text-slate-950 flex items-center justify-center text-xs shrink-0">!</span>
+            </div>
+          )}
+
+          {/* Side Floating Compass ('شمال') + Quick Report ('+') */}
+          <div className="flex items-center justify-between px-0.5 pt-1 pointer-events-none">
+            <button
+              onClick={() => {
+                setAutoFollowMap(true);
+                const pt = progState?.currentPoint ?? stops[0];
+                if (pt) onFocusPoint?.(pt.x, pt.y);
+                onToast?.('نمای نقشه روی شمال و موقعیت فعال قفل شد');
+              }}
+              className="pointer-events-auto w-11 h-11 rounded-full bg-slate-900/90 text-white border border-slate-600 shadow-lg text-[9.5px] font-extrabold"
+              title="هم‌ترازی به سمت شمال"
+            >
+              شمال
+            </button>
+            <button
+              onClick={() => { setFloatingMode(false); setTab('report'); }}
+              className="pointer-events-auto w-11 h-11 rounded-2xl bg-white text-slate-900 border border-slate-300 shadow-lg font-black text-lg"
+              title="ثبت سریع گزارش مردمی"
+            >
+              +
+            </button>
+          </div>
         </div>
 
-        {/* Floating Bottom Telemetry & Quick-Action Pill Bar */}
-        <div className="pointer-events-auto w-full max-w-md mx-auto rounded-2xl bg-slate-900/94 text-white px-2.5 py-2 shadow-2xl border border-slate-700/80 backdrop-blur-md flex items-center justify-between gap-2 text-[10px]">
+        {/* Bottom Twin Action Pills ('مسیرهای دیگر' / 'برگرد به مسیر') + Telemetry Summary Bar */}
+        <div className="pointer-events-auto w-full max-w-md mx-auto space-y-1.5">
+          <div className="flex items-center justify-between gap-2 px-1">
+            <button
+              onClick={() => { setFloatingMode(false); setTab('route'); }}
+              className="flex-1 py-2 rounded-full bg-white text-slate-900 font-extrabold text-[10.5px] shadow-lg border border-slate-200"
+            >
+              ⇄ مسیرهای دیگر
+            </button>
+            <button
+              onClick={() => {
+                setAutoFollowMap(true);
+                const pt = progState?.currentPoint ?? stops[0];
+                if (pt) onFocusPoint?.(pt.x, pt.y);
+              }}
+              className="flex-1 py-2 rounded-full bg-sky-600 hover:bg-sky-500 text-white font-extrabold text-[10.5px] shadow-lg"
+            >
+              ▲ برگرد به مسیر
+            </button>
+          </div>
+        <div className="rounded-2xl bg-slate-900/94 text-white px-2.5 py-2 shadow-2xl border border-slate-700/80 backdrop-blur-md flex items-center justify-between gap-2 text-[10px]">
           <div className="flex items-center gap-1.5">
             {/* Speedometer */}
             <div className={`rounded-xl px-2 py-1 text-center border ${isOverspeed ? 'bg-rose-600/85 border-rose-300 animate-pulse' : 'bg-white/10 border-white/10'}`}>
@@ -1280,6 +1356,7 @@ export const DriverNavigatorModal: React.FC<DriverNavigatorModalProps> = ({
               )}
             </button>
           </div>
+        </div>
         </div>
       </div>
     );
