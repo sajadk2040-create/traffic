@@ -8,8 +8,9 @@ const incident = { id: 'incident-1', tenantId: actor.tenantId, propertyId: prope
 const teamAssignment = { tenantId: actor.tenantId, teamId: 'team-1', incidentId: incident.id, status: 'active', service: 'fire' };
 const membership = { tenantId: actor.tenantId, subjectId: actor.id, teamId: teamAssignment.teamId, status: 'active' };
 const grant = { tenantId: actor.tenantId, teamId: teamAssignment.teamId, incidentId: incident.id, propertyId: property.id, status: 'active', issuedAtMs: nowMs - 3_500_000, expiresAtMs: nowMs + 3_600_000 };
+const areaProperty = { status: 'active', tenantId: actor.tenantId, incidentId: incident.id, propertyId: property.id };
 const base = { actor, property, action: 'read', nowMs };
-const responder = { ...base, incident, teamAssignment, membership, grant };
+const responder = { ...base, incident, areaProperty, teamAssignment, membership, grant };
 assert.deepEqual(access(responder), { allowed: true, basis: 'assigned_team_member' });
 // A second authenticated, active member has the same team grant, not a shared identity.
 assert.equal(access({ ...responder, actor: { ...actor, id: 'user-2' }, membership: { ...membership, subjectId: 'user-2' } }).allowed, true);
@@ -24,8 +25,18 @@ assert.equal(access({ ...responder, actor: { ...actor, responderKind: 'ems' } })
 assert.equal(access({ ...responder, actor: { ...actor, responderKind: 'ems' }, teamAssignment: { ...teamAssignment, service: 'ems' } }).allowed, true);
 for (const bad of [
   { ...incident, status: 'closed' }, { ...incident, confirmed: false }, { ...incident, kind: 'other' },
-  { ...incident, propertyId: 'other' }, { ...incident, tenantId: 'other' }, { ...incident, startedAtMs: nowMs + 1 },
+  { ...incident, tenantId: 'other' }, { ...incident, startedAtMs: nowMs + 1 },
 ]) assert.equal(access({ ...responder, incident: bad }).allowed, false);
+// Each additional property needs its own independently approved area record and team grant.
+const adjacentProperty = { id: 'property-2', tenantId: actor.tenantId };
+const adjacent = { ...responder, property: adjacentProperty, areaProperty: { ...areaProperty, propertyId: adjacentProperty.id }, grant: { ...grant, propertyId: adjacentProperty.id } };
+assert.equal(access(adjacent).allowed, true);
+assert.equal(access({ ...adjacent, areaProperty: { ...areaProperty, propertyId: adjacentProperty.id, status: 'revoked' } }).allowed, false);
+assert.equal(access({ ...adjacent, areaProperty }).allowed, false);
+assert.equal(access({ ...adjacent, grant }).allowed, false);
+assert.equal(access({ ...adjacent, areaProperty: { ...adjacent.areaProperty, tenantId: 'other' } }).allowed, false);
+assert.equal(access({ ...adjacent, areaProperty: { ...adjacent.areaProperty, incidentId: 'other' } }).allowed, false);
+assert.equal(access({ ...responder, areaProperty: undefined }).allowed, false);
 for (const bad of [
   { ...teamAssignment, status: 'revoked' }, { ...teamAssignment, teamId: 'other' }, { ...teamAssignment, incidentId: 'other' }, { ...teamAssignment, tenantId: 'other' },
 ]) assert.equal(access({ ...responder, teamAssignment: bad }).allowed, false);

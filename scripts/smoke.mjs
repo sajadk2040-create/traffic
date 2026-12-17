@@ -577,6 +577,7 @@ import { buildBridgeFrameSvg, buildCrisisBriefingHtml, buildDemoCrisisMediaScena
 import { calibrateXrayImage, makeXrayItem, snapOpeningToWall, validXrayItem, xrayWarnings, XRAY_SYMBOLS } from '${path.join(ROOT, 'src/sim/propertyXrayBuilder.ts')}';
 import { parseXrayDraft, serializeXrayDraft, XRAY_DRAFT_MAX_BYTES } from '${path.join(ROOT, 'src/sim/propertyXrayDraft.ts')}';
 import { decryptXrayDraft, encryptXrayDraft, isEncryptedXrayDraft } from '${path.join(ROOT, 'src/sim/propertyXrayEncryption.ts')}';
+import { selectDemoAreaBuildings } from '${path.join(ROOT, 'src/sim/fireOperationalArea.ts')}';
 import { auditUrbanStructure, buildTowReceiptPrintHtml, createTowAwayCase, estimateCraneOperation, lookupImpoundedCarByPlate } from '${path.join(ROOT, 'src/sim/urbanStructures.ts')}';
 
 function memStore() {
@@ -1185,6 +1186,15 @@ function memStore() {
   assert.ok(!buildCrisisBriefingHtml(cmDemo.media, xssAnn, cmRed.decision).includes('<script>alert(9)</script>'));
   assert.ok(!buildBridgeFrameSvg('<script>x</script>پل', 'red', xssAnn).includes('<script>x</script>'));
 
+  const areaBuildings = [{ id: 'a', label: 'الف', x: 0, y: 0 }, { id: 'b', label: 'ب', x: 3, y: 4 }, { id: 'c', label: 'ج', x: 30, y: 0 }];
+  const area = selectDemoAreaBuildings(areaBuildings, { x: 0, y: 0 }, 10, 5, null);
+  assert.deepEqual(area.map(b => b.id), ['a', 'b']);
+  assert.deepEqual(area.map(b => b.locationStatus), ['candidate', 'candidate']);
+  const confirmedArea = selectDemoAreaBuildings(areaBuildings, { x: 0, y: 0 }, 10, 5, 'b');
+  assert.equal(confirmedArea[1].locationStatus, 'confirmed');
+  assert.equal(confirmedArea[0].locationStatus, 'adjacent');
+  assert.equal(selectDemoAreaBuildings(areaBuildings, { x: NaN, y: 0 }, 10, 5, null).length, 0);
+  assert.equal(selectDemoAreaBuildings(areaBuildings, { x: 0, y: 0 }, 4, 5, null).length, 0);
   const stair = makeXrayItem('stairs', 1.12, 2.14, 's1');
   assert.equal(stair.x, 1); assert.equal(stair.y, 2.25);
   assert.equal(stair.width, 2); assert.equal(validXrayItem(stair), true);

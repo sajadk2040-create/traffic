@@ -7,7 +7,7 @@ const validId = (value) => typeof value === 'string' && value.length > 0 && valu
 const validTime = (value) => Number.isSafeInteger(value) && value >= 0;
 
 /** Submitted plans are never readable or editable merely by virtue of being the submitter or owner. */
-export function authorizePropertyXray({ actor, property, action, targetSubmissionId, reviewAssignment, incident, teamAssignment, membership, grant, nowMs } = {}) {
+export function authorizePropertyXray({ actor, property, action, targetSubmissionId, reviewAssignment, incident, areaProperty, teamAssignment, membership, grant, nowMs } = {}) {
   const deny = { allowed: false };
   if (!actor || actor.authenticated !== true || actor.sessionActive !== true || !validId(actor.id) || !validId(actor.tenantId) ||
       !property || !validId(property.id) || !validId(property.tenantId) || actor.tenantId !== property.tenantId ||
@@ -24,7 +24,8 @@ export function authorizePropertyXray({ actor, property, action, targetSubmissio
   // Each individually authenticated team member has read-only access while all records remain active.
   if (action !== 'read' || !incident || !teamAssignment || !membership || !grant) return deny;
   if (!['fire', 'ems'].includes(incident.kind) || incident.status !== 'active' || incident.confirmed !== true ||
-      !validId(incident.id) || incident.tenantId !== property.tenantId || incident.propertyId !== property.id ||
+      !validId(incident.id) || incident.tenantId !== property.tenantId ||
+      !areaProperty || areaProperty.status !== 'active' || areaProperty.tenantId !== property.tenantId || areaProperty.incidentId !== incident.id || areaProperty.propertyId !== property.id ||
       !validTime(incident.startedAtMs) || incident.startedAtMs > nowMs ||
       !['fire', 'ems'].includes(actor.responderKind) || !validId(teamAssignment.teamId) ||
       teamAssignment.status !== 'active' || teamAssignment.tenantId !== property.tenantId || teamAssignment.incidentId !== incident.id || teamAssignment.service !== actor.responderKind ||
