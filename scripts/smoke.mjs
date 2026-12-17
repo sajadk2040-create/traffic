@@ -1291,6 +1291,7 @@ function memStore() {
 
 execFileSync(process.execPath, ['scripts/test-xray-policy.mjs'], { cwd: ROOT, stdio: 'inherit' });
 execFileSync(process.execPath, ['scripts/test-xray-coverage-service.mjs'], { cwd: ROOT, stdio: 'inherit' });
+execFileSync(process.execPath, ['scripts/test-xray-coverage-pg-store.mjs'], { cwd: ROOT, stdio: 'inherit' });
 execFileSync('npm', ['--prefix', 'backend', 'run', 'check'], { cwd: ROOT, stdio: 'inherit' });
 execFileSync('npm', ['--prefix', 'backend', 'run', 'migrate:dry'], { cwd: ROOT, stdio: 'inherit' });
 await runBackendChecks();
