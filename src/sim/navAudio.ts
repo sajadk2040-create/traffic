@@ -36,7 +36,7 @@ export const NAV_AUDIO_CUES: Record<NavAudioCue, { url: string; label: string }>
   then_right: { url: '/audio/nav/then_right.mp3?v=11', label: 'سپس به راست بپیچید' },
   then_left: { url: '/audio/nav/then_left.mp3?v=11', label: 'سپس به چپ بپیچید' },
   then_uturn: { url: '/audio/nav/then_uturn.mp3?v=11', label: 'سپس دور بزنید' },
-  then_straight: { url: '/audio/nav/then_straight.mp3?v=11', label: 'سپس مستقیم ادامه دهید' },
+  then_straight: { url: '/audio/nav/then_straight.mp3?v=11', label: 'سپس مستقیم بروید' },
   speed_cam: { url: '/audio/nav/speed_cam.mp3?v=5', label: 'دوربین کنترل سرعت' },
   police: { url: '/audio/nav/police.mp3?v=5', label: 'به پلیس نزدیک می‌شوید' },
   crash_jam: { url: '/audio/nav/crash_jam.mp3?v=5', label: 'ترافیک یا تصادف' },
@@ -108,9 +108,12 @@ const WARM_V11_CUES = new Set<NavAudioCue>([
 ]);
 
 const WARM_V13_CUES = new Set<NavAudioCue>([
-  'then_right',
   'then_left',
   'then_uturn',
+]);
+
+const WARM_V14_CUES = new Set<NavAudioCue>([
+  'then_right',
   'then_straight',
 ]);
 
@@ -135,7 +138,7 @@ export function saveVoicePack(pack: VoicePackId): VoicePackId {
 export function resolveNavCueUrl(cue: NavAudioCue, pack: VoicePackId = 'news'): string {
   const base = NAV_AUDIO_CUES[cue]?.url ?? '';
   if (pack === 'warm' && WARM_PACK_READY_CUES.has(cue)) {
-    const v = WARM_V13_CUES.has(cue) ? 13 : WARM_V11_CUES.has(cue) ? 11 : 10;
+    const v = WARM_V14_CUES.has(cue) ? 14 : WARM_V13_CUES.has(cue) ? 13 : WARM_V11_CUES.has(cue) ? 11 : 10;
     return `/audio/nav_warm/${cue}.mp3?v=${v}`;
   }
   return base;
