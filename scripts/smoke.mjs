@@ -441,6 +441,7 @@ import { BOQ_UNIT_RATES, buildPrintableBoqHtml, estimateNetworkBoq, exportBoqCat
 import { compareMaterialVariants, computeMaterialVariantEstimate } from '${path.join(ROOT, 'src/sim/materialCatalog.ts')}';
 import { buildDrainageCrossSectionSvg, buildDrainagePrintHtml, estimateDrainageChannelBoq, evaluateDrainageHydraulics } from '${path.join(ROOT, 'src/sim/drainageDesigner.ts')}';
 import { advanceReferralStep, assignBlindRestorationInspector, awardThreeEnvelopeTender, buildCitizenSewerPermitCase, buildPermitCertificatePrintHtml, detectDigOnceConflicts, deterministicHex64, evaluateRestorationApprovalGuard, exportPermitCasesCsv, readPermitCaseForAgency, reserveBudgetLine, verifyAgencyFeePayment, verifyCaseAuditChain } from '${path.join(ROOT, 'src/sim/interAgencyWorkflow.ts')}';
+import { buildCivilReportPrintHtml, buildClosuresFromWbs, buildSCurveSvg, buildUrbanRoadRehabProject, computeCpmSchedule, computeEarnedValueAndSCurve, exportWbsCsv } from '${path.join(ROOT, 'src/sim/civilProject.ts')}';
 import { auditUrbanStructure, buildTowReceiptPrintHtml, createTowAwayCase, estimateCraneOperation, lookupImpoundedCarByPlate } from '${path.join(ROOT, 'src/sim/urbanStructures.ts')}';
 
 function memStore() {
@@ -852,7 +853,23 @@ function memStore() {
   assert.ok(!buildPermitCertificatePrintHtml(pcA, 'municipality').includes('<script>alert(1)</script>'));
   assert.ok(exportPermitCasesCsv([pcA], 'municipality').includes("'=cmd|"));
 
-  console.log('✓ clientMigrations, crisisMode, whatIfSandbox, hotspotDigest, BOQ v4, furnitureAssets, tow/crane, urbanStructures, scheduledEvents, teamAccess, emergencyOverrides, liveNavSync, fastReroute, Phase CD & Phase CE inter-agency anti-collusion OK');
+  // Phase CF: Civil project WBS, CPM critical path, EVM (SPI/CPI/EAC), S-Curve SVG XSS safety & closure calendar export
+  const civProj = buildUrbanRoadRehabProject(['e1', 'e2']);
+  const cpm = computeCpmSchedule(civProj);
+  assert.equal(cpm.hasCycle, false);
+  assert.equal(cpm.totalDurationDays, 24); // t1(3)+t2(2)+t3(8)+t5(6)+t6(3)+t7(2) = 24
+  assert.ok(cpm.criticalPathIds.includes('t3') && !cpm.criticalPathIds.includes('t4'));
+  assert.ok(cpm.peakResources.workers >= 20 && cpm.peakResources.dumpTrucks >= 4);
+  const evm = computeEarnedValueAndSCurve(civProj, cpm, 10);
+  assert.ok(evm.bacToman === 1_600_000_000 && evm.spi > 0 && evm.cpi > 0 && evm.sCurve.length >= 5);
+  const closures = buildClosuresFromWbs(cpm, civProj.title);
+  assert.ok(closures.length === 4);
+  const civProjXss = { ...civProj, title: '<script>alert(7)</script>پروژه' };
+  assert.ok(!buildCivilReportPrintHtml(civProjXss, cpm, evm).includes('<script>alert(7)</script>'));
+  assert.ok(buildSCurveSvg(evm, cpm.totalDurationDays).includes('polyline'));
+  assert.ok(exportWbsCsv(civProj, cpm).includes('بحرانی'));
+
+  console.log('✓ clientMigrations, crisisMode, whatIfSandbox, hotspotDigest, BOQ v4, furnitureAssets, tow/crane, urbanStructures, scheduledEvents, teamAccess, emergencyOverrides, liveNavSync, fastReroute, Phase CD, Phase CE & Phase CF civil/CPM/EVM OK');
 })();
 `,
     );

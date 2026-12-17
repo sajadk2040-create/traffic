@@ -13,15 +13,19 @@ import {
   type ExecSheetSize,
 } from '../utils/execPlanPrint';
 import { downloadTextFile } from '../utils/format';
+import { CivilProjectTab } from './CivilProjectTab';
+import type { ScheduledTrafficEvent } from '../sim/scheduledEvents';
 
 interface ExecPlanModalProps {
   net: ShirazNetwork;
   bbox: ExecBBox;
   onClose: () => void;
   onNotify: (msg: string, tone?: 'ok' | 'warn') => void;
+  onPushClosures?: (events: ScheduledTrafficEvent[]) => void;
 }
 
-export const ExecPlanModal: React.FC<ExecPlanModalProps> = ({ net, bbox, onClose, onNotify }) => {
+export const ExecPlanModal: React.FC<ExecPlanModalProps> = ({ net, bbox, onClose, onNotify, onPushClosures }) => {
+  const [modalTab, setModalTab] = useState<'print' | 'civil'>('print');
   const [meta, setMeta] = useState<ExecPlanMeta>({
     projectTitle: 'پلان اجرایی اصلاح هندسی معابر شیراز',
     planCode: 'SHZ-EXEC-01',
@@ -114,7 +118,29 @@ export const ExecPlanModal: React.FC<ExecPlanModalProps> = ({ net, bbox, onClose
           </div>
         </div>
 
-        {/* Body: Settings sidebar + Live Vector Sheet Preview */}
+        {/* Mode Switcher Tabs: CAD Print Sheet vs Civil Execution WBS/CPM/S-Curve */}
+        <div className="px-4 py-1.5 bg-slate-100 border-b border-slate-200 flex gap-2 text-xs shrink-0">
+          <button
+            onClick={() => setModalTab('print')}
+            className={`px-3 py-1.5 rounded-lg font-bold transition ${
+              modalTab === 'print' ? 'bg-slate-900 text-white' : 'bg-white text-slate-700 border border-slate-300'
+            }`}
+          >
+            📐 پلان اجرایی چاپی (SVG / DXF / PDF)
+          </button>
+          <button
+            onClick={() => setModalTab('civil')}
+            className={`px-3 py-1.5 rounded-lg font-bold transition ${
+              modalTab === 'civil' ? 'bg-emerald-700 text-white' : 'bg-white text-slate-700 border border-slate-300'
+            }`}
+          >
+            📅 برنامه عمرانی WBS · گانت جلالی · CPM · منحنی S
+          </button>
+        </div>
+
+        {modalTab === 'civil' ? (
+          <CivilProjectTab net={net} onNotify={onNotify} onPushClosures={onPushClosures} />
+        ) : (
         <div className="flex-1 min-h-0 flex overflow-hidden">
           <div className="w-72 shrink-0 border-l border-black/10 bg-neutral-50 p-3 space-y-3 overflow-y-auto text-xs">
             <div className="grid grid-cols-2 gap-2">
@@ -207,6 +233,7 @@ export const ExecPlanModal: React.FC<ExecPlanModalProps> = ({ net, bbox, onClose
             />
           </div>
         </div>
+        )}
       </div>
     </div>
   );
