@@ -578,6 +578,7 @@ import { calibrateXrayImage, makeXrayItem, snapOpeningToWall, validXrayItem, xra
 import { parseXrayDraft, serializeXrayDraft, XRAY_DRAFT_MAX_BYTES } from '${path.join(ROOT, 'src/sim/propertyXrayDraft.ts')}';
 import { decryptXrayDraft, encryptXrayDraft, isEncryptedXrayDraft } from '${path.join(ROOT, 'src/sim/propertyXrayEncryption.ts')}';
 import { selectDemoAreaBuildings } from '${path.join(ROOT, 'src/sim/fireOperationalArea.ts')}';
+import { DEMO_XRAY_FLOORS, visibleDemoXrayMarks } from '${path.join(ROOT, 'src/sim/xrayViewDemo.ts')}';
 import { DEMO_UTILITY_ASSETS, DEMO_ACCESS_POINTS, findDemoUtilityConflicts } from '${path.join(ROOT, 'src/sim/utilityCoordinationDemo.ts')}';
 import { evaluateDemoReferralPrecheck } from '${path.join(ROOT, 'src/sim/utilityReferralDemo.ts')}';
 import { screenSyntheticUtilities } from '${path.join(ROOT, 'src/sim/utilitySpatialScreen.ts')}';
@@ -1254,6 +1255,12 @@ function memStore() {
   assert.throws(() => findDemoUtilityConflicts({ corridor: 'demo-road', startM: NaN, endM: 10 }, DEMO_UTILITY_ASSETS));
   assert.throws(() => findDemoUtilityConflicts({ corridor: 'demo-road', startM: 0, endM: 10 }, [{ ...DEMO_UTILITY_ASSETS[0], uncertaintyM: -1 }]));
   assert.deepEqual(new Set(DEMO_ACCESS_POINTS.map(p => p.kind)), new Set(['surface_inlet', 'storm_inspection', 'sewer_manhole']));
+  assert.equal(DEMO_XRAY_FLOORS.find(f => f.id === 'F2').information, 'missing');
+  assert.deepEqual(visibleDemoXrayMarks('F2', ['water', 'gas', 'egress']), []);
+  assert.deepEqual(visibleDemoXrayMarks(null, ['gas']), []);
+  assert.deepEqual(visibleDemoXrayMarks('G', []).map(m => m.id), []);
+  assert.deepEqual(visibleDemoXrayMarks('G', ['gas']).map(m => m.id), ['gas']);
+  assert.deepEqual(visibleDemoXrayMarks('F1', ['gas']), []);
   const areaBuildings = [{ id: 'a', label: 'الف', x: 0, y: 0 }, { id: 'b', label: 'ب', x: 3, y: 4 }, { id: 'c', label: 'ج', x: 30, y: 0 }];
   const area = selectDemoAreaBuildings(areaBuildings, { x: 0, y: 0 }, 10, 5, null);
   assert.deepEqual(area.map(b => b.id), ['a', 'b']);
