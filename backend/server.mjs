@@ -62,6 +62,7 @@ const memStore = {
   permitCases: [],
   propertyDossiers: [],
   fireIncidents: [],
+  emsIncidents: [],
   usedTreasuryRefs: new Set(),
   usedReceiptHashes: new Set(),
   usedPhotoHashes: new Set(),
@@ -392,7 +393,7 @@ const server = http.createServer(async (req, res) => {
     return sendJson(res, 200, {
       ready: true,
       storage: storage.health(),
-      schemaVersion: '0007_fire_dispatch',
+      schemaVersion: '0008_ems_dispatch',
       maxBodyBytes: MAX_BODY_BYTES,
     });
   }
@@ -1815,6 +1816,113 @@ const server = http.createServer(async (req, res) => {
         detail: `پایان عملیات حریق ${rec.id} و ابطال دسترسی موقت X-Ray`,
       });
       return sendJson(res, 200, { ok: true, item: rec }, {}, req);
+    }
+
+    // Phase CJ: EMS / Ambulance (115) Dispatch with Strict PII/PHI Isolation
+    if (url.pathname === '/api/ems-incidents' && req.method === 'GET') {
+      const scope = String(url.searchParams.get('scope') ?? 'traffic');
+      const clinicalHeader = String(req.headers['x-clinical-role'] ?? '');
+      const allowPhi =
+        scope === 'clinical' &&
+        ['ems_dispatcher', 'ems_crew', 'hospital_er', 'medical_director'].includes(clinicalHeader);
+      const items = memStore.emsIncidents
+        .filter((x) => x.tenantId === tenantId)
+        .map((x) => {
+          const safe = {
+            id: x.id,
+            trackingCode: x.trackingCode,
+            triageLevel: x.triageLevel,
+            status: x.status,
+            edgeId: x.edgeId,
+            assignedUnitId: x.assignedUnitId,
+            destinationHospitalId: x.destinationHospitalId,
+            evpAllowed: (x.triageLevel === 'P0' || x.triageLevel === 'P1') && x.status !== 'closed',
+            indoorAccessActive: x.indoorAccessActive,
+            createdAtIso: x.createdAtIso,
+          };
+          if (allowPhi && x.status !== 'closed' && x.clinicalRecord) {
+            return { ...safe, clinicalRecord: x.clinicalRecord };
+          }
+          return safe;
+        });
+      return sendJson(res, 200, { tenantId, scope: allowPhi ? 'clinical' : 'traffic', count: items.length, items });
+    }
+
+    if (url.pathname === '/api/ems-incidents' && req.method === 'POST') {
+      const body = await readBody(req);
+      if (!body?.edgeId || !body?.triageLevel || !['P0', 'P1', 'P2'].includes(body.triageLevel)) {
+        return sendJson(res, 400, { error: 'edgeId and valid triageLevel (P0|P1|P2) are required' }, {}, req);
+      }
+      const triageLevel = String(body.triageLevel);
+      const evpAllowed = triageLevel === 'P0' || triageLevel === 'P1';
+      const rec = {
+        id: String(body.id ?? `ems_${crypto.randomBytes(4).toString('hex')}`),
+        trackingCode: String(body.trackingCode ?? `115-${crypto.randomBytes(2).toString('hex').toUpperCase()}`),
+        tenantId,
+        triageLevel,
+        clinicalKind: String(body.clinicalKind ?? 'general_urgent'),
+        status: 'en_route_scene',
+        edgeId: String(body.edgeId),
+        assignedUnitId: body.assignedUnitId ? String(body.assignedUnitId) : null,
+        destinationHospitalId: body.destinationHospitalId ? String(body.destinationHospitalId) : null,
+        indoorAccessActive: true,
+        // Isolated PHI block — NEVER returned in traffic scope or SSE broadcasts!
+        clinicalRecord: body.clinicalRecord && typeof body.clinicalRecord === 'object' ? body.clinicalRecord : null,
+        createdAtIso: new Date().toISOString(),
+      };
+      memStore.emsIncidents.unshift(rec);
+      pushAudit({
+        tenantId,
+        severity: triageLevel === 'P0' ? 'security' : 'info',
+        category: 'admin',
+        action: 'ems_incident_created',
+        actorRole: roleId,
+        ipAddr,
+        detail: `ثبت مأموریت اورژانس ۱۱۵ (${rec.trackingCode} / ${triageLevel}) بدون درج PHI در لاگ ترافیک`,
+      });
+      if (evpAllowed) {
+        broadcastLiveEvent({
+          kind: 'emergency_applied',
+          edgeIds: [rec.edgeId],
+          priority: triageLevel,
+          confidential: false,
+          message: `آمبولانس اولویت ${triageLevel} در مسیر است — لطفاً راه را به سمت راست باز کنید.`,
+        });
+      }
+      // Return traffic-safe view by default
+      return sendJson(res, 201, {
+        ok: true,
+        evpBroadcasted: evpAllowed,
+        item: {
+          id: rec.id,
+          trackingCode: rec.trackingCode,
+          triageLevel: rec.triageLevel,
+          status: rec.status,
+          edgeId: rec.edgeId,
+          assignedUnitId: rec.assignedUnitId,
+          destinationHospitalId: rec.destinationHospitalId,
+          evpAllowed,
+          indoorAccessActive: rec.indoorAccessActive,
+        },
+      }, {}, req);
+    }
+
+    const emsCloseMatch = url.pathname.match(/^\/api\/ems-incidents\/([^/]+)\/close$/);
+    if (emsCloseMatch && req.method === 'POST') {
+      const rec = memStore.emsIncidents.find((x) => x.id === emsCloseMatch[1] && x.tenantId === tenantId);
+      if (!rec) return sendJson(res, 404, { error: 'EMS incident not found' }, {}, req);
+      rec.status = 'closed';
+      rec.indoorAccessActive = false;
+      pushAudit({
+        tenantId,
+        severity: 'info',
+        category: 'admin',
+        action: 'ems_incident_closed',
+        actorRole: roleId,
+        ipAddr,
+        detail: `پایان مأموریت اورژانس ${rec.trackingCode} و ابطال دسترسی بالینی/کد درب`,
+      });
+      return sendJson(res, 200, { ok: true, id: rec.id, status: rec.status, indoorAccessActive: false }, {}, req);
     }
 
     return sendJson(res, 404, { error: 'Not found', path: url.pathname });
