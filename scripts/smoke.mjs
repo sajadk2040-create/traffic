@@ -579,6 +579,7 @@ import { parseXrayDraft, serializeXrayDraft, XRAY_DRAFT_MAX_BYTES } from '${path
 import { decryptXrayDraft, encryptXrayDraft, isEncryptedXrayDraft } from '${path.join(ROOT, 'src/sim/propertyXrayEncryption.ts')}';
 import { selectDemoAreaBuildings } from '${path.join(ROOT, 'src/sim/fireOperationalArea.ts')}';
 import { DEMO_XRAY_FLOORS, visibleDemoXrayMarks } from '${path.join(ROOT, 'src/sim/xrayViewDemo.ts')}';
+import { DEMO_PROCESSES, newDemoCase, advanceDemoCase, returnDemoCase, handoverDemoCase } from '${path.join(ROOT, 'src/sim/processCatalogDemo.ts')}';
 import { DEMO_UTILITY_ASSETS, DEMO_ACCESS_POINTS, findDemoUtilityConflicts } from '${path.join(ROOT, 'src/sim/utilityCoordinationDemo.ts')}';
 import { evaluateDemoReferralPrecheck } from '${path.join(ROOT, 'src/sim/utilityReferralDemo.ts')}';
 import { screenSyntheticUtilities } from '${path.join(ROOT, 'src/sim/utilitySpatialScreen.ts')}';
@@ -1255,6 +1256,22 @@ function memStore() {
   assert.throws(() => findDemoUtilityConflicts({ corridor: 'demo-road', startM: NaN, endM: 10 }, DEMO_UTILITY_ASSETS));
   assert.throws(() => findDemoUtilityConflicts({ corridor: 'demo-road', startM: 0, endM: 10 }, [{ ...DEMO_UTILITY_ASSETS[0], uncertaintyM: -1 }]));
   assert.deepEqual(new Set(DEMO_ACCESS_POINTS.map(p => p.kind)), new Set(['surface_inlet', 'storm_inspection', 'sewer_manhole']));
+  assert.deepEqual(DEMO_PROCESSES.map(p => p.id), ['article', 'underpass', 'health']);
+  for (const process of DEMO_PROCESSES) {
+    const initial = newDemoCase();
+    assert.equal(returnDemoCase(initial, process), initial);
+    const assigned = handoverDemoCase(initial);
+    assert.equal(handoverDemoCase(assigned), assigned);
+    const advanced = advanceDemoCase(assigned, process);
+    assert.equal(advanced.stage, 1);
+    assert.equal(advanced.ownerOverride, null);
+    assert.equal(advanced.version, 1);
+    assert.equal(returnDemoCase(advanced, process).stage, 0);
+    let end = initial;
+    for (let i = 0; i < process.stages.length + 1; i++) end = advanceDemoCase(end, process);
+    assert.equal(end.stage, process.stages.length - 1);
+    assert.equal(advanceDemoCase(end, process), end);
+  }
   assert.equal(DEMO_XRAY_FLOORS.find(f => f.id === 'F2').information, 'missing');
   assert.deepEqual(visibleDemoXrayMarks('F2', ['water', 'gas', 'egress']), []);
   assert.deepEqual(visibleDemoXrayMarks(null, ['gas']), []);

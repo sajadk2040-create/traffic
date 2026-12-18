@@ -80,6 +80,7 @@ interface TopHudProps {
   onOpenPricingAcademic?: () => void;
   onOpenUrbanFriction?: () => void;
   onOpenFireResponse?: () => void;
+  onOpenProcessCatalog?: () => void;
   crisisAlertCount?: number;
   onOpenPortalEntry?: () => void;
   onOpenPalette?: () => void;
@@ -133,6 +134,7 @@ export const TopHud: React.FC<TopHudProps> = ({
   onOpenPricingAcademic,
   onOpenUrbanFriction,
   onOpenFireResponse,
+  onOpenProcessCatalog,
   crisisAlertCount = 0,
   onOpenPortalEntry,
   onOpenPalette,
@@ -539,6 +541,9 @@ export const TopHud: React.FC<TopHudProps> = ({
           </button>
         )}
 
+        {onOpenProcessCatalog && (
+          <button onClick={onOpenProcessCatalog} className="shrink-0 min-h-[44px] px-3 rounded-xl border border-sky-300 bg-sky-50 text-sky-950 text-xs font-bold shadow-pill">فرایندهای نمونه</button>
+        )}
         {onOpenFireResponse && (
           <button onClick={onOpenFireResponse} className="shrink-0 min-h-[44px] px-3 rounded-xl border border-rose-300 bg-rose-50 text-rose-950 text-xs font-bold shadow-pill" title="آتش‌نشانی و ایمنی · نمونه آزمایشی">
             🚒 آتش‌نشانی
