@@ -580,7 +580,7 @@ import { decryptXrayDraft, encryptXrayDraft, isEncryptedXrayDraft } from '${path
 import { selectDemoAreaBuildings } from '${path.join(ROOT, 'src/sim/fireOperationalArea.ts')}';
 import { DEMO_XRAY_FLOORS, visibleDemoXrayMarks } from '${path.join(ROOT, 'src/sim/xrayViewDemo.ts')}';
 import { DEMO_PROCESSES, newDemoCase, advanceDemoCase, returnDemoCase, handoverDemoCase } from '${path.join(ROOT, 'src/sim/processCatalogDemo.ts')}';
-import { DEMO_CONTRACTS, visibleDemoContracts, transitionDemoInvoice, resubmitDemoInvoice } from '${path.join(ROOT, 'src/sim/contractPortalDemo.ts')}';
+import { DEMO_CONTRACTS, visibleDemoContracts, transitionDemoInvoice, resubmitDemoInvoice, reviewDemoFinance, recordDemoPayment } from '${path.join(ROOT, 'src/sim/contractPortalDemo.ts')}';
 import { DEMO_UTILITY_ASSETS, DEMO_ACCESS_POINTS, findDemoUtilityConflicts } from '${path.join(ROOT, 'src/sim/utilityCoordinationDemo.ts')}';
 import { evaluateDemoReferralPrecheck } from '${path.join(ROOT, 'src/sim/utilityReferralDemo.ts')}';
 import { screenSyntheticUtilities } from '${path.join(ROOT, 'src/sim/utilitySpatialScreen.ts')}';
@@ -1276,7 +1276,20 @@ function memStore() {
   assert.equal(transitionDemoInvoice(revised, 'contracts8', 'finance'), revised);
   const reviewed = transitionDemoInvoice(revised, 'supervisor', 'review');
   assert.equal(reviewed.invoiceStatus, 'technical_reviewed');
-  assert.equal(transitionDemoInvoice(reviewed, 'contracts8', 'finance').invoiceStatus, 'finance_pending');
+  const pendingFinance = transitionDemoInvoice(reviewed, 'contracts8', 'finance');
+  assert.equal(pendingFinance.invoiceStatus, 'finance_pending');
+  assert.equal(reviewDemoFinance(pendingFinance, 'contractor', 5, 'نمونه'), pendingFinance);
+  assert.equal(reviewDemoFinance(pendingFinance, 'finance8', 126, 'نمونه'), pendingFinance);
+  assert.equal(reviewDemoFinance(pendingFinance, 'finance8', 5, ''), pendingFinance);
+  const approvedFinance = reviewDemoFinance(pendingFinance, 'finance8', 5, 'کسور فرضی');
+  assert.equal(approvedFinance.finance.netCents, 12000);
+  assert.equal(recordDemoPayment(approvedFinance, 'finance8', 121), approvedFinance);
+  assert.equal(recordDemoPayment(approvedFinance, 'contractor', 30), approvedFinance);
+  const partial = recordDemoPayment(approvedFinance, 'finance8', 30);
+  assert.deepEqual(partial.finance.paymentsCents, [3000]);
+  assert.equal(recordDemoPayment(partial, 'finance8', 90.01), partial);
+  assert.deepEqual(recordDemoPayment(partial, 'finance8', 90).finance.paymentsCents, [3000, 9000]);
+  assert.equal(approvedFinance.finance.paymentsCents.length, 0);
   assert.equal(transitionDemoInvoice(reviewed, 'contractor', 'finance'), reviewed);
   assert.deepEqual(DEMO_PROCESSES.map(p => p.id), ['article', 'underpass', 'health']);
   for (const process of DEMO_PROCESSES) {
