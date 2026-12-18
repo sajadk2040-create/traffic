@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { ChartNoAxesCombined, CircleDollarSign, Clock3, FileCheck2, Wallet } from 'lucide-react';
 import { filterDemoReport, exportDemoReportCsv, groupDemoFinanceByCompany, type DemoReportFilter } from '../sim/financeReportDemo';
 import { downloadTextFile } from '../sim/safety';
+import { openFinanceDemoPrint } from './financeDemoPrint';
 import { DEMO_CONTRACTS, transitionDemoInvoice, resubmitDemoInvoice, reviewDemoFinance, recordDemoPayment, parseDemoAmount, summarizeDemoFinance, visibleDemoContracts, type DemoContract, type DemoViewer } from '../sim/contractPortalDemo';
 
 const labels: Record<DemoViewer, string> = { contracts8: 'واحد قراردادهای منطقه ۸', supervisor: 'ناظر فرضی', contractor: 'پیمانکار الف', finance8: 'مالی فرضی منطقه ۸' };
@@ -153,9 +154,11 @@ function FinanceDemoDashboard({ contracts }: { contracts: DemoContract[] }) {
 /** A local preview and CSV export; no real reporting service or access controls. */
 function FinanceDemoReport({ contracts, onOpen }: { contracts: DemoContract[]; onOpen: (id: string) => void }) {
   const [filter, setFilter] = useState<DemoReportFilter>('all');
+  const [printError, setPrintError] = useState('');
   const rows = filterDemoReport(contracts, filter);
   const totals = summarizeDemoFinance(rows);
   const groups = groupDemoFinanceByCompany(rows);
+  const filterLabels: Record<DemoReportFilter, string> = { all: 'همه نتایج', unreviewed: 'بررسی مالی نشده', balance: 'دارای مانده فرضی', settled: 'بدون مانده پس از بررسی فرضی' };
   return <section className="space-y-3 rounded-xl border border-indigo-200 bg-white p-3" aria-label="گزارش مالی آزمایشی">
     <h4 className="text-base font-extrabold">گزارش‌ساز مالی · نمونه ساختگی</h4>
     <p>این گزارش از فهرست جست‌وجوشده همین صفحه تهیه می‌شود؛ داده‌ها محلی و بدون تاریخ تراکنش‌اند. بررسی‌نشده به معنی بدهی صفر یا تسویه نیست.</p>
@@ -168,7 +171,8 @@ function FinanceDemoReport({ contracts, onOpen }: { contracts: DemoContract[]; o
       <details className="rounded-lg border bg-white p-2"><summary className="min-h-[44px] cursor-pointer font-bold">نمایش قراردادهای این پیمانکار</summary><ul className="space-y-2">{group.contracts.map(c => <li key={c.id} className="rounded-lg border border-slate-200 p-2"><div className="font-bold">{c.title} · {c.agency}</div><p>{c.finance ? `بدهی فرضی: ${fa(c.finance.netCents / 100)} · مانده فرضی: ${fa((c.finance.netCents - c.finance.paymentsCents.reduce((a, b) => a + b, 0)) / 100)} · پرداخت فرضی: ${fa(c.finance.paymentsCents.reduce((a, b) => a + b, 0) / 100)} میلیون تومان` : 'بررسی مالی نشده؛ بدهی، پرداخت و مانده نامشخص'}</p><div className="flex flex-wrap gap-2"><button type="button" className={btn} onClick={() => onOpen(c.id)}>جزئیات {contractRef(c.id)}</button></div></li>)}</ul></details>
     </li>)}</ul>
     {!rows.length && <p>موردی برای این فیلتر یافت نشد.</p>}
-    <button type="button" className={btn} disabled={!rows.length} onClick={() => downloadTextFile('synthetic-finance-report.csv', exportDemoReportCsv(rows), 'text/csv;charset=utf-8')}>دریافت CSV نمونه</button>
-    <p className="text-xs">CSV نمونه در اکسل قابل باز کردن است؛ خروجی PDF یا اتصال مالی و احراز هویت واقعی وجود ندارد. مقادیر تأییدنشده در خروجی خالی می‌مانند.</p>
+    <div className="flex flex-wrap gap-2"><button type="button" className={btn} disabled={!rows.length} onClick={() => downloadTextFile('synthetic-finance-report.csv', exportDemoReportCsv(rows), 'text/csv;charset=utf-8')}>دریافت CSV نمونه</button><button type="button" className={btn} disabled={!rows.length} onClick={() => setPrintError(openFinanceDemoPrint(rows, filterLabels[filter]) ? '' : 'پنجره چاپ باز نشد؛ اجازه باز شدن پنجره جدید را در مرورگر فعال کنید.')}>چاپ / ذخیره PDF نمونه</button></div>
+    {printError && <p role="alert" className="text-red-800">{printError}</p>}
+    <p className="text-xs">چاپ در پنجره جدید باز می‌شود؛ در مرورگرهای پشتیبانی‌شده از گزینه ذخیره به صورت PDF استفاده کنید. CSV نمونه در اکسل قابل باز کردن است. داده مالی و احراز هویت واقعی وجود ندارد.</p>
   </section>;
 }
