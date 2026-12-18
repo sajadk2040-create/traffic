@@ -581,6 +581,7 @@ import { selectDemoAreaBuildings } from '${path.join(ROOT, 'src/sim/fireOperatio
 import { DEMO_XRAY_FLOORS, visibleDemoXrayMarks } from '${path.join(ROOT, 'src/sim/xrayViewDemo.ts')}';
 import { DEMO_PROCESSES, newDemoCase, advanceDemoCase, returnDemoCase, handoverDemoCase } from '${path.join(ROOT, 'src/sim/processCatalogDemo.ts')}';
 import { DEMO_CONTRACTS, visibleDemoContracts, transitionDemoInvoice, resubmitDemoInvoice, reviewDemoFinance, recordDemoPayment, parseDemoAmount, summarizeDemoFinance } from '${path.join(ROOT, 'src/sim/contractPortalDemo.ts')}';
+import { filterDemoReport, exportDemoReportCsv } from '${path.join(ROOT, 'src/sim/financeReportDemo.ts')}';
 import { DEMO_UTILITY_ASSETS, DEMO_ACCESS_POINTS, findDemoUtilityConflicts } from '${path.join(ROOT, 'src/sim/utilityCoordinationDemo.ts')}';
 import { evaluateDemoReferralPrecheck } from '${path.join(ROOT, 'src/sim/utilityReferralDemo.ts')}';
 import { screenSyntheticUtilities } from '${path.join(ROOT, 'src/sim/utilitySpatialScreen.ts')}';
@@ -1296,6 +1297,16 @@ function memStore() {
   for (const value of ['', '۱۲,۳۴', '۱٫۲۳۴', '-۵', 'abc']) assert.equal(parseDemoAmount(value), null);
   const summary = summarizeDemoFinance([partial, DEMO_CONTRACTS[1]]);
   assert.deepEqual(summary, { reviewed: 1, unreviewed: 1, netCents: 12000, paidCents: 3000, balanceCents: 9000 });
+  assert.deepEqual(filterDemoReport([partial, DEMO_CONTRACTS[1]], 'unreviewed').map(c => c.id), ['c2']);
+  assert.deepEqual(filterDemoReport([partial, DEMO_CONTRACTS[1]], 'balance').map(c => c.id), ['c1']);
+  const settled = recordDemoPayment(partial, 'finance8', 90);
+  assert.deepEqual(filterDemoReport([partial, settled], 'settled'), [settled]);
+  const csv = exportDemoReportCsv([partial, DEMO_CONTRACTS[1], { ...partial, title: '=1+1' }]);
+  assert.ok(csv.startsWith('\uFEFF'));
+  assert.ok(csv.includes("'=1+1"));
+  assert.ok(csv.includes('بررسی‌نشده'));
+  assert.ok(csv.includes('\"70\",\"\",\"\",\"\"'));
+
 
   assert.equal(transitionDemoInvoice(reviewed, 'contractor', 'finance'), reviewed);
   assert.deepEqual(DEMO_PROCESSES.map(p => p.id), ['article', 'underpass', 'health']);
