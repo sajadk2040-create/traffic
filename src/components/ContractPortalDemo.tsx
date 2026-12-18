@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ChartNoAxesCombined, CircleDollarSign, Clock3, FileCheck2, Wallet } from 'lucide-react';
 import { filterDemoReport, exportDemoReportCsv, groupDemoFinanceByCompany, type DemoReportFilter } from '../sim/financeReportDemo';
+import { demoDueStatus, validateDemoPriority, type DemoPriority, type DemoDispute, type DemoPriorityNote } from '../sim/financePriorityDemo';
 import { downloadTextFile } from '../sim/safety';
 import { DEMO_CONTRACTS, transitionDemoInvoice, resubmitDemoInvoice, reviewDemoFinance, recordDemoPayment, parseDemoAmount, summarizeDemoFinance, visibleDemoContracts, type DemoContract, type DemoViewer } from '../sim/contractPortalDemo';
 
@@ -164,10 +165,44 @@ function FinanceDemoReport({ contracts, onOpen }: { contracts: DemoContract[]; o
     <p className="rounded-lg bg-amber-50 p-2 text-xs">این جمع‌ها فقط قراردادهای بررسی‌شده در فیلتر فعلی‌اند و بدهی قطعی یا موجودی واقعی کل دستگاه نیستند. برای اولویت‌بندی، سررسید، اختلاف و مقررات باید جداگانه بررسی شوند؛ اولویت خودکار تعیین نمی‌شود.</p>
     <ul className="space-y-3">{groups.map(group => <li key={group.companyId} className="rounded-xl border border-slate-300 bg-slate-50 p-3 space-y-2"><h5 className="font-extrabold text-base">{group.company}</h5><p>{fa(group.contracts.length)} قرارداد در فیلتر · {fa(group.totals.unreviewed)} قرارداد بررسی‌نشده</p><div className="grid grid-cols-1 gap-2 sm:grid-cols-2"><div className="rounded-lg bg-white p-2">پرداخت فرضی: <b>{group.totals.reviewed ? `${fa(group.totals.paidCents / 100)} میلیون تومان` : 'نامشخص؛ بدون بررسی'}</b></div><div className="rounded-lg bg-white p-2">مانده بررسی‌شده فرضی: <b>{group.totals.reviewed ? `${fa(group.totals.balanceCents / 100)} میلیون تومان` : 'نامشخص؛ بدون بررسی'}</b></div></div>
       {group.totals.unreviewed > 0 && <p className="text-xs text-amber-950">مانده {fa(group.totals.unreviewed)} قرارداد بررسی‌نشده در این جمع مشخص نیست.</p>}
-      <details className="rounded-lg border bg-white p-2"><summary className="min-h-[44px] cursor-pointer font-bold">نمایش قراردادهای این پیمانکار</summary><ul className="space-y-2">{group.contracts.map(c => <li key={c.id} className="rounded-lg border border-slate-200 p-2"><div className="font-bold">{c.title} · {c.agency}</div><p>{c.finance ? `مانده فرضی: ${fa((c.finance.netCents - c.finance.paymentsCents.reduce((a, b) => a + b, 0)) / 100)} · پرداخت فرضی: ${fa(c.finance.paymentsCents.reduce((a, b) => a + b, 0) / 100)} میلیون تومان` : 'بررسی مالی نشده؛ مانده و پرداخت نامشخص'}</p><button type="button" className={btn} onClick={() => onOpen(c.id)}>جزئیات {c.id.toUpperCase()}</button></li>)}</ul></details>
+      <details className="rounded-lg border bg-white p-2"><summary className="min-h-[44px] cursor-pointer font-bold">نمایش قراردادهای این پیمانکار</summary><ul className="space-y-2">{group.contracts.map(c => <li key={c.id} className="rounded-lg border border-slate-200 p-2"><div className="font-bold">{c.title} · {c.agency}</div><p>{c.finance ? `مانده فرضی: ${fa((c.finance.netCents - c.finance.paymentsCents.reduce((a, b) => a + b, 0)) / 100)} · پرداخت فرضی: ${fa(c.finance.paymentsCents.reduce((a, b) => a + b, 0) / 100)} میلیون تومان` : 'بررسی مالی نشده؛ مانده و پرداخت نامشخص'}</p><div className="flex flex-wrap gap-2"><button type="button" className={btn} onClick={() => onOpen(c.id)}>جزئیات {c.id.toUpperCase()}</button></div><PriorityDemo contract={c} /></li>)}</ul></details>
     </li>)}</ul>
     {!rows.length && <p>موردی برای این فیلتر یافت نشد.</p>}
     <button type="button" className={btn} disabled={!rows.length} onClick={() => downloadTextFile('synthetic-finance-report.csv', exportDemoReportCsv(rows), 'text/csv;charset=utf-8')}>دریافت CSV نمونه</button>
     <p className="text-xs">CSV نمونه در اکسل قابل باز کردن است؛ خروجی PDF یا اتصال مالی و احراز هویت واقعی وجود ندارد. مقادیر تأییدنشده در خروجی خالی می‌مانند.</p>
   </section>;
+}
+
+/** Manually entered imaginary data; it never changes a contract or authorizes a payment. */
+function PriorityDemo({ contract }: { contract: DemoContract }) {
+  const [assessment, setAssessment] = useState('2025-03-20');
+  const [due, setDue] = useState('');
+  const [dispute, setDispute] = useState<DemoDispute>('unknown');
+  const [priority, setPriority] = useState<DemoPriority>('hold');
+  const [reason, setReason] = useState('');
+  const [saved, setSaved] = useState<DemoPriorityNote | null>(null);
+  const [error, setError] = useState('');
+  const dueLabels = { unknown: 'نامشخص', overdue: 'گذشته', today: 'همان روز', future: 'آینده' };
+  const priorityLabels = { first: 'بررسی زودتر', normal: 'بررسی عادی', hold: 'در انتظار بررسی' };
+  const disputeLabels = { unknown: 'نامشخص', reported: 'اختلاف ادعاشده', not_reported: 'اختلافی در این نمونه اعلام نشده' };
+  const dirty = !!saved && (saved.assessment !== assessment || saved.due !== due || saved.dispute !== dispute || saved.priority !== priority || saved.reason !== reason.trim());
+  function submit(e: React.FormEvent) {
+    e.preventDefault();
+    const next: DemoPriorityNote = { assessment, due, dispute, priority, reason: reason.trim() };
+    if (!validateDemoPriority(next)) { setError('تاریخ ارزیابی معتبر و دلیل فرضی را وارد کنید؛ سررسید می‌تواند نامشخص باشد.'); return; }
+    setSaved(next); setError('');
+  }
+  return <details className="mt-2 rounded-lg border border-indigo-200 bg-indigo-50 p-2"><summary className="min-h-[44px] cursor-pointer font-bold">بررسی اولویت فرضی این قرارداد</summary>
+    <p>فقط داده ساختگی وارد کنید. تاریخ‌ها میلادی و نمونه‌اند؛ وضعیت اعتبار بودجه واقعی نامشخص است. این یادداشت پرداخت یا اولویت قطعی ایجاد نمی‌کند.</p>
+    {!contract.finance && <p className="mt-1 font-bold text-amber-950">این قرارداد هنوز بررسی مالی فرضی نشده و مانده آن نامشخص است.</p>}
+    <form noValidate onSubmit={submit} className="mt-2 space-y-2"><div className="grid gap-2 sm:grid-cols-2"><label className="block">تاریخ ارزیابی فرضی (میلادی)<input type="date" value={assessment} onChange={e => setAssessment(e.target.value)} className="mt-1 block min-h-[44px] w-full rounded-lg border border-slate-400 bg-white p-2" /></label><label className="block">سررسید فرضی (میلادی؛ اختیاری)<input type="date" value={due} onChange={e => setDue(e.target.value)} className="mt-1 block min-h-[44px] w-full rounded-lg border border-slate-400 bg-white p-2" /></label></div>
+      <p>وضعیت سررسید نسبت به تاریخ نمونه: <b>{dueLabels[demoDueStatus(due, assessment)]}</b></p>
+      <label className="block">وضعیت اختلاف فرضی<select className="mt-1 block min-h-[44px] w-full rounded-lg border border-slate-400 bg-white p-2" value={dispute} onChange={e => setDispute(e.target.value as DemoDispute)}><option value="unknown">نامشخص</option><option value="reported">اختلاف ادعاشده</option><option value="not_reported">اختلافی اعلام نشده</option></select></label>
+      <label className="block">انتخاب دستی برای بررسی<select className="mt-1 block min-h-[44px] w-full rounded-lg border border-slate-400 bg-white p-2" value={priority} onChange={e => setPriority(e.target.value as DemoPriority)}><option value="hold">در انتظار بررسی</option><option value="first">بررسی زودتر</option><option value="normal">بررسی عادی</option></select></label>
+      <label className="block">دلیل فرضی<textarea value={reason} maxLength={200} onChange={e => setReason(e.target.value)} className="mt-1 block w-full rounded-lg border border-slate-400 bg-white p-2" /></label>{error && <p role="alert" className="text-red-800">{error}</p>}
+      <button type="submit" className={btn}>ثبت یادداشت محلی نمونه</button>
+    </form>
+    {saved && <div className="mt-2 rounded-lg bg-white p-2" role="status"><strong>آخرین یادداشت نمونه:</strong> {priorityLabels[saved.priority]} · {disputeLabels[saved.dispute]} · سررسید: {dueLabels[demoDueStatus(saved.due, saved.assessment)]} · دلیل: {saved.reason}{dirty && <p className="font-bold text-amber-950">تغییرات فرم هنوز ثبت نشده‌اند.</p>}</div>}
+    <p className="mt-2 text-xs">یادداشت فقط در این نمایش است و با خروج از گزارش یا تازه‌سازی پاک می‌شود؛ در CSV و کارتابل‌های دیگر ثبت نمی‌شود.</p>
+  </details>;
 }

@@ -582,6 +582,7 @@ import { DEMO_XRAY_FLOORS, visibleDemoXrayMarks } from '${path.join(ROOT, 'src/s
 import { DEMO_PROCESSES, newDemoCase, advanceDemoCase, returnDemoCase, handoverDemoCase } from '${path.join(ROOT, 'src/sim/processCatalogDemo.ts')}';
 import { DEMO_CONTRACTS, visibleDemoContracts, transitionDemoInvoice, resubmitDemoInvoice, reviewDemoFinance, recordDemoPayment, parseDemoAmount, summarizeDemoFinance } from '${path.join(ROOT, 'src/sim/contractPortalDemo.ts')}';
 import { filterDemoReport, exportDemoReportCsv, groupDemoFinanceByCompany } from '${path.join(ROOT, 'src/sim/financeReportDemo.ts')}';
+import { demoDueStatus, validateDemoPriority } from '${path.join(ROOT, 'src/sim/financePriorityDemo.ts')}';
 import { DEMO_UTILITY_ASSETS, DEMO_ACCESS_POINTS, findDemoUtilityConflicts } from '${path.join(ROOT, 'src/sim/utilityCoordinationDemo.ts')}';
 import { evaluateDemoReferralPrecheck } from '${path.join(ROOT, 'src/sim/utilityReferralDemo.ts')}';
 import { screenSyntheticUtilities } from '${path.join(ROOT, 'src/sim/utilitySpatialScreen.ts')}';
@@ -1306,6 +1307,16 @@ function memStore() {
   assert.equal(companyA.totals.unreviewed, 1);
   assert.equal(grouped.find(g => g.companyId === 'b').totals.unreviewed, 1);
   assert.deepEqual(groupDemoFinanceByCompany([]), []);
+  assert.equal(demoDueStatus('2025-03-19', '2025-03-20'), 'overdue');
+  assert.equal(demoDueStatus('2025-03-20', '2025-03-20'), 'today');
+  assert.equal(demoDueStatus('2025-03-21', '2025-03-20'), 'future');
+  assert.equal(demoDueStatus('2025-02-30', '2025-03-20'), 'unknown');
+  const priorityNote = { assessment: '2025-03-20', due: '', dispute: 'unknown', priority: 'hold', reason: 'نمونه' };
+  assert.equal(validateDemoPriority(priorityNote), true);
+  assert.equal(validateDemoPriority({ ...priorityNote, reason: ' ' }), false);
+  assert.equal(validateDemoPriority({ ...priorityNote, assessment: '2025-02-29' }), false);
+  assert.equal(validateDemoPriority({ ...priorityNote, priority: 'other' }), false);
+
 
   assert.deepEqual(filterDemoReport([partial, DEMO_CONTRACTS[1]], 'unreviewed').map(c => c.id), ['c2']);
   assert.deepEqual(filterDemoReport([partial, DEMO_CONTRACTS[1]], 'balance').map(c => c.id), ['c1']);
