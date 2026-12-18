@@ -51,3 +51,21 @@ export function recordDemoPayment(c: DemoContract, viewer: DemoViewer, amount: n
   if (cents > balance) return c;
   return { ...c, finance: { ...f, paymentsCents: [...f.paymentsCents, cents] } };
 }
+
+/** Parse Persian, Arabic-Indic, or Latin digits; commas/٬ only as thousands separators. */
+export function parseDemoAmount(raw: string): number | null {
+  const normalized = raw.trim().replace(/[۰-۹]/g, d => String(d.charCodeAt(0) - 0x06f0))
+    .replace(/[٠-٩]/g, d => String(d.charCodeAt(0) - 0x0660)).replace(/٫/g, '.').replace(/٬/g, ',');
+  if (!/^(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d{1,2})?$/.test(normalized)) return null;
+  const amount = Number(normalized.replace(/,/g, ''));
+  return toCents(amount) === null ? null : amount;
+}
+export function summarizeDemoFinance(contracts: DemoContract[]) {
+  return contracts.reduce((acc, c) => {
+    if (!c.finance) { acc.unreviewed++; return acc; }
+    const paid = c.finance.paymentsCents.reduce((sum, p) => sum + p, 0);
+    acc.reviewed++; acc.netCents += c.finance.netCents; acc.paidCents += paid;
+    acc.balanceCents += c.finance.netCents - paid;
+    return acc;
+  }, { reviewed: 0, unreviewed: 0, netCents: 0, paidCents: 0, balanceCents: 0 });
+}

@@ -580,7 +580,7 @@ import { decryptXrayDraft, encryptXrayDraft, isEncryptedXrayDraft } from '${path
 import { selectDemoAreaBuildings } from '${path.join(ROOT, 'src/sim/fireOperationalArea.ts')}';
 import { DEMO_XRAY_FLOORS, visibleDemoXrayMarks } from '${path.join(ROOT, 'src/sim/xrayViewDemo.ts')}';
 import { DEMO_PROCESSES, newDemoCase, advanceDemoCase, returnDemoCase, handoverDemoCase } from '${path.join(ROOT, 'src/sim/processCatalogDemo.ts')}';
-import { DEMO_CONTRACTS, visibleDemoContracts, transitionDemoInvoice, resubmitDemoInvoice, reviewDemoFinance, recordDemoPayment } from '${path.join(ROOT, 'src/sim/contractPortalDemo.ts')}';
+import { DEMO_CONTRACTS, visibleDemoContracts, transitionDemoInvoice, resubmitDemoInvoice, reviewDemoFinance, recordDemoPayment, parseDemoAmount, summarizeDemoFinance } from '${path.join(ROOT, 'src/sim/contractPortalDemo.ts')}';
 import { DEMO_UTILITY_ASSETS, DEMO_ACCESS_POINTS, findDemoUtilityConflicts } from '${path.join(ROOT, 'src/sim/utilityCoordinationDemo.ts')}';
 import { evaluateDemoReferralPrecheck } from '${path.join(ROOT, 'src/sim/utilityReferralDemo.ts')}';
 import { screenSyntheticUtilities } from '${path.join(ROOT, 'src/sim/utilitySpatialScreen.ts')}';
@@ -1290,6 +1290,13 @@ function memStore() {
   assert.equal(recordDemoPayment(partial, 'finance8', 90.01), partial);
   assert.deepEqual(recordDemoPayment(partial, 'finance8', 90).finance.paymentsCents, [3000, 9000]);
   assert.equal(approvedFinance.finance.paymentsCents.length, 0);
+  assert.equal(parseDemoAmount('۱۲۰٫۵۰'), 120.5);
+  assert.equal(parseDemoAmount('١٬٢٣٤٫٥'), 1234.5);
+  assert.equal(parseDemoAmount('1,234.50'), 1234.5);
+  for (const value of ['', '۱۲,۳۴', '۱٫۲۳۴', '-۵', 'abc']) assert.equal(parseDemoAmount(value), null);
+  const summary = summarizeDemoFinance([partial, DEMO_CONTRACTS[1]]);
+  assert.deepEqual(summary, { reviewed: 1, unreviewed: 1, netCents: 12000, paidCents: 3000, balanceCents: 9000 });
+
   assert.equal(transitionDemoInvoice(reviewed, 'contractor', 'finance'), reviewed);
   assert.deepEqual(DEMO_PROCESSES.map(p => p.id), ['article', 'underpass', 'health']);
   for (const process of DEMO_PROCESSES) {
