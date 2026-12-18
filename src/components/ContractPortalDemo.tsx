@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { ChartNoAxesCombined, CircleDollarSign, Clock3, FileCheck2, Wallet } from 'lucide-react';
 import { DEMO_CONTRACTS, transitionDemoInvoice, resubmitDemoInvoice, reviewDemoFinance, recordDemoPayment, parseDemoAmount, summarizeDemoFinance, visibleDemoContracts, type DemoContract, type DemoViewer } from '../sim/contractPortalDemo';
 
 const labels: Record<DemoViewer, string> = { contracts8: 'واحد قراردادهای منطقه ۸', supervisor: 'ناظر فرضی', contractor: 'پیمانکار الف', finance8: 'مالی فرضی منطقه ۸' };
@@ -65,7 +66,10 @@ export function ContractPortalDemo() {
     <label className="block font-bold">جست‌وجو در فهرست نمایشی<input value={query} onChange={e => setQuery(e.target.value)} placeholder="عنوان، شناسه، دستگاه یا پیمانکار" className="mt-1 block w-full rounded-lg border border-slate-400 bg-white p-3 font-normal" /></label>
     <div className="flex flex-wrap gap-2" aria-label="نحوه نمایش قراردادها"><button className={btn} aria-pressed={display === 'cards'} onClick={() => setDisplay('cards')}>نمای کارتی</button><button className={btn} aria-pressed={display === 'list'} onClick={() => setDisplay('list')}>فهرست فشرده</button></div>
     {viewer === 'finance8' && <FinanceDemoDashboard contracts={filtered} />}
-    <ul className={display === 'cards' ? 'grid gap-2 sm:grid-cols-2' : 'space-y-1'}>{filtered.map(c => <li key={c.id} className={display === 'cards' ? 'rounded-lg border bg-white p-3 space-y-2' : 'rounded-lg border bg-white p-2 flex flex-wrap items-center justify-between gap-2'}><h4 className="font-bold">{c.title} · {c.id.toUpperCase()}</h4><p>{c.agency} · {c.company}</p><p>وضعیت: {c.phase} · صورت‌وضعیت: {statuses[c.invoiceStatus]}</p><button className={btn} onClick={() => { setSelected(c.id); setEditing(false); setError(''); }}>مشاهده پرونده نمونه</button></li>)}</ul>
+    <ul className={display === 'cards' ? 'grid gap-2 sm:grid-cols-2' : 'space-y-2'}>{filtered.map(c => <li key={c.id} className={display === 'cards' ? 'rounded-lg border bg-white p-3 space-y-2' : 'grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 rounded-lg border bg-white p-2'}>
+      <div className="min-w-0 space-y-1 break-words"><h4 className="font-bold">{c.title} · {c.id.toUpperCase()}</h4><p>{c.agency} · {c.company}</p><p>وضعیت: {c.phase} · صورت‌وضعیت: {statuses[c.invoiceStatus]}</p></div>
+      <button className={`${btn} shrink-0`} aria-label={`مشاهده پرونده نمونه ${c.title}`} onClick={() => { setSelected(c.id); setEditing(false); setError(''); }}>{display === 'list' ? 'مشاهده' : 'مشاهده پرونده نمونه'}</button>
+    </li>)}</ul>
     {!filtered.length && <p>در این فهرست نمایشی نتیجه‌ای یافت نشد.</p>}
     {contract && <div className="space-y-3 rounded-xl border border-emerald-300 bg-white p-3" aria-live="polite"><h4 className="font-extrabold text-base">{contract.title} · {contract.company}</h4><p>{contract.agency} · فقط نمونه، فاقد اطلاعات واقعی</p>
       <div className="grid gap-2 sm:grid-cols-2"><p className="rounded bg-slate-50 p-2">پیشرفت گزارش‌شده فرضی: {contract.progressReported}٪<br />پیشرفت تأییدشده فرضی: {contract.progressApproved}٪<br /><span className="text-xs">این دو شاخص نمایشی‌اند و به معنی درصد پرداخت یا زمان نیستند.</span></p><p className="rounded bg-slate-50 p-2">صورت‌وضعیت فرضی: {contract.invoiceAmount} میلیون تومان<br />وضعیت: {statuses[contract.invoiceStatus]}<br /><span className="text-xs">{contract.finance ? 'ارقام مالی زیر فقط فرضی‌اند.' : 'بررسی مالی فرضی هنوز انجام نشده است.'}</span></p></div>
@@ -87,18 +91,22 @@ export function ContractPortalDemo() {
 function FinanceDemoDashboard({ contracts }: { contracts: DemoContract[] }) {
   const totals = summarizeDemoFinance(contracts);
   const max = Math.max(1, ...contracts.map(c => c.finance?.netCents ?? 0));
-  return <section className="space-y-3 rounded-xl border border-sky-300 bg-white p-3" aria-label="داشبورد مالی فرضی">
-    <h4 className="font-extrabold">داشبورد مالی فرضی · نتایج جست‌وجوی فعلی</h4>
-    <p>فقط پرونده‌های دارای بررسی مالی فرضی در مبالغ آمده‌اند؛ سایر پرونده‌ها بدهی صفر فرض نمی‌شوند. واحد: میلیون تومان.</p>
-    <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">{[
-      ['بررسی‌شده', fa(totals.reviewed)], ['بررسی‌نشده', fa(totals.unreviewed)],
-      ['خالص فرضی', fa(totals.netCents / 100)], ['مانده فرضی', fa(totals.balanceCents / 100)],
-    ].map(([title, value]) => <div key={title} className="rounded-lg bg-slate-100 p-2"><div>{title}</div><strong>{value}</strong></div>)}</div>
-    <p>مجموع پرداخت‌های نمایشی: <b>{fa(totals.paidCents / 100)}</b> میلیون تومان؛ هیچ تراکنش واقعی ثبت نشده است.</p>
-    <div className="space-y-2"><strong>مقایسه خالص و پرداخت فرضی هر قرارداد</strong>{contracts.filter(c => c.finance).map(c => {
-      const f = c.finance!; const paid = f.paymentsCents.reduce((a, b) => a + b, 0);
-      return <div key={c.id} className="space-y-1"><div>{c.title}: خالص {fa(f.netCents / 100)}، پرداخت {fa(paid / 100)}</div><div className="h-4 rounded bg-slate-200 overflow-hidden" aria-hidden="true"><div className="h-full bg-sky-700" style={{ width: `${(f.netCents / max) * 100}%` }} /></div><div className="h-3 rounded bg-slate-200 overflow-hidden" aria-hidden="true"><div className="h-full bg-emerald-600" style={{ width: `${(paid / max) * 100}%` }} /></div></div>;
-    })}{totals.reviewed === 0 && <p>هنوز بررسی مالی فرضی برای نتایج موجود ثبت نشده است.</p>}</div>
-    <p className="text-xs">آبی: خالص فرضی · سبز: پرداخت فرضی. این اطلاعات محلی، فاقد تاریخ معامله و صرفاً برای نمایش هستند.</p>
+  const ratio = totals.netCents > 0 ? Math.round((totals.paidCents / totals.netCents) * 100) : null;
+  const metrics = [
+    { title: 'خالص بررسی‌شده', value: fa(totals.netCents / 100), icon: CircleDollarSign, unit: 'میلیون تومان', style: 'bg-sky-50 border-sky-200 text-sky-950' },
+    { title: 'پرداخت نمایشی', value: fa(totals.paidCents / 100), icon: Wallet, unit: 'میلیون تومان', style: 'bg-emerald-50 border-emerald-200 text-emerald-950' },
+    { title: 'مانده نمایشی', value: fa(totals.balanceCents / 100), icon: ChartNoAxesCombined, unit: 'میلیون تومان', style: 'bg-amber-50 border-amber-200 text-amber-950' },
+    { title: 'بررسی‌نشده', value: fa(totals.unreviewed), icon: Clock3, unit: 'پرونده', style: 'bg-slate-50 border-slate-200 text-slate-900' },
+  ];
+  return <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm" aria-label="داشبورد مالی فرضی">
+    <div className="bg-gradient-to-l from-slate-900 via-sky-950 to-emerald-950 p-4 text-white"><div className="flex flex-wrap items-center justify-between gap-2"><div><p className="text-xs font-bold text-sky-200">گزارش تصویری · نمونه ساختگی</p><h4 className="mt-1 text-base font-extrabold">نمای مالی قراردادها</h4></div><span className="rounded-full border border-sky-300/40 bg-white/10 px-3 py-1 text-xs">{fa(contracts.length)} نتیجه جست‌وجو</span></div><p className="mt-2 text-xs text-slate-100">فقط داده‌های فیلتر فعلی و بررسی‌شده در مبالغ لحاظ شده‌اند؛ این گزارش مالی واقعی نیست.</p></div>
+    <div className="space-y-4 p-3 sm:p-4"><div className="grid grid-cols-2 gap-2 lg:grid-cols-4">{metrics.map(({ title, value, icon: Icon, unit, style }) => <div key={title} className={`min-w-0 rounded-xl border p-3 ${style}`}><div className="flex items-center gap-1.5"><Icon className="h-4 w-4 shrink-0" aria-hidden="true" /><span className="text-xs font-bold">{title}</span></div><div className="mt-2 text-xl font-extrabold tabular-nums">{value}</div><div className="text-xs">{unit}</div></div>)}</div>
+      <div className="grid gap-3 md:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]"><div className="rounded-xl border border-slate-200 bg-slate-50 p-3"><div className="flex items-center gap-1.5 font-bold"><FileCheck2 className="h-4 w-4" aria-hidden="true" /> وضعیت پرداخت نمایشی</div><div className="mt-3 flex flex-wrap items-center justify-center gap-4"><div className="grid h-28 w-28 shrink-0 place-items-center rounded-full" aria-hidden="true" style={{ background: ratio === null ? '#cbd5e1' : `conic-gradient(#059669 ${ratio}%, #fbbf24 ${ratio}% 100%)` }}><div className="grid h-20 w-20 place-items-center rounded-full bg-slate-50 text-lg font-extrabold">{ratio === null ? '—' : `${fa(ratio)}٪`}</div></div><div className="space-y-1 text-xs"><p>پرداخت فرضی: <b>{fa(totals.paidCents / 100)}</b></p><p>مانده فرضی: <b>{fa(totals.balanceCents / 100)}</b></p><p>{ratio === null ? 'نسبت پرداخت قابل محاسبه نیست.' : `${fa(ratio)}٪ از خالص بررسی‌شده در نمونه پرداخت نمایشی دارد.`}</p></div></div><p className="mt-3 text-xs">{fa(totals.reviewed)} پرونده بررسی‌شده · {fa(totals.unreviewed)} پرونده بررسی‌نشده</p></div>
+      <div className="rounded-xl border border-slate-200 p-3"><h5 className="font-bold">مقایسه قراردادهای بررسی‌شده</h5><p className="mt-1 text-xs text-slate-600">آبی: خالص فرضی · سبز: پرداخت فرضی · واحد: میلیون تومان</p><div className="mt-3 space-y-3">{contracts.filter(c => c.finance).map(c => {
+        const f = c.finance!; const paid = f.paymentsCents.reduce((a, b) => a + b, 0);
+        return <div key={c.id} className="space-y-1"><div className="text-xs font-bold">{c.title} · خالص {fa(f.netCents / 100)} · پرداخت {fa(paid / 100)}</div><div className="h-3 overflow-hidden rounded-full bg-slate-100" aria-hidden="true"><div className="h-full rounded-full bg-sky-700" style={{ width: `${(f.netCents / max) * 100}%` }} /></div><div className="h-2 overflow-hidden rounded-full bg-slate-100" aria-hidden="true"><div className="h-full rounded-full bg-emerald-600" style={{ width: `${(paid / max) * 100}%` }} /></div></div>;
+      })}{totals.reviewed === 0 && <p className="rounded-lg bg-slate-50 p-3 text-xs">هنوز بررسی مالی فرضی برای نتایج موجود ثبت نشده است.</p>}</div></div></div>
+      <p className="rounded-lg bg-amber-50 p-2 text-xs text-amber-950">پرونده بررسی‌نشده بدهی صفر فرض نمی‌شود. این اطلاعات محلی و فاقد تاریخ معامله‌اند؛ هیچ پرداخت واقعی انجام نشده است.</p>
+    </div>
   </section>;
 }
