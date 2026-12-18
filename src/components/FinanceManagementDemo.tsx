@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { buildDemoManagementReport } from '../sim/financeManagementDemo';
 import type { DemoContract } from '../sim/contractPortalDemo';
+import { ContractOversightDemo } from './ContractOversightDemo';
 
 const fa = (n: number) => new Intl.NumberFormat('fa-IR', { maximumFractionDigits: 2 }).format(n);
 const units = ['منطقه ۸ فرضی', 'معاونت حمل‌ونقل فرضی', 'معاونت خدمات شهری فرضی'];
@@ -20,6 +21,7 @@ export function FinanceManagementDemo({ contracts, onOpen }: { contracts: DemoCo
       <h4 className="font-extrabold">تفکیک حوزه‌های انتخاب‌شده</h4><ul className="grid gap-2 sm:grid-cols-2">{report.units.map(u => <li key={u.name} className="rounded-lg border bg-white p-2"><strong>{u.name}</strong><p>قرارداد: {fa(u.count)} · بررسی‌نشده: {fa(u.totals.unreviewed)}</p><p>بدهی فرضی: {amount(u.totals.netCents, u.totals.reviewed)}</p><p>پرداخت فرضی: {amount(u.totals.paidCents, u.totals.reviewed)}</p><p>مانده فرضی: {amount(u.totals.balanceCents, u.totals.reviewed)}</p></li>)}</ul>
       <h4 className="font-extrabold">تفکیک پیمانکار در حوزه‌های انتخاب‌شده</h4><ul className="space-y-2">{report.companies.map(g => <li key={g.companyId} className="rounded-lg border bg-white p-3"><strong>{g.company}</strong><p>بدهی فرضی: {amount(g.totals.netCents, g.totals.reviewed)} · پرداخت فرضی: {amount(g.totals.paidCents, g.totals.reviewed)} · مانده فرضی: {amount(g.totals.balanceCents, g.totals.reviewed)}</p><p>بررسی‌نشده: {fa(g.totals.unreviewed)} قرارداد؛ مانده آنها نامشخص است.</p><details className="mt-2"><summary className="min-h-[44px] cursor-pointer font-bold">قراردادهای نمونه این پیمانکار</summary><ul className="space-y-2">{g.contracts.map(c => <li key={c.id} className="rounded border p-2"><span>{c.title} · {c.agency} · {c.finance ? `مانده فرضی: ${fa((c.finance.netCents - c.finance.paymentsCents.reduce((a, b) => a + b, 0)) / 100)} میلیون تومان` : 'مانده نامشخص'}</span><br /><button type="button" className="min-h-[44px] rounded-lg border border-slate-400 px-3 font-bold" onClick={() => onOpen(c.id)}>مشاهده جزئیات قرارداد</button></li>)}</ul></details></li>)}</ul>
       {!report.rows.length && <p>در حوزه‌های انتخاب‌شده و جست‌وجوی فعلی داده نمونه‌ای وجود ندارد.</p>}
+      <ContractOversightDemo contracts={report.rows} />
       <p className="rounded-lg bg-amber-50 p-2 text-xs">جمع نمایشی فقط اقلام بررسی‌شده نمونه است؛ به معنی تسویه، تهاتر یا جابه‌جایی بودجه بین واحدها نیست. اولویت یا پرداخت به‌صورت خودکار تعیین نمی‌شود.</p></>}
   </section>;
 }

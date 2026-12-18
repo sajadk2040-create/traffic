@@ -584,6 +584,7 @@ import { DEMO_CONTRACTS, visibleDemoContracts, transitionDemoInvoice, resubmitDe
 import { filterDemoReport, exportDemoReportCsv, groupDemoFinanceByCompany } from '${path.join(ROOT, 'src/sim/financeReportDemo.ts')}';
 import { buildDemoManagementReport } from '${path.join(ROOT, 'src/sim/financeManagementDemo.ts')}';
 import { ARTICLE_ASSIGNMENTS, summarizeArticleWork } from '${path.join(ROOT, 'src/sim/articleOversightDemo.ts')}';
+import { CONTRACT_OVERSIGHT_EVENTS, filterDemoOversightEvents } from '${path.join(ROOT, 'src/sim/contractOversightDemo.ts')}';
 import { DEMO_UTILITY_ASSETS, DEMO_ACCESS_POINTS, findDemoUtilityConflicts } from '${path.join(ROOT, 'src/sim/utilityCoordinationDemo.ts')}';
 import { evaluateDemoReferralPrecheck } from '${path.join(ROOT, 'src/sim/utilityReferralDemo.ts')}';
 import { screenSyntheticUtilities } from '${path.join(ROOT, 'src/sim/utilitySpatialScreen.ts')}';
@@ -1310,6 +1311,9 @@ function memStore() {
   assert.deepEqual(groupDemoFinanceByCompany([]), []);
   assert.deepEqual(summarizeArticleWork(ARTICLE_ASSIGNMENTS), { pending: 3, late: 1, done: 1 });
   assert.deepEqual(summarizeArticleWork([]), { pending: 0, late: 0, done: 0 });
+  assert.equal(filterDemoOversightEvents(CONTRACT_OVERSIGHT_EVENTS, ['c1'], '').length, 3);
+  assert.equal(filterDemoOversightEvents(CONTRACT_OVERSIGHT_EVENTS, ['c1'], 'c3').length, 0);
+  assert.equal(filterDemoOversightEvents(CONTRACT_OVERSIGHT_EVENTS, [], '').length, 0);
   const allUnits = ['منطقه ۸ فرضی', 'معاونت حمل‌ونقل فرضی', 'معاونت خدمات شهری فرضی'];
   const mgmt = buildDemoManagementReport(DEMO_CONTRACTS, allUnits);
   assert.equal(mgmt.rows.length, 5);
