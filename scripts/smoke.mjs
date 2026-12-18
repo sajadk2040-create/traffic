@@ -580,6 +580,7 @@ import { decryptXrayDraft, encryptXrayDraft, isEncryptedXrayDraft } from '${path
 import { selectDemoAreaBuildings } from '${path.join(ROOT, 'src/sim/fireOperationalArea.ts')}';
 import { DEMO_XRAY_FLOORS, visibleDemoXrayMarks } from '${path.join(ROOT, 'src/sim/xrayViewDemo.ts')}';
 import { DEMO_PROCESSES, newDemoCase, advanceDemoCase, returnDemoCase, handoverDemoCase } from '${path.join(ROOT, 'src/sim/processCatalogDemo.ts')}';
+import { DEMO_CONTRACTS, visibleDemoContracts, transitionDemoInvoice } from '${path.join(ROOT, 'src/sim/contractPortalDemo.ts')}';
 import { DEMO_UTILITY_ASSETS, DEMO_ACCESS_POINTS, findDemoUtilityConflicts } from '${path.join(ROOT, 'src/sim/utilityCoordinationDemo.ts')}';
 import { evaluateDemoReferralPrecheck } from '${path.join(ROOT, 'src/sim/utilityReferralDemo.ts')}';
 import { screenSyntheticUtilities } from '${path.join(ROOT, 'src/sim/utilitySpatialScreen.ts')}';
@@ -1256,6 +1257,16 @@ function memStore() {
   assert.throws(() => findDemoUtilityConflicts({ corridor: 'demo-road', startM: NaN, endM: 10 }, DEMO_UTILITY_ASSETS));
   assert.throws(() => findDemoUtilityConflicts({ corridor: 'demo-road', startM: 0, endM: 10 }, [{ ...DEMO_UTILITY_ASSETS[0], uncertaintyM: -1 }]));
   assert.deepEqual(new Set(DEMO_ACCESS_POINTS.map(p => p.kind)), new Set(['surface_inlet', 'storm_inspection', 'sewer_manhole']));
+  assert.deepEqual(visibleDemoContracts(DEMO_CONTRACTS, 'contracts8').map(c => c.id), ['c1', 'c2']);
+  assert.deepEqual(visibleDemoContracts(DEMO_CONTRACTS, 'supervisor').map(c => c.id), ['c1']);
+  assert.deepEqual(visibleDemoContracts(DEMO_CONTRACTS, 'contractor').map(c => c.id), ['c1', 'c3', 'c4']);
+  const caseOne = DEMO_CONTRACTS[0];
+  assert.equal(transitionDemoInvoice(caseOne, 'contracts8', 'return'), caseOne);
+  assert.equal(transitionDemoInvoice(DEMO_CONTRACTS[1], 'supervisor', 'return'), DEMO_CONTRACTS[1]);
+  const returned = transitionDemoInvoice(caseOne, 'supervisor', 'return');
+  assert.equal(returned.invoiceStatus, 'returned');
+  assert.equal(transitionDemoInvoice(returned, 'contractor', 'resubmit').invoiceStatus, 'resubmitted');
+  assert.equal(transitionDemoInvoice(returned, 'supervisor', 'resubmit'), returned);
   assert.deepEqual(DEMO_PROCESSES.map(p => p.id), ['article', 'underpass', 'health']);
   for (const process of DEMO_PROCESSES) {
     const initial = newDemoCase();

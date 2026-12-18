@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { ContractPortalDemo } from './ContractPortalDemo';
 import { advanceDemoCase, DEMO_PROCESSES, handoverDemoCase, newDemoCase, returnDemoCase, type DemoCase, type DemoProcessId } from '../sim/processCatalogDemo';
 
 const button = 'min-h-[44px] rounded-lg border border-slate-400 bg-white px-3 py-2 font-bold text-sm disabled:opacity-40';
@@ -21,6 +22,7 @@ export function ProcessCatalogDemo() {
         <details className="rounded-lg bg-white border p-3"><summary className="font-bold cursor-pointer">سابقه محلی نمونه ({current.history.length})</summary><ol className="list-decimal mr-5 mt-2 space-y-1">{current.history.map((item, i) => <li key={i}>{item}</li>)}</ol></details>
       </div>
     </section>
+    <ContractPortalDemo />
     <section className="rounded-xl border bg-white p-3 space-y-2"><h3 className="font-extrabold">نسخه و اجزای پیشنهادی</h3><p>چت، فایل، نقشه و مکاتبه در فرایند واقعی باید مجوز مستقل داشته باشند. در این نمونه ارسال یا بارگذاری وجود ندارد.</p><button className={button} onClick={() => setDraft(v => !v)}>{draft ? 'بستن پیش‌نویس فرضی' : 'نمایش پیش‌نویس نسخه بعدی'}</button>{draft && <p className="rounded bg-amber-50 border border-amber-300 p-2">نسخه ۲ صرفاً یک پیش‌نویس نمایشی است؛ قابل ویرایش، تأیید یا انتشار نیست و پرونده‌های نسخه ۱ را تغییر نمی‌دهد.</p>}</section>
   </div>;
 }
