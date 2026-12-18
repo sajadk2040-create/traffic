@@ -583,6 +583,7 @@ import { DEMO_PROCESSES, newDemoCase, advanceDemoCase, returnDemoCase, handoverD
 import { DEMO_CONTRACTS, visibleDemoContracts, transitionDemoInvoice, resubmitDemoInvoice, reviewDemoFinance, recordDemoPayment, parseDemoAmount, summarizeDemoFinance } from '${path.join(ROOT, 'src/sim/contractPortalDemo.ts')}';
 import { filterDemoReport, exportDemoReportCsv, groupDemoFinanceByCompany } from '${path.join(ROOT, 'src/sim/financeReportDemo.ts')}';
 import { buildDemoManagementReport } from '${path.join(ROOT, 'src/sim/financeManagementDemo.ts')}';
+import { ARTICLE_ASSIGNMENTS, summarizeArticleWork } from '${path.join(ROOT, 'src/sim/articleOversightDemo.ts')}';
 import { DEMO_UTILITY_ASSETS, DEMO_ACCESS_POINTS, findDemoUtilityConflicts } from '${path.join(ROOT, 'src/sim/utilityCoordinationDemo.ts')}';
 import { evaluateDemoReferralPrecheck } from '${path.join(ROOT, 'src/sim/utilityReferralDemo.ts')}';
 import { screenSyntheticUtilities } from '${path.join(ROOT, 'src/sim/utilitySpatialScreen.ts')}';
@@ -1307,6 +1308,8 @@ function memStore() {
   assert.equal(companyA.totals.unreviewed, 1);
   assert.equal(grouped.find(g => g.companyId === 'b').totals.unreviewed, 1);
   assert.deepEqual(groupDemoFinanceByCompany([]), []);
+  assert.deepEqual(summarizeArticleWork(ARTICLE_ASSIGNMENTS), { pending: 3, late: 1, done: 1 });
+  assert.deepEqual(summarizeArticleWork([]), { pending: 0, late: 0, done: 0 });
   const allUnits = ['منطقه ۸ فرضی', 'معاونت حمل‌ونقل فرضی', 'معاونت خدمات شهری فرضی'];
   const mgmt = buildDemoManagementReport(DEMO_CONTRACTS, allUnits);
   assert.equal(mgmt.rows.length, 5);
