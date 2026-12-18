@@ -7,6 +7,7 @@ const statuses = { submitted: 'ارسالی فرضی · در انتظار برر
 const fa = (n: number) => new Intl.NumberFormat('fa-IR', { maximumFractionDigits: 2 }).format(n);
 const btn = 'min-h-[44px] rounded-lg border border-slate-400 bg-white px-3 py-2 text-sm font-bold disabled:opacity-40';
 export function ContractPortalDemo() {
+  const detailsId = React.useId();
   const [viewer, setViewer] = useState<DemoViewer>('contracts8');
   const [contracts, setContracts] = useState<DemoContract[]>(() => DEMO_CONTRACTS.map(c => ({ ...c })));
   const [selected, setSelected] = useState<string | null>(null);
@@ -23,6 +24,21 @@ export function ContractPortalDemo() {
   const accessible = visibleDemoContracts(contracts, viewer);
   const filtered = accessible.filter(c => `${c.title} ${c.id} ${c.company} ${c.agency}`.includes(query.trim()));
   const contract = accessible.find(c => c.id === selected);
+  function canDiscardEdit() {
+    if (!editing || !contract) return true;
+    const latest = contract.versions[contract.versions.length - 1];
+    const changed = parseDemoAmount(amount) !== latest.amount || description !== latest.description;
+    return !changed || window.confirm('تغییرات فرضی هنوز ثبت نشده‌اند. از ویرایش خارج شوید؟');
+  }
+  function selectContract(id: string) {
+    if (!canDiscardEdit()) return;
+    setSelected(prev => prev === id ? null : id);
+    setEditing(false); setError('');
+  }
+  function closeContract() {
+    if (!canDiscardEdit()) return;
+    setSelected(null); setEditing(false); setError('');
+  }
   function record(next: DemoContract, message: string) {
     setContracts(prev => prev.map(c => c.id === next.id ? next : c));
     setHistory(prev => ({ ...prev, [next.id]: [...(prev[next.id] ?? []), message] }));
@@ -61,17 +77,19 @@ export function ContractPortalDemo() {
   return <section dir="rtl" className="space-y-3 rounded-xl border-2 border-emerald-500 bg-emerald-50 p-3 text-sm" aria-label="کارتابل نمایشی قراردادها">
     <h3 className="font-extrabold text-base">کارتابل نمایشی قراردادها و پیمانکاران</h3>
     <p className="rounded-lg border border-amber-400 bg-amber-100 p-2 font-bold">تمام داده‌ها ساختگی‌اند. انتخاب نقش و محدودسازی فهرست فقط نمایش محلی است؛ احراز هویت یا کنترل دسترسی واقعی نیست. هیچ سند، ابلاغ یا پرداختی ارسال نمی‌شود. با بستن پنجره یا تازه‌سازی داده‌ها پاک می‌شوند.</p>
-    <div className="flex flex-wrap gap-2">{(Object.keys(labels) as DemoViewer[]).map(role => <button key={role} className={`${btn} ${viewer === role ? '!bg-emerald-800 !text-white' : ''}`} aria-pressed={viewer === role} onClick={() => { setViewer(role); setSelected(null); setQuery(''); setEditing(false); setError(''); setReason(''); setDeduction('0'); setPayment(''); }}>{labels[role]}</button>)}</div>
+    <div className="flex flex-wrap gap-2">{(Object.keys(labels) as DemoViewer[]).map(role => <button key={role} className={`${btn} ${viewer === role ? '!bg-emerald-800 !text-white' : ''}`} aria-pressed={viewer === role} onClick={() => { if (!canDiscardEdit()) return; setViewer(role); setSelected(null); setQuery(''); setEditing(false); setError(''); setReason(''); setDeduction('0'); setPayment(''); }}>{labels[role]}</button>)}</div>
     <p>{viewer === 'contracts8' ? 'این واحد نمونه، همه دو قرارداد فرضی منطقه ۸ را می‌بیند.' : viewer === 'supervisor' ? 'ناظر نمونه فقط قرارداد تخصیص‌یافته خود را می‌بیند.' : viewer === 'finance8' ? 'مالی فرضی فقط قراردادهای نمونه منطقه ۸ را می‌بیند.' : 'پیمانکار نمونه قراردادهای خود را در چند واحد یکجا می‌بیند؛ حساب‌ها مستقل‌اند.'}</p>
     <label className="block font-bold">جست‌وجو در فهرست نمایشی<input value={query} onChange={e => setQuery(e.target.value)} placeholder="عنوان، شناسه، دستگاه یا پیمانکار" className="mt-1 block w-full rounded-lg border border-slate-400 bg-white p-3 font-normal" /></label>
     <div className="flex flex-wrap gap-2" aria-label="نحوه نمایش قراردادها"><button className={btn} aria-pressed={display === 'cards'} onClick={() => setDisplay('cards')}>نمای کارتی</button><button className={btn} aria-pressed={display === 'list'} onClick={() => setDisplay('list')}>فهرست فشرده</button></div>
     {viewer === 'finance8' && <FinanceDemoDashboard contracts={filtered} />}
-    <ul className={display === 'cards' ? 'grid gap-2 sm:grid-cols-2' : 'space-y-2'}>{filtered.map(c => <li key={c.id} className={display === 'cards' ? 'rounded-lg border bg-white p-3 space-y-2' : 'grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 rounded-lg border bg-white p-2'}>
-      <div className="min-w-0 space-y-1 break-words"><h4 className="font-bold">{c.title} · {c.id.toUpperCase()}</h4><p>{c.agency} · {c.company}</p><p>وضعیت: {c.phase} · صورت‌وضعیت: {statuses[c.invoiceStatus]}</p></div>
-      <button className={`${btn} shrink-0`} aria-label={`مشاهده پرونده نمونه ${c.title}`} onClick={() => { setSelected(c.id); setEditing(false); setError(''); }}>{display === 'list' ? 'مشاهده' : 'مشاهده پرونده نمونه'}</button>
+    <ul className={display === 'cards' ? 'grid gap-2 sm:grid-cols-2' : 'space-y-2'}>{filtered.map(c => <li key={c.id}>
+      <button type="button" aria-expanded={selected === c.id} aria-controls={selected === c.id ? detailsId : undefined} onClick={() => selectContract(c.id)} className={`w-full min-h-[44px] text-right rounded-lg border bg-white hover:border-emerald-600 focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-700 ${selected === c.id ? 'border-emerald-700 ring-1 ring-emerald-700' : 'border-slate-300'} ${display === 'cards' ? 'p-3 space-y-2' : 'grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 p-2'}`}>
+        <span className="block min-w-0 space-y-1 break-words"><span className="block font-bold">{c.title} · {c.id.toUpperCase()}</span><span className="block">{c.agency} · {c.company}</span><span className="block">وضعیت: {c.phase} · صورت‌وضعیت: {statuses[c.invoiceStatus]}</span></span>
+        <span aria-hidden="true" className="inline-flex min-h-[44px] items-center rounded-lg border border-slate-400 px-3 py-2 text-sm font-bold">{selected === c.id ? 'بستن' : 'مشاهده'}</span>
+      </button>
     </li>)}</ul>
     {!filtered.length && <p>در این فهرست نمایشی نتیجه‌ای یافت نشد.</p>}
-    {contract && <div className="space-y-3 rounded-xl border border-emerald-300 bg-white p-3" aria-live="polite"><h4 className="font-extrabold text-base">{contract.title} · {contract.company}</h4><p>{contract.agency} · فقط نمونه، فاقد اطلاعات واقعی</p>
+    {contract && <div id={detailsId} className="space-y-3 rounded-xl border border-emerald-300 bg-white p-3" aria-live="polite"><h4 className="font-extrabold text-base">{contract.title} · {contract.company}</h4><p>{contract.agency} · فقط نمونه، فاقد اطلاعات واقعی</p>
       <div className="grid gap-2 sm:grid-cols-2"><p className="rounded bg-slate-50 p-2">پیشرفت گزارش‌شده فرضی: {contract.progressReported}٪<br />پیشرفت تأییدشده فرضی: {contract.progressApproved}٪<br /><span className="text-xs">این دو شاخص نمایشی‌اند و به معنی درصد پرداخت یا زمان نیستند.</span></p><p className="rounded bg-slate-50 p-2">صورت‌وضعیت فرضی: {contract.invoiceAmount} میلیون تومان<br />وضعیت: {statuses[contract.invoiceStatus]}<br /><span className="text-xs">{contract.finance ? 'ارقام مالی زیر فقط فرضی‌اند.' : 'بررسی مالی فرضی هنوز انجام نشده است.'}</span></p></div>
       {contract.finance && <div className="rounded-lg border border-sky-200 bg-sky-50 p-3 space-y-1"><strong>خلاصه مالی فرضی · میلیون تومان</strong><p>مبلغ درخواست: {contract.invoiceAmount} · کسور: {contract.finance.deductionCents / 100} · علت: {contract.finance.reason}</p><p>خالص فرضی: {contract.finance.netCents / 100} · مجموع پرداخت‌های فرضی: {contract.finance.paymentsCents.reduce((a, b) => a + b, 0) / 100} · مانده فرضی: {(contract.finance.netCents - contract.finance.paymentsCents.reduce((a, b) => a + b, 0)) / 100}</p><p className="text-xs">هیچ دستور پرداخت، دریافت وجه یا تراکنش بانکی واقعی انجام نمی‌شود.</p>{contract.finance.paymentsCents.length > 0 && <ol className="list-decimal mr-5">{contract.finance.paymentsCents.map((p, i) => <li key={i}>پرداخت فرضی {p / 100} میلیون تومان</li>)}</ol>}</div>}
       {viewer === 'finance8' && contract.invoiceStatus === 'finance_pending' && <form noValidate onSubmit={submitFinance} className="rounded-lg border bg-slate-50 p-3 space-y-2"><h5 className="font-bold">بررسی مالی فرضی</h5><label className="block">کسورات فرضی (میلیون تومان)<input type="text" inputMode="decimal" value={deduction} onChange={e => setDeduction(e.target.value)} className="mt-1 block w-full rounded border p-2" /></label><label className="block">علت یا مبنای فرضی کسورات<textarea required maxLength={200} value={reason} onChange={e => setReason(e.target.value)} className="mt-1 block w-full rounded border p-2" /></label><button className={btn} type="submit">ثبت بررسی مالی فرضی</button></form>}
@@ -81,7 +99,7 @@ export function ContractPortalDemo() {
       <p className="rounded border border-slate-200 p-2"><b>فرم نمونه صورت‌وضعیت:</b> فرم صرفاً نمایشی است، نه فرم مصوب ایزو یا سند واقعی. فایل، امضا و ثبت رسمی وجود ندارد.</p>
       <div className="rounded border p-2"><strong>نسخه‌های ثبت‌شده نمایشی</strong><ol className="space-y-1 mt-2">{contract.versions.map(v => <li key={v.version} className="rounded bg-slate-50 p-2">نسخه {v.version}: {v.description} · مبلغ {v.amount} میلیون تومان</li>)}</ol></div>
       {editing && viewer === 'contractor' && contract.invoiceStatus === 'returned' && <form noValidate onSubmit={submitEdit} className="rounded-lg border border-emerald-400 bg-emerald-50 p-3 space-y-2"><h5 className="font-bold">ویرایش نسخه جدید فرضی</h5><label className="block">شرح کار فرضی<textarea required maxLength={200} value={description} onChange={e => setDescription(e.target.value)} className="mt-1 block w-full rounded border border-slate-400 p-2" /></label><label className="block">مبلغ فرضی (میلیون تومان)<input type="text" inputMode="decimal" value={amount} onChange={e => setAmount(e.target.value)} className="mt-1 block w-full rounded border border-slate-400 p-2" /></label>{error && <p role="alert" className="text-red-800">{error}</p>}<div className="flex flex-wrap gap-2"><button className={btn} type="submit">ثبت نسخه اصلاحی فرضی</button><button className={btn} type="button" onClick={() => { setEditing(false); setError(''); }}>انصراف از ویرایش</button></div></form>}
-      <div className="flex flex-wrap gap-2">{viewer === 'supervisor' && <><button className={btn} disabled={!['submitted','resubmitted'].includes(contract.invoiceStatus)} onClick={() => act('return')}>بازگشت فرضی برای اصلاح</button><button className={btn} disabled={!['submitted','resubmitted'].includes(contract.invoiceStatus)} onClick={() => act('review')}>ثبت بررسی فنی فرضی</button></>}{viewer === 'contractor' && <button className={btn} disabled={contract.invoiceStatus !== 'returned' || editing} onClick={beginEdit}>ویرایش و ارسال نسخه اصلاحی</button>}{viewer === 'contracts8' && <button className={btn} disabled={contract.invoiceStatus !== 'technical_reviewed'} onClick={() => act('finance')}>ارجاع فرضی به بررسی مالی</button>}<button className={btn} onClick={() => { setSelected(null); setEditing(false); }}>بستن پرونده</button></div>
+      <div className="flex flex-wrap gap-2">{viewer === 'supervisor' && <><button className={btn} disabled={!['submitted','resubmitted'].includes(contract.invoiceStatus)} onClick={() => act('return')}>بازگشت فرضی برای اصلاح</button><button className={btn} disabled={!['submitted','resubmitted'].includes(contract.invoiceStatus)} onClick={() => act('review')}>ثبت بررسی فنی فرضی</button></>}{viewer === 'contractor' && <button className={btn} disabled={contract.invoiceStatus !== 'returned' || editing} onClick={beginEdit}>ویرایش و ارسال نسخه اصلاحی</button>}{viewer === 'contracts8' && <button className={btn} disabled={contract.invoiceStatus !== 'technical_reviewed'} onClick={() => act('finance')}>ارجاع فرضی به بررسی مالی</button>}<button className={btn} onClick={closeContract}>بستن پرونده</button></div>
       <div><strong>سابقه تعامل نمایشی</strong>{history[contract.id]?.length ? <ol className="list-decimal mr-5">{history[contract.id].map((item, i) => <li key={i}>{item}</li>)}</ol> : <p>هنوز اقدامی در این نمونه انجام نشده است.</p>}</div>
     </div>}
   </section>;
