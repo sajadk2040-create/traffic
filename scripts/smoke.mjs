@@ -580,7 +580,7 @@ import { decryptXrayDraft, encryptXrayDraft, isEncryptedXrayDraft } from '${path
 import { selectDemoAreaBuildings } from '${path.join(ROOT, 'src/sim/fireOperationalArea.ts')}';
 import { DEMO_XRAY_FLOORS, visibleDemoXrayMarks } from '${path.join(ROOT, 'src/sim/xrayViewDemo.ts')}';
 import { DEMO_PROCESSES, newDemoCase, advanceDemoCase, returnDemoCase, handoverDemoCase } from '${path.join(ROOT, 'src/sim/processCatalogDemo.ts')}';
-import { DEMO_CONTRACTS, visibleDemoContracts, transitionDemoInvoice } from '${path.join(ROOT, 'src/sim/contractPortalDemo.ts')}';
+import { DEMO_CONTRACTS, visibleDemoContracts, transitionDemoInvoice, resubmitDemoInvoice } from '${path.join(ROOT, 'src/sim/contractPortalDemo.ts')}';
 import { DEMO_UTILITY_ASSETS, DEMO_ACCESS_POINTS, findDemoUtilityConflicts } from '${path.join(ROOT, 'src/sim/utilityCoordinationDemo.ts')}';
 import { evaluateDemoReferralPrecheck } from '${path.join(ROOT, 'src/sim/utilityReferralDemo.ts')}';
 import { screenSyntheticUtilities } from '${path.join(ROOT, 'src/sim/utilitySpatialScreen.ts')}';
@@ -1265,8 +1265,19 @@ function memStore() {
   assert.equal(transitionDemoInvoice(DEMO_CONTRACTS[1], 'supervisor', 'return'), DEMO_CONTRACTS[1]);
   const returned = transitionDemoInvoice(caseOne, 'supervisor', 'return');
   assert.equal(returned.invoiceStatus, 'returned');
-  assert.equal(transitionDemoInvoice(returned, 'contractor', 'resubmit').invoiceStatus, 'resubmitted');
-  assert.equal(transitionDemoInvoice(returned, 'supervisor', 'resubmit'), returned);
+  assert.equal(resubmitDemoInvoice(returned, 'supervisor', 125, 'شرح جدید'), returned);
+  assert.equal(resubmitDemoInvoice(returned, 'contractor', 0, 'شرح جدید'), returned);
+  assert.equal(resubmitDemoInvoice(returned, 'contractor', 125, '  '), returned);
+  const revised = resubmitDemoInvoice(returned, 'contractor', 125, 'شرح جدید');
+  assert.equal(revised.invoiceStatus, 'resubmitted');
+  assert.equal(revised.versions.length, 2);
+  assert.equal(revised.versions[0].amount, 120);
+  assert.equal(revised.versions[1].amount, 125);
+  assert.equal(transitionDemoInvoice(revised, 'contracts8', 'finance'), revised);
+  const reviewed = transitionDemoInvoice(revised, 'supervisor', 'review');
+  assert.equal(reviewed.invoiceStatus, 'technical_reviewed');
+  assert.equal(transitionDemoInvoice(reviewed, 'contracts8', 'finance').invoiceStatus, 'finance_pending');
+  assert.equal(transitionDemoInvoice(reviewed, 'contractor', 'finance'), reviewed);
   assert.deepEqual(DEMO_PROCESSES.map(p => p.id), ['article', 'underpass', 'health']);
   for (const process of DEMO_PROCESSES) {
     const initial = newDemoCase();

@@ -1,8 +1,8 @@
 import React, { useState } from 'react';
-import { DEMO_CONTRACTS, transitionDemoInvoice, visibleDemoContracts, type DemoContract, type DemoViewer } from '../sim/contractPortalDemo';
+import { DEMO_CONTRACTS, transitionDemoInvoice, resubmitDemoInvoice, visibleDemoContracts, type DemoContract, type DemoViewer } from '../sim/contractPortalDemo';
 
 const labels: Record<DemoViewer, string> = { contracts8: 'واحد قراردادهای منطقه ۸', supervisor: 'ناظر فرضی', contractor: 'پیمانکار الف' };
-const statuses = { submitted: 'ارسالی فرضی · در انتظار بررسی', returned: 'برگشت فرضی برای تکمیل مدارک', resubmitted: 'ارسال مجدد فرضی · در انتظار بررسی' };
+const statuses = { submitted: 'ارسالی فرضی · در انتظار بررسی', returned: 'برگشت فرضی برای تکمیل مدارک', resubmitted: 'ارسال مجدد فرضی · در انتظار بررسی', technical_reviewed: 'بررسی فنی فرضی انجام شد', finance_pending: 'ارجاع فرضی برای بررسی مالی' };
 const btn = 'min-h-[44px] rounded-lg border border-slate-400 bg-white px-3 py-2 text-sm font-bold disabled:opacity-40';
 export function ContractPortalDemo() {
   const [viewer, setViewer] = useState<DemoViewer>('contracts8');
@@ -10,29 +10,51 @@ export function ContractPortalDemo() {
   const [selected, setSelected] = useState<string | null>(null);
   const [query, setQuery] = useState('');
   const [history, setHistory] = useState<Record<string, string[]>>({});
+  const [editing, setEditing] = useState(false);
+  const [amount, setAmount] = useState('');
+  const [description, setDescription] = useState('');
+  const [error, setError] = useState('');
   const accessible = visibleDemoContracts(contracts, viewer);
   const filtered = accessible.filter(c => `${c.title} ${c.id} ${c.company} ${c.agency}`.includes(query.trim()));
   const contract = accessible.find(c => c.id === selected);
-  function act(action: 'return' | 'resubmit') {
+  function record(next: DemoContract, message: string) {
+    setContracts(prev => prev.map(c => c.id === next.id ? next : c));
+    setHistory(prev => ({ ...prev, [next.id]: [...(prev[next.id] ?? []), message] }));
+  }
+  function act(action: 'return' | 'review' | 'finance') {
     if (!contract) return;
     const next = transitionDemoInvoice(contract, viewer, action);
     if (next === contract) return;
-    setContracts(prev => prev.map(c => c.id === next.id ? next : c));
-    setHistory(prev => ({ ...prev, [next.id]: [...(prev[next.id] ?? []), action === 'return' ? 'ناظر فرضی برای تکمیل مدرک بازگرداند.' : 'پیمانکار فرضی نسخه نمایشی را مجدداً ارسال کرد.'] }));
+    record(next, action === 'return' ? 'ناظر فرضی: شرح کار نیاز به تکمیل دارد.' : action === 'review' ? 'بررسی فنی فرضی انجام شد؛ تأیید پرداخت نیست.' : 'واحد قراردادها به بررسی مالی فرضی ارجاع داد؛ پرداختی انجام نشد.');
+  }
+  function beginEdit() {
+    if (!contract) return;
+    const latest = contract.versions[contract.versions.length - 1];
+    setAmount(String(latest.amount)); setDescription(latest.description); setError(''); setEditing(true);
+  }
+  function submitEdit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!contract) return;
+    const next = resubmitDemoInvoice(contract, viewer, Number(amount), description);
+    if (next === contract) { setError('شرح نمونه و مبلغ معتبر بزرگ‌تر از صفر تا ۱۰۰۰۰ میلیون وارد کنید.'); return; }
+    record(next, `نسخه فرضی ${next.versions.length} برای بررسی مجدد ثبت شد.`);
+    setEditing(false); setError('');
   }
   return <section dir="rtl" className="space-y-3 rounded-xl border-2 border-emerald-500 bg-emerald-50 p-3 text-sm" aria-label="کارتابل نمایشی قراردادها">
     <h3 className="font-extrabold text-base">کارتابل نمایشی قراردادها و پیمانکاران</h3>
     <p className="rounded-lg border border-amber-400 bg-amber-100 p-2 font-bold">تمام داده‌ها ساختگی‌اند. انتخاب نقش و محدودسازی فهرست فقط نمایش محلی است؛ احراز هویت یا کنترل دسترسی واقعی نیست. هیچ سند، ابلاغ یا پرداختی ارسال نمی‌شود. با بستن پنجره یا تازه‌سازی داده‌ها پاک می‌شوند.</p>
-    <div className="flex flex-wrap gap-2">{(Object.keys(labels) as DemoViewer[]).map(role => <button key={role} className={`${btn} ${viewer === role ? '!bg-emerald-800 !text-white' : ''}`} aria-pressed={viewer === role} onClick={() => { setViewer(role); setSelected(null); setQuery(''); }}>{labels[role]}</button>)}</div>
+    <div className="flex flex-wrap gap-2">{(Object.keys(labels) as DemoViewer[]).map(role => <button key={role} className={`${btn} ${viewer === role ? '!bg-emerald-800 !text-white' : ''}`} aria-pressed={viewer === role} onClick={() => { setViewer(role); setSelected(null); setQuery(''); setEditing(false); setError(''); }}>{labels[role]}</button>)}</div>
     <p>{viewer === 'contracts8' ? 'این واحد نمونه، همه دو قرارداد فرضی منطقه ۸ را می‌بیند.' : viewer === 'supervisor' ? 'ناظر نمونه فقط قرارداد تخصیص‌یافته خود را می‌بیند.' : 'پیمانکار نمونه قراردادهای خود را در چند واحد یکجا می‌بیند؛ حساب‌ها مستقل‌اند.'}</p>
     <label className="block font-bold">جست‌وجو در فهرست نمایشی<input value={query} onChange={e => setQuery(e.target.value)} placeholder="عنوان، شناسه، دستگاه یا پیمانکار" className="mt-1 block w-full rounded-lg border border-slate-400 bg-white p-3 font-normal" /></label>
-    <ul className="grid gap-2 sm:grid-cols-2">{filtered.map(c => <li key={c.id} className="rounded-lg border bg-white p-3 space-y-2"><h4 className="font-bold">{c.title} · {c.id.toUpperCase()}</h4><p>{c.agency} · {c.company}</p><p>وضعیت: {c.phase} · صورت‌وضعیت: {statuses[c.invoiceStatus]}</p><button className={btn} onClick={() => setSelected(c.id)}>مشاهده پرونده نمونه</button></li>)}</ul>
+    <ul className="grid gap-2 sm:grid-cols-2">{filtered.map(c => <li key={c.id} className="rounded-lg border bg-white p-3 space-y-2"><h4 className="font-bold">{c.title} · {c.id.toUpperCase()}</h4><p>{c.agency} · {c.company}</p><p>وضعیت: {c.phase} · صورت‌وضعیت: {statuses[c.invoiceStatus]}</p><button className={btn} onClick={() => { setSelected(c.id); setEditing(false); setError(''); }}>مشاهده پرونده نمونه</button></li>)}</ul>
     {!filtered.length && <p>در این فهرست نمایشی نتیجه‌ای یافت نشد.</p>}
     {contract && <div className="space-y-3 rounded-xl border border-emerald-300 bg-white p-3" aria-live="polite"><h4 className="font-extrabold text-base">{contract.title} · {contract.company}</h4><p>{contract.agency} · فقط نمونه، فاقد اطلاعات واقعی</p>
       <div className="grid gap-2 sm:grid-cols-2"><p className="rounded bg-slate-50 p-2">پیشرفت گزارش‌شده فرضی: {contract.progressReported}٪<br />پیشرفت تأییدشده فرضی: {contract.progressApproved}٪<br /><span className="text-xs">این دو شاخص نمایشی‌اند و به معنی درصد پرداخت یا زمان نیستند.</span></p><p className="rounded bg-slate-50 p-2">صورت‌وضعیت فرضی: {contract.invoiceAmount} میلیون تومان<br />وضعیت: {statuses[contract.invoiceStatus]}<br /><span className="text-xs">مبلغ تأییدشده و پرداخت: نامشخص؛ هیچ پرداختی شبیه‌سازی نشده است.</span></p></div>
       <div><strong>خط زمان پیشنهادی پرونده</strong><ol className="list-decimal mr-5 mt-1 space-y-1"><li>اعلام نیاز و برآورد فرضی</li><li>بررسی و انتخاب پیمانکار فرضی</li><li>قرارداد، بررسی حقوقی و ابلاغ فرضی</li><li>اجرای کار و صورت‌وضعیت · {statuses[contract.invoiceStatus]}</li><li>تحویل و تسویه · انجام نشده در این نمونه</li></ol></div>
-      <p className="rounded border border-slate-200 p-2"><b>فرم نمونه صورت‌وضعیت:</b> فرم نمایشی نسخه ۱؛ فرم مصوب ایزو یا سند واقعی نیست. فایل، امضا و ثبت رسمی وجود ندارد.</p>
-      <div className="flex flex-wrap gap-2">{viewer === 'supervisor' && <button className={btn} disabled={contract.invoiceStatus === 'returned'} onClick={() => act('return')}>بازگشت فرضی برای تکمیل مدرک</button>}{viewer === 'contractor' && <button className={btn} disabled={contract.invoiceStatus !== 'returned'} onClick={() => act('resubmit')}>ارسال مجدد فرضی</button>}<button className={btn} onClick={() => setSelected(null)}>بستن پرونده</button></div>
+      <p className="rounded border border-slate-200 p-2"><b>فرم نمونه صورت‌وضعیت:</b> فرم صرفاً نمایشی است، نه فرم مصوب ایزو یا سند واقعی. فایل، امضا و ثبت رسمی وجود ندارد.</p>
+      <div className="rounded border p-2"><strong>نسخه‌های ثبت‌شده نمایشی</strong><ol className="space-y-1 mt-2">{contract.versions.map(v => <li key={v.version} className="rounded bg-slate-50 p-2">نسخه {v.version}: {v.description} · مبلغ {v.amount} میلیون تومان</li>)}</ol></div>
+      {editing && viewer === 'contractor' && contract.invoiceStatus === 'returned' && <form onSubmit={submitEdit} className="rounded-lg border border-emerald-400 bg-emerald-50 p-3 space-y-2"><h5 className="font-bold">ویرایش نسخه جدید فرضی</h5><label className="block">شرح کار فرضی<textarea required maxLength={200} value={description} onChange={e => setDescription(e.target.value)} className="mt-1 block w-full rounded border border-slate-400 p-2" /></label><label className="block">مبلغ فرضی (میلیون تومان)<input required type="number" min="0.01" max="10000" step="0.01" value={amount} onChange={e => setAmount(e.target.value)} className="mt-1 block w-full rounded border border-slate-400 p-2" /></label>{error && <p role="alert" className="text-red-800">{error}</p>}<div className="flex flex-wrap gap-2"><button className={btn} type="submit">ثبت نسخه اصلاحی فرضی</button><button className={btn} type="button" onClick={() => { setEditing(false); setError(''); }}>انصراف از ویرایش</button></div></form>}
+      <div className="flex flex-wrap gap-2">{viewer === 'supervisor' && <><button className={btn} disabled={!['submitted','resubmitted'].includes(contract.invoiceStatus)} onClick={() => act('return')}>بازگشت فرضی برای اصلاح</button><button className={btn} disabled={!['submitted','resubmitted'].includes(contract.invoiceStatus)} onClick={() => act('review')}>ثبت بررسی فنی فرضی</button></>}{viewer === 'contractor' && <button className={btn} disabled={contract.invoiceStatus !== 'returned' || editing} onClick={beginEdit}>ویرایش و ارسال نسخه اصلاحی</button>}{viewer === 'contracts8' && <button className={btn} disabled={contract.invoiceStatus !== 'technical_reviewed'} onClick={() => act('finance')}>ارجاع فرضی به بررسی مالی</button>}<button className={btn} onClick={() => { setSelected(null); setEditing(false); }}>بستن پرونده</button></div>
       <div><strong>سابقه تعامل نمایشی</strong>{history[contract.id]?.length ? <ol className="list-decimal mr-5">{history[contract.id].map((item, i) => <li key={i}>{item}</li>)}</ol> : <p>هنوز اقدامی در این نمونه انجام نشده است.</p>}</div>
     </div>}
   </section>;
