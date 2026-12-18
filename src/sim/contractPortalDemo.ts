@@ -1,5 +1,5 @@
 /** Synthetic examples only. Role switching is not authentication or server authorization. */
-export type DemoViewer = 'contracts8' | 'supervisor' | 'contractor' | 'finance8';
+export type DemoViewer = 'contracts8' | 'supervisor' | 'contractor' | 'finance8' | 'management';
 export type InvoiceStatus = 'submitted' | 'returned' | 'resubmitted' | 'technical_reviewed' | 'finance_pending' | 'finance_reviewed';
 export interface InvoiceVersion { version: number; amount: number; description: string }
 export interface DemoFinance { deductionCents: number; reason: string; netCents: number; paymentsCents: number[] }
@@ -10,11 +10,12 @@ export interface DemoContract {
 export const DEMO_CONTRACTS: DemoContract[] = [
   { id: 'c1', title: 'تعمیر معبر نمونه', agency: 'منطقه ۸ فرضی', region8: true, company: 'شرکت الف فرضی', companyId: 'a', assigned: true, phase: 'اجرا', progressReported: 45, progressApproved: 40, invoiceAmount: 120, invoiceStatus: 'submitted', versions: [{ version: 1, amount: 120, description: 'شرح کار فرضی اولیه' }] },
   { id: 'c2', title: 'بهسازی فضای سبز نمونه', agency: 'منطقه ۸ فرضی', region8: true, company: 'شرکت ب فرضی', companyId: 'b', assigned: false, phase: 'اجرا', progressReported: 25, progressApproved: 20, invoiceAmount: 70, invoiceStatus: 'submitted', versions: [{ version: 1, amount: 70, description: 'شرح کار فرضی اولیه' }] },
-  { id: 'c3', title: 'اصلاح تقاطع نمونه', agency: 'معاونت حمل‌ونقل فرضی', region8: false, company: 'شرکت الف فرضی', companyId: 'a', assigned: false, phase: 'اجرا', progressReported: 60, progressApproved: 55, invoiceAmount: 90, invoiceStatus: 'submitted', versions: [{ version: 1, amount: 90, description: 'شرح کار فرضی اولیه' }] },
-  { id: 'c4', title: 'نگهداری خدمات شهری نمونه', agency: 'معاونت خدمات شهری فرضی', region8: false, company: 'شرکت الف فرضی', companyId: 'a', assigned: false, phase: 'در حال بررسی', progressReported: 10, progressApproved: 5, invoiceAmount: 50, invoiceStatus: 'submitted', versions: [{ version: 1, amount: 50, description: 'شرح کار فرضی اولیه' }] },
+  { id: 'c3', title: 'اصلاح تقاطع نمونه', agency: 'معاونت حمل‌ونقل فرضی', region8: false, company: 'شرکت الف فرضی', companyId: 'a', assigned: false, phase: 'اجرا', progressReported: 60, progressApproved: 55, invoiceAmount: 90, invoiceStatus: 'finance_reviewed', finance: { deductionCents: 1000, reason: 'کسور فرضی', netCents: 8000, paymentsCents: [2000] }, versions: [{ version: 1, amount: 90, description: 'شرح کار فرضی اولیه' }] },
+  { id: 'c4', title: 'نگهداری خدمات شهری نمونه', agency: 'معاونت خدمات شهری فرضی', region8: false, company: 'شرکت الف فرضی', companyId: 'a', assigned: false, phase: 'در حال بررسی', progressReported: 10, progressApproved: 5, invoiceAmount: 50, invoiceStatus: 'finance_reviewed', finance: { deductionCents: 500, reason: 'کسور فرضی', netCents: 4500, paymentsCents: [1500] }, versions: [{ version: 1, amount: 50, description: 'شرح کار فرضی اولیه' }] },
   { id: 'c5', title: 'مرمت پیاده‌رو نمونه', agency: 'منطقه ۸ فرضی', region8: true, company: 'شرکت الف فرضی', companyId: 'a', assigned: false, phase: 'اجرا', progressReported: 30, progressApproved: 25, invoiceAmount: 80, invoiceStatus: 'submitted', versions: [{ version: 1, amount: 80, description: 'شرح کار فرضی اولیه' }] },
 ];
 export function visibleDemoContracts(contracts: DemoContract[], viewer: DemoViewer): DemoContract[] {
+  if (viewer === 'management') return contracts;
   if (viewer === 'contracts8' || viewer === 'finance8') return contracts.filter(c => c.region8);
   if (viewer === 'supervisor') return contracts.filter(c => c.assigned && c.region8);
   if (viewer === 'contractor') return contracts.filter(c => c.companyId === 'a');

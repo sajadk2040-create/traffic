@@ -4,9 +4,10 @@ import { ChartNoAxesCombined, CircleDollarSign, Clock3, FileCheck2, Wallet } fro
 import { filterDemoReport, exportDemoReportCsv, groupDemoFinanceByCompany, type DemoReportFilter } from '../sim/financeReportDemo';
 import { downloadTextFile } from '../sim/safety';
 import { openFinanceDemoPrint } from './financeDemoPrint';
+import { FinanceManagementDemo } from './FinanceManagementDemo';
 import { DEMO_CONTRACTS, transitionDemoInvoice, resubmitDemoInvoice, reviewDemoFinance, recordDemoPayment, parseDemoAmount, summarizeDemoFinance, visibleDemoContracts, type DemoContract, type DemoViewer } from '../sim/contractPortalDemo';
 
-const labels: Record<DemoViewer, string> = { contracts8: 'واحد قراردادهای منطقه ۸', supervisor: 'ناظر فرضی', contractor: 'پیمانکار الف', finance8: 'مالی فرضی منطقه ۸' };
+const labels: Record<DemoViewer, string> = { contracts8: 'واحد قراردادهای منطقه ۸', supervisor: 'ناظر فرضی', contractor: 'پیمانکار الف', finance8: 'مالی فرضی منطقه ۸', management: 'مدیریت مالی بالادست فرضی' };
 const statuses = { submitted: 'ارسالی فرضی · در انتظار بررسی', returned: 'برگشت فرضی برای تکمیل مدارک', resubmitted: 'ارسال مجدد فرضی · در انتظار بررسی', technical_reviewed: 'بررسی فنی فرضی انجام شد', finance_pending: 'ارجاع فرضی برای بررسی مالی', finance_reviewed: 'بررسی مالی فرضی ثبت شد' };
 const fa = (n: number) => new Intl.NumberFormat('fa-IR', { maximumFractionDigits: 2 }).format(n);
 const contractRef = (id: string) => `قرارداد ${fa(Number(id.slice(1)))}`;
@@ -84,10 +85,12 @@ export function ContractPortalDemo() {
     <h3 className="font-extrabold text-base">کارتابل نمایشی قراردادها و پیمانکاران</h3>
     <p className="rounded-lg border border-amber-400 bg-amber-100 p-2 font-bold">تمام داده‌ها ساختگی‌اند. انتخاب نقش و محدودسازی فهرست فقط نمایش محلی است؛ احراز هویت یا کنترل دسترسی واقعی نیست. هیچ سند، ابلاغ یا پرداختی ارسال نمی‌شود. با بستن پنجره یا تازه‌سازی داده‌ها پاک می‌شوند.</p>
     <div className="flex flex-wrap gap-2">{(Object.keys(labels) as DemoViewer[]).map(role => <button key={role} className={`${btn} ${viewer === role ? '!bg-emerald-800 !text-white' : ''}`} aria-pressed={viewer === role} onClick={() => { if (!canDiscardEdit()) return; setViewer(role); setSelected(null); setQuery(''); setEditing(false); setError(''); setReason(''); setDeduction('0'); setPayment(''); }}>{labels[role]}</button>)}</div>
-    <p>{viewer === 'contracts8' ? 'این واحد نمونه، قراردادهای فرضی منطقه ۸ را می‌بیند.' : viewer === 'supervisor' ? 'ناظر نمونه فقط قرارداد تخصیص‌یافته خود را می‌بیند.' : viewer === 'finance8' ? 'مالی فرضی فقط قراردادهای نمونه منطقه ۸ را می‌بیند.' : 'پیمانکار نمونه قراردادهای خود را در چند واحد یکجا می‌بیند؛ حساب‌ها مستقل‌اند.'}</p>
+    <p>{viewer === 'contracts8' ? 'این واحد نمونه، قراردادهای فرضی منطقه ۸ را می‌بیند.' : viewer === 'supervisor' ? 'ناظر نمونه فقط قرارداد تخصیص‌یافته خود را می‌بیند.' : viewer === 'finance8' ? 'مالی فرضی فقط قراردادهای نمونه منطقه ۸ را می‌بیند.' : viewer === 'management' ? 'نمای بالادستی فقط چند حوزه ساختگی را برای مقایسه نمایش می‌دهد.' : 'پیمانکار نمونه قراردادهای خود را در چند واحد یکجا می‌بیند؛ حساب‌ها مستقل‌اند.'}</p>
     <label className="block font-bold">جست‌وجو در فهرست نمایشی<input value={query} onChange={e => setQuery(e.target.value)} placeholder="عنوان، شناسه، دستگاه یا پیمانکار" className="mt-1 block w-full rounded-lg border border-slate-400 bg-white p-3 font-normal" /></label>
     <div className="flex flex-wrap gap-2" aria-label="نحوه نمایش قراردادها"><button className={btn} aria-pressed={display === 'cards'} onClick={() => setDisplay('cards')}>نمای کارتی</button><button className={btn} aria-pressed={display === 'list'} onClick={() => setDisplay('list')}>فهرست فشرده</button></div>
     {viewer === 'finance8' && <><FinanceDemoDashboard contracts={filtered} /><FinanceDemoReport contracts={filtered} onOpen={selectContract} /></>}
+    {viewer === 'management' && <FinanceManagementDemo contracts={filtered} onOpen={selectContract} />}
+    {viewer !== 'management' && <>
     <ul className={display === 'cards' ? 'grid gap-2 sm:grid-cols-2' : 'space-y-2'}>{filtered.map(c => <li key={c.id}>
       <button type="button" aria-expanded={selected === c.id} aria-controls={selected === c.id ? detailsId : undefined} onClick={() => selectContract(c.id)} className={`w-full min-h-[44px] text-right rounded-lg border bg-white hover:border-emerald-600 focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-700 ${selected === c.id ? 'border-emerald-700 ring-1 ring-emerald-700' : 'border-slate-300'} ${display === 'cards' ? 'p-3 space-y-2' : 'grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 p-2'}`}>
         <span className="block min-w-0 space-y-1 break-words"><span className="block font-bold">{c.title} · {contractRef(c.id)}</span><span className="block">{c.agency} · {c.company}</span><span className="block">وضعیت: {c.phase} · صورت‌وضعیت: {statuses[c.invoiceStatus]}</span></span>
@@ -95,6 +98,7 @@ export function ContractPortalDemo() {
       </button>
     </li>)}</ul>
     {!filtered.length && <p>در این فهرست نمایشی نتیجه‌ای یافت نشد.</p>}
+    </>}
     {contract && <DemoDetailDialog id={detailsId} title={`${contract.title} · ${contract.company}`} onClose={closeContract}><div className="space-y-3 text-sm text-slate-900"><p>{contract.agency} · فقط نمونه، فاقد اطلاعات واقعی</p>
       <div className="grid gap-2 sm:grid-cols-2"><p className="rounded bg-slate-50 p-2">پیشرفت گزارش‌شده فرضی: {fa(contract.progressReported)}٪<br />پیشرفت تأییدشده فرضی: {fa(contract.progressApproved)}٪<br /><span className="text-xs">این دو شاخص نمایشی‌اند و به معنی درصد پرداخت یا زمان نیستند.</span></p><p className="rounded bg-slate-50 p-2">صورت‌وضعیت فرضی: {fa(contract.invoiceAmount)} میلیون تومان<br />وضعیت: {statuses[contract.invoiceStatus]}<br /><span className="text-xs">{contract.finance ? 'ارقام مالی زیر فقط فرضی‌اند.' : 'بررسی مالی فرضی هنوز انجام نشده است.'}</span></p></div>
       {contract.finance && <div className="rounded-lg border border-sky-200 bg-sky-50 p-3 space-y-1"><strong>خلاصه مالی فرضی · میلیون تومان</strong><p>مبلغ درخواست: {fa(contract.invoiceAmount)} · کسور: {fa(contract.finance.deductionCents / 100)} · علت: {contract.finance.reason}</p><p>خالص فرضی: {fa(contract.finance.netCents / 100)} · مجموع پرداخت‌های فرضی: {fa(contract.finance.paymentsCents.reduce((a, b) => a + b, 0) / 100)} · مانده فرضی: {fa((contract.finance.netCents - contract.finance.paymentsCents.reduce((a, b) => a + b, 0)) / 100)}</p><p className="text-xs">هیچ دستور پرداخت، دریافت وجه یا تراکنش بانکی واقعی انجام نمی‌شود.</p>{contract.finance.paymentsCents.length > 0 && <ol className="list-decimal mr-5">{contract.finance.paymentsCents.map((p, i) => <li key={i}>پرداخت فرضی {fa(p / 100)} میلیون تومان</li>)}</ol>}</div>}

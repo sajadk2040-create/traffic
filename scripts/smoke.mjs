@@ -582,6 +582,7 @@ import { DEMO_XRAY_FLOORS, visibleDemoXrayMarks } from '${path.join(ROOT, 'src/s
 import { DEMO_PROCESSES, newDemoCase, advanceDemoCase, returnDemoCase, handoverDemoCase } from '${path.join(ROOT, 'src/sim/processCatalogDemo.ts')}';
 import { DEMO_CONTRACTS, visibleDemoContracts, transitionDemoInvoice, resubmitDemoInvoice, reviewDemoFinance, recordDemoPayment, parseDemoAmount, summarizeDemoFinance } from '${path.join(ROOT, 'src/sim/contractPortalDemo.ts')}';
 import { filterDemoReport, exportDemoReportCsv, groupDemoFinanceByCompany } from '${path.join(ROOT, 'src/sim/financeReportDemo.ts')}';
+import { buildDemoManagementReport } from '${path.join(ROOT, 'src/sim/financeManagementDemo.ts')}';
 import { DEMO_UTILITY_ASSETS, DEMO_ACCESS_POINTS, findDemoUtilityConflicts } from '${path.join(ROOT, 'src/sim/utilityCoordinationDemo.ts')}';
 import { evaluateDemoReferralPrecheck } from '${path.join(ROOT, 'src/sim/utilityReferralDemo.ts')}';
 import { screenSyntheticUtilities } from '${path.join(ROOT, 'src/sim/utilitySpatialScreen.ts')}';
@@ -1306,6 +1307,23 @@ function memStore() {
   assert.equal(companyA.totals.unreviewed, 1);
   assert.equal(grouped.find(g => g.companyId === 'b').totals.unreviewed, 1);
   assert.deepEqual(groupDemoFinanceByCompany([]), []);
+  const allUnits = ['منطقه ۸ فرضی', 'معاونت حمل‌ونقل فرضی', 'معاونت خدمات شهری فرضی'];
+  const mgmt = buildDemoManagementReport(DEMO_CONTRACTS, allUnits);
+  assert.equal(mgmt.rows.length, 5);
+  assert.equal(mgmt.totals.netCents, 12500);
+  assert.equal(mgmt.totals.paidCents, 3500);
+  assert.equal(mgmt.totals.balanceCents, 9000);
+  assert.equal(mgmt.totals.unreviewed, 3);
+  const singleUnit = buildDemoManagementReport(DEMO_CONTRACTS, [allUnits[1]]);
+  assert.deepEqual(singleUnit.rows.map(c => c.id), ['c3']);
+  assert.equal(singleUnit.totals.balanceCents, 6000);
+  assert.equal(buildDemoManagementReport(DEMO_CONTRACTS, []).rows.length, 0);
+  const duplicates = buildDemoManagementReport([...DEMO_CONTRACTS, { ...DEMO_CONTRACTS[2] }], allUnits);
+  assert.equal(duplicates.withheld, 1);
+  assert.equal(duplicates.rows.some(c => c.id === 'c3'), false);
+  assert.equal(duplicates.totals.netCents, 4500);
+  assert.equal(transitionDemoInvoice(reviewed, 'management', 'finance'), reviewed);
+
   assert.deepEqual(filterDemoReport([partial, DEMO_CONTRACTS[1]], 'unreviewed').map(c => c.id), ['c2']);
   assert.deepEqual(filterDemoReport([partial, DEMO_CONTRACTS[1]], 'balance').map(c => c.id), ['c1']);
   const settled = recordDemoPayment(partial, 'finance8', 90);
