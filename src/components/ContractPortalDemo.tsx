@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ChartNoAxesCombined, CircleDollarSign, Clock3, FileCheck2, Wallet } from 'lucide-react';
-import { filterDemoReport, exportDemoReportCsv, type DemoReportFilter } from '../sim/financeReportDemo';
+import { filterDemoReport, exportDemoReportCsv, groupDemoFinanceByCompany, type DemoReportFilter } from '../sim/financeReportDemo';
 import { downloadTextFile } from '../sim/safety';
 import { DEMO_CONTRACTS, transitionDemoInvoice, resubmitDemoInvoice, reviewDemoFinance, recordDemoPayment, parseDemoAmount, summarizeDemoFinance, visibleDemoContracts, type DemoContract, type DemoViewer } from '../sim/contractPortalDemo';
 
@@ -82,7 +82,7 @@ export function ContractPortalDemo() {
     <h3 className="font-extrabold text-base">کارتابل نمایشی قراردادها و پیمانکاران</h3>
     <p className="rounded-lg border border-amber-400 bg-amber-100 p-2 font-bold">تمام داده‌ها ساختگی‌اند. انتخاب نقش و محدودسازی فهرست فقط نمایش محلی است؛ احراز هویت یا کنترل دسترسی واقعی نیست. هیچ سند، ابلاغ یا پرداختی ارسال نمی‌شود. با بستن پنجره یا تازه‌سازی داده‌ها پاک می‌شوند.</p>
     <div className="flex flex-wrap gap-2">{(Object.keys(labels) as DemoViewer[]).map(role => <button key={role} className={`${btn} ${viewer === role ? '!bg-emerald-800 !text-white' : ''}`} aria-pressed={viewer === role} onClick={() => { if (!canDiscardEdit()) return; setViewer(role); setSelected(null); setQuery(''); setEditing(false); setError(''); setReason(''); setDeduction('0'); setPayment(''); }}>{labels[role]}</button>)}</div>
-    <p>{viewer === 'contracts8' ? 'این واحد نمونه، همه دو قرارداد فرضی منطقه ۸ را می‌بیند.' : viewer === 'supervisor' ? 'ناظر نمونه فقط قرارداد تخصیص‌یافته خود را می‌بیند.' : viewer === 'finance8' ? 'مالی فرضی فقط قراردادهای نمونه منطقه ۸ را می‌بیند.' : 'پیمانکار نمونه قراردادهای خود را در چند واحد یکجا می‌بیند؛ حساب‌ها مستقل‌اند.'}</p>
+    <p>{viewer === 'contracts8' ? 'این واحد نمونه، قراردادهای فرضی منطقه ۸ را می‌بیند.' : viewer === 'supervisor' ? 'ناظر نمونه فقط قرارداد تخصیص‌یافته خود را می‌بیند.' : viewer === 'finance8' ? 'مالی فرضی فقط قراردادهای نمونه منطقه ۸ را می‌بیند.' : 'پیمانکار نمونه قراردادهای خود را در چند واحد یکجا می‌بیند؛ حساب‌ها مستقل‌اند.'}</p>
     <label className="block font-bold">جست‌وجو در فهرست نمایشی<input value={query} onChange={e => setQuery(e.target.value)} placeholder="عنوان، شناسه، دستگاه یا پیمانکار" className="mt-1 block w-full rounded-lg border border-slate-400 bg-white p-3 font-normal" /></label>
     <div className="flex flex-wrap gap-2" aria-label="نحوه نمایش قراردادها"><button className={btn} aria-pressed={display === 'cards'} onClick={() => setDisplay('cards')}>نمای کارتی</button><button className={btn} aria-pressed={display === 'list'} onClick={() => setDisplay('list')}>فهرست فشرده</button></div>
     {viewer === 'finance8' && <><FinanceDemoDashboard contracts={filtered} /><FinanceDemoReport contracts={filtered} onOpen={selectContract} /></>}
@@ -154,12 +154,18 @@ function FinanceDemoReport({ contracts, onOpen }: { contracts: DemoContract[]; o
   const [filter, setFilter] = useState<DemoReportFilter>('all');
   const rows = filterDemoReport(contracts, filter);
   const totals = summarizeDemoFinance(rows);
+  const groups = groupDemoFinanceByCompany(rows);
   return <section className="space-y-3 rounded-xl border border-indigo-200 bg-white p-3" aria-label="گزارش مالی آزمایشی">
     <h4 className="text-base font-extrabold">گزارش‌ساز مالی · نمونه ساختگی</h4>
     <p>این گزارش از فهرست جست‌وجوشده همین صفحه تهیه می‌شود؛ داده‌ها محلی و بدون تاریخ تراکنش‌اند. بررسی‌نشده به معنی بدهی صفر یا تسویه نیست.</p>
     <label className="block font-bold">وضعیت گزارش<select value={filter} onChange={e => setFilter(e.target.value as DemoReportFilter)} className="mt-1 block min-h-[44px] w-full rounded-lg border border-slate-400 bg-white p-2 font-normal"><option value="all">همه نتایج</option><option value="unreviewed">بررسی مالی نشده</option><option value="balance">دارای مانده فرضی</option><option value="settled">بدون مانده پس از بررسی فرضی</option></select></label>
-    <p>تعداد: <b>{fa(rows.length)}</b> · بررسی‌نشده: <b>{fa(totals.unreviewed)}</b> · مانده بررسی‌شده فرضی: <b>{fa(totals.balanceCents / 100)}</b> میلیون تومان</p>
-    <ul className="space-y-2">{rows.map(c => <li key={c.id} className="rounded-lg border border-slate-200 p-2"><div className="font-bold">{c.title} · {c.company}</div><p>{c.agency} · {c.finance ? `مانده فرضی: ${fa((c.finance.netCents - c.finance.paymentsCents.reduce((a, b) => a + b, 0)) / 100)} میلیون تومان` : 'بررسی مالی نشده؛ مانده نامشخص'}</p><button type="button" className={btn} onClick={() => onOpen(c.id)}>جزئیات {c.id.toUpperCase()}</button></li>)}</ul>
+    <div className="grid grid-cols-1 gap-2 sm:grid-cols-2"><div className="rounded-xl border border-amber-200 bg-amber-50 p-3"><div>مجموع مانده بررسی‌شده فرضی</div><strong className="text-xl">{fa(totals.balanceCents / 100)}</strong> میلیون تومان</div><div className="rounded-xl border border-emerald-200 bg-emerald-50 p-3"><div>مجموع پرداخت‌های فرضی ثبت‌شده</div><strong className="text-xl">{fa(totals.paidCents / 100)}</strong> میلیون تومان</div></div>
+    <p>پیمانکاران: <b>{fa(groups.length)}</b> · قراردادها: <b>{fa(rows.length)}</b> · بررسی‌نشده: <b>{fa(totals.unreviewed)}</b></p>
+    <p className="rounded-lg bg-amber-50 p-2 text-xs">این جمع‌ها فقط قراردادهای بررسی‌شده در فیلتر فعلی‌اند و بدهی قطعی یا موجودی واقعی کل دستگاه نیستند. برای اولویت‌بندی، سررسید، اختلاف و مقررات باید جداگانه بررسی شوند؛ اولویت خودکار تعیین نمی‌شود.</p>
+    <ul className="space-y-3">{groups.map(group => <li key={group.companyId} className="rounded-xl border border-slate-300 bg-slate-50 p-3 space-y-2"><h5 className="font-extrabold text-base">{group.company}</h5><p>{fa(group.contracts.length)} قرارداد در فیلتر · {fa(group.totals.unreviewed)} قرارداد بررسی‌نشده</p><div className="grid grid-cols-1 gap-2 sm:grid-cols-2"><div className="rounded-lg bg-white p-2">پرداخت فرضی: <b>{group.totals.reviewed ? `${fa(group.totals.paidCents / 100)} میلیون تومان` : 'نامشخص؛ بدون بررسی'}</b></div><div className="rounded-lg bg-white p-2">مانده بررسی‌شده فرضی: <b>{group.totals.reviewed ? `${fa(group.totals.balanceCents / 100)} میلیون تومان` : 'نامشخص؛ بدون بررسی'}</b></div></div>
+      {group.totals.unreviewed > 0 && <p className="text-xs text-amber-950">مانده {fa(group.totals.unreviewed)} قرارداد بررسی‌نشده در این جمع مشخص نیست.</p>}
+      <details className="rounded-lg border bg-white p-2"><summary className="min-h-[44px] cursor-pointer font-bold">نمایش قراردادهای این پیمانکار</summary><ul className="space-y-2">{group.contracts.map(c => <li key={c.id} className="rounded-lg border border-slate-200 p-2"><div className="font-bold">{c.title} · {c.agency}</div><p>{c.finance ? `مانده فرضی: ${fa((c.finance.netCents - c.finance.paymentsCents.reduce((a, b) => a + b, 0)) / 100)} · پرداخت فرضی: ${fa(c.finance.paymentsCents.reduce((a, b) => a + b, 0) / 100)} میلیون تومان` : 'بررسی مالی نشده؛ مانده و پرداخت نامشخص'}</p><button type="button" className={btn} onClick={() => onOpen(c.id)}>جزئیات {c.id.toUpperCase()}</button></li>)}</ul></details>
+    </li>)}</ul>
     {!rows.length && <p>موردی برای این فیلتر یافت نشد.</p>}
     <button type="button" className={btn} disabled={!rows.length} onClick={() => downloadTextFile('synthetic-finance-report.csv', exportDemoReportCsv(rows), 'text/csv;charset=utf-8')}>دریافت CSV نمونه</button>
     <p className="text-xs">CSV نمونه در اکسل قابل باز کردن است؛ خروجی PDF یا اتصال مالی و احراز هویت واقعی وجود ندارد. مقادیر تأییدنشده در خروجی خالی می‌مانند.</p>

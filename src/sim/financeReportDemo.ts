@@ -1,4 +1,4 @@
-import type { DemoContract } from './contractPortalDemo';
+import { summarizeDemoFinance, type DemoContract } from './contractPortalDemo';
 /** Synthetic local reports only; caller supplies already-visible demo rows. Not authorization. */
 export type DemoReportFilter = 'all' | 'unreviewed' | 'balance' | 'settled';
 export function filterDemoReport(contracts: DemoContract[], filter: DemoReportFilter): DemoContract[] {
@@ -22,4 +22,15 @@ export function exportDemoReportCsv(contracts: DemoContract[]): string {
     return ['ساختگی', c.id, c.title, c.agency, c.company, c.finance ? 'بررسی‌شده فرضی' : 'بررسی‌نشده', String(c.invoiceAmount), c.finance ? String(c.finance.netCents / 100) : '', paid === undefined ? '' : String(paid / 100), c.finance && paid !== undefined ? String((c.finance.netCents - paid) / 100) : ''];
   });
   return '\uFEFF' + [header, ...rows].map(row => row.map(textCell).join(',')).join('\r\n');
+}
+
+/** Group only the rows supplied by the caller; synthetic IDs are stable in this demo. */
+export function groupDemoFinanceByCompany(contracts: DemoContract[]) {
+  const groups = new Map<string, { companyId: string; company: string; contracts: DemoContract[] }>();
+  for (const c of contracts) {
+    const existing = groups.get(c.companyId);
+    if (existing) existing.contracts.push(c);
+    else groups.set(c.companyId, { companyId: c.companyId, company: c.company, contracts: [c] });
+  }
+  return Array.from(groups.values()).map(group => ({ ...group, totals: summarizeDemoFinance(group.contracts) }));
 }

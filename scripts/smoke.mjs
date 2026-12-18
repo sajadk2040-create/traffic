@@ -581,7 +581,7 @@ import { selectDemoAreaBuildings } from '${path.join(ROOT, 'src/sim/fireOperatio
 import { DEMO_XRAY_FLOORS, visibleDemoXrayMarks } from '${path.join(ROOT, 'src/sim/xrayViewDemo.ts')}';
 import { DEMO_PROCESSES, newDemoCase, advanceDemoCase, returnDemoCase, handoverDemoCase } from '${path.join(ROOT, 'src/sim/processCatalogDemo.ts')}';
 import { DEMO_CONTRACTS, visibleDemoContracts, transitionDemoInvoice, resubmitDemoInvoice, reviewDemoFinance, recordDemoPayment, parseDemoAmount, summarizeDemoFinance } from '${path.join(ROOT, 'src/sim/contractPortalDemo.ts')}';
-import { filterDemoReport, exportDemoReportCsv } from '${path.join(ROOT, 'src/sim/financeReportDemo.ts')}';
+import { filterDemoReport, exportDemoReportCsv, groupDemoFinanceByCompany } from '${path.join(ROOT, 'src/sim/financeReportDemo.ts')}';
 import { DEMO_UTILITY_ASSETS, DEMO_ACCESS_POINTS, findDemoUtilityConflicts } from '${path.join(ROOT, 'src/sim/utilityCoordinationDemo.ts')}';
 import { evaluateDemoReferralPrecheck } from '${path.join(ROOT, 'src/sim/utilityReferralDemo.ts')}';
 import { screenSyntheticUtilities } from '${path.join(ROOT, 'src/sim/utilitySpatialScreen.ts')}';
@@ -1258,9 +1258,9 @@ function memStore() {
   assert.throws(() => findDemoUtilityConflicts({ corridor: 'demo-road', startM: NaN, endM: 10 }, DEMO_UTILITY_ASSETS));
   assert.throws(() => findDemoUtilityConflicts({ corridor: 'demo-road', startM: 0, endM: 10 }, [{ ...DEMO_UTILITY_ASSETS[0], uncertaintyM: -1 }]));
   assert.deepEqual(new Set(DEMO_ACCESS_POINTS.map(p => p.kind)), new Set(['surface_inlet', 'storm_inspection', 'sewer_manhole']));
-  assert.deepEqual(visibleDemoContracts(DEMO_CONTRACTS, 'contracts8').map(c => c.id), ['c1', 'c2']);
+  assert.deepEqual(visibleDemoContracts(DEMO_CONTRACTS, 'contracts8').map(c => c.id), ['c1', 'c2', 'c5']);
   assert.deepEqual(visibleDemoContracts(DEMO_CONTRACTS, 'supervisor').map(c => c.id), ['c1']);
-  assert.deepEqual(visibleDemoContracts(DEMO_CONTRACTS, 'contractor').map(c => c.id), ['c1', 'c3', 'c4']);
+  assert.deepEqual(visibleDemoContracts(DEMO_CONTRACTS, 'contractor').map(c => c.id), ['c1', 'c3', 'c4', 'c5']);
   const caseOne = DEMO_CONTRACTS[0];
   assert.equal(transitionDemoInvoice(caseOne, 'contracts8', 'return'), caseOne);
   assert.equal(transitionDemoInvoice(DEMO_CONTRACTS[1], 'supervisor', 'return'), DEMO_CONTRACTS[1]);
@@ -1297,6 +1297,16 @@ function memStore() {
   for (const value of ['', '۱۲,۳۴', '۱٫۲۳۴', '-۵', 'abc']) assert.equal(parseDemoAmount(value), null);
   const summary = summarizeDemoFinance([partial, DEMO_CONTRACTS[1]]);
   assert.deepEqual(summary, { reviewed: 1, unreviewed: 1, netCents: 12000, paidCents: 3000, balanceCents: 9000 });
+  const grouped = groupDemoFinanceByCompany([partial, DEMO_CONTRACTS[1], DEMO_CONTRACTS[4]]);
+  assert.equal(grouped.length, 2);
+  const companyA = grouped.find(g => g.companyId === 'a');
+  assert.equal(companyA.contracts.length, 2);
+  assert.equal(companyA.totals.balanceCents, 9000);
+  assert.equal(companyA.totals.paidCents, 3000);
+  assert.equal(companyA.totals.unreviewed, 1);
+  assert.equal(grouped.find(g => g.companyId === 'b').totals.unreviewed, 1);
+  assert.deepEqual(groupDemoFinanceByCompany([]), []);
+
   assert.deepEqual(filterDemoReport([partial, DEMO_CONTRACTS[1]], 'unreviewed').map(c => c.id), ['c2']);
   assert.deepEqual(filterDemoReport([partial, DEMO_CONTRACTS[1]], 'balance').map(c => c.id), ['c1']);
   const settled = recordDemoPayment(partial, 'finance8', 90);
