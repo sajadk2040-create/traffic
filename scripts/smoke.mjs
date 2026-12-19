@@ -590,6 +590,7 @@ import { newCollaborationDemo, addCollaborationStage, renameCollaborationStage, 
 import { previewTemplateScope } from '${path.join(ROOT, 'src/sim/workflowTemplateScopeDemo.ts')}';
 import { samplePurchaseSteps, moveSamplePurchase, sampleQuantity, samplePurchaseItemError, reduceSampleItems } from '${path.join(ROOT, 'src/sim/purchaseDeliveryDemo.ts')}';
 import { normalizeInboxLayout, defaultInboxLayout, moveInboxColumn, previewInboxColumn, sortInboxItems } from '${path.join(ROOT, 'src/sim/inboxTableLayout.ts')}';
+import { initialDemoReferrals, openDemoReferral, markDemoReferralUnread } from '${path.join(ROOT, 'src/sim/inboxReferralDemo.ts')}';
 import { inboxDemoItems, filterInboxDemo, inboxDemoDate, inboxDemoDateError, editInboxDemoDraft } from '${path.join(ROOT, 'src/sim/unifiedInboxDemo.ts')}';
 import { searchDemoDirectory } from '${path.join(ROOT, 'src/sim/workflowDirectoryDemo.ts')}';
 import { assignDemoGroup, removeDemoGroup, moveDemoGroup } from '${path.join(ROOT, 'src/sim/workflowGroupsDemo.ts')}';
@@ -1376,6 +1377,15 @@ function memStore() {
   assert.ok(previewTemplateScope({ creator: 'central', scope: 'selected', selected: [] }).error);
   assert.deepEqual(previewTemplateScope({ creator: 'central', scope: 'selected', selected: ['region1', 'region1', 'missing'] }).targets, ['region1']);
   assert.equal(previewTemplateScope({ creator: 'central', scope: 'all', selected: [] }).targets.length, 3);
+  const openedReferral = openDemoReferral(initialDemoReferrals, 'current-referral-1', '2026-01-01T10:00:00.000Z');
+  assert.equal(openedReferral[1].unread, false);
+  assert.equal(openedReferral[1].firstObservedAt, '2026-01-01T10:00:00.000Z');
+  assert.deepEqual(openedReferral[0], initialDemoReferrals[0]);
+  const unreadAgain = markDemoReferralUnread(openedReferral, 'current-referral-1');
+  assert.equal(unreadAgain[1].unread, true);
+  assert.equal(unreadAgain[1].firstObservedAt, '2026-01-01T10:00:00.000Z');
+  assert.equal(openDemoReferral(unreadAgain, 'current-referral-1', '2026-01-02T10:00:00.000Z')[1].firstObservedAt, '2026-01-01T10:00:00.000Z');
+  assert.equal(initialDemoReferrals[1].firstObservedAt, null);
   const inboxLayout = normalizeInboxLayout({ order: ['sender', 'unknown', 'sender'], hidden: ['title', 'status', 'status'] });
   assert.equal(inboxLayout.order[0], 'sender');
   assert.equal(inboxLayout.order.length, defaultInboxLayout().order.length);
