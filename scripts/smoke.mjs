@@ -1325,9 +1325,10 @@ function memStore() {
   assert.equal(movedPastClickThreshold(3, 4), false);
   assert.equal(movedPastClickThreshold(6, 0), true);
   const boxNodes = [{ id: 'a', x: 10, y: 10, width: 20, height: 20 }, { id: 'b', x: 90, y: 90, width: 20, height: 20 }];
-  assert.deepEqual(nodesInsideSelection({ x: 0, y: 0 }, { x: 100, y: 100 }, boxNodes), ['a']);
-  assert.deepEqual(nodesInsideSelection({ x: 100, y: 100 }, { x: 0, y: 0 }, boxNodes), ['a']);
-  assert.deepEqual(nodesInsideSelection({ x: 20, y: 20 }, { x: 21, y: 21 }, boxNodes), []);
+  assert.deepEqual(nodesInsideSelection({ x: 0, y: 0 }, { x: 100, y: 100 }, boxNodes), ['a', 'b']);
+  assert.deepEqual(nodesInsideSelection({ x: 100, y: 100 }, { x: 0, y: 0 }, boxNodes), ['a', 'b']);
+  assert.deepEqual(nodesInsideSelection({ x: 20, y: 20 }, { x: 21, y: 21 }, boxNodes), ['a']);
+  assert.deepEqual(nodesInsideSelection({ x: 40, y: 40 }, { x: 60, y: 60 }, boxNodes), []);
   assert.equal(workflowShortcutKey('KeyA', 'ش'), 'a');
   assert.equal(workflowShortcutKey('KeyZ', 'ظ'), 'z');
   assert.equal(workflowShortcutKey('', 'Y'), 'y');
