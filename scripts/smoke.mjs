@@ -589,6 +589,7 @@ import { PROCUREMENT_STAGES, PROCUREMENT_BRANCHES, procurementCounts } from '${p
 import { validateWorkflowDraft, renameDraftNode, editDraftEdge, reduceDraftHistory } from '${path.join(ROOT, 'src/sim/workflowBuilderDemo.ts')}';
 import { boardEdgeGeometry, nearestBoardPort } from '${path.join(ROOT, 'src/sim/workflowBoardGeometry.ts')}';
 import { workflowShortcutKey } from '${path.join(ROOT, 'src/sim/workflowShortcuts.ts')}';
+import { selectWorkflowNode, movedPastClickThreshold } from '${path.join(ROOT, 'src/sim/workflowSelection.ts')}';
 import { beginDemoTrace, advanceDemoTrace, backDemoTrace } from '${path.join(ROOT, 'src/sim/workflowTraceDemo.ts')}';
 import { DEMO_UTILITY_ASSETS, DEMO_ACCESS_POINTS, findDemoUtilityConflicts } from '${path.join(ROOT, 'src/sim/utilityCoordinationDemo.ts')}';
 import { evaluateDemoReferralPrecheck } from '${path.join(ROOT, 'src/sim/utilityReferralDemo.ts')}';
@@ -1316,6 +1317,13 @@ function memStore() {
   assert.deepEqual(groupDemoFinanceByCompany([]), []);
   assert.deepEqual(summarizeArticleWork(ARTICLE_ASSIGNMENTS), { pending: 3, late: 1, done: 1 });
   assert.deepEqual(summarizeArticleWork([]), { pending: 0, late: 0, done: 0 });
+  assert.deepEqual(selectWorkflowNode(['a'], 'b', false, false), ['b']);
+  assert.deepEqual(selectWorkflowNode(['a'], 'b', false, true), ['a', 'b']);
+  assert.deepEqual(selectWorkflowNode(['a'], 'a', false, true), ['a']);
+  assert.deepEqual(selectWorkflowNode(['a', 'b'], 'a', true, false), ['b']);
+  assert.deepEqual(selectWorkflowNode(['a'], 'b', true, false), ['a', 'b']);
+  assert.equal(movedPastClickThreshold(3, 4), false);
+  assert.equal(movedPastClickThreshold(6, 0), true);
   assert.equal(workflowShortcutKey('KeyA', 'ش'), 'a');
   assert.equal(workflowShortcutKey('KeyZ', 'ظ'), 'z');
   assert.equal(workflowShortcutKey('', 'Y'), 'y');
