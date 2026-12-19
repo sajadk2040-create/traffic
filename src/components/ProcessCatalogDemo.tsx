@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { ContractPortalDemo } from './ContractPortalDemo';
 import { ArticleOversightDemo } from './ArticleOversightDemo';
 import { ProcurementCaseDemo } from './ProcurementCaseDemo';
+import { UnifiedInboxDemo } from './UnifiedInboxDemo';
 import { WorkflowBuilderDemo } from './WorkflowBuilderDemo';
 import { advanceDemoCase, DEMO_PROCESSES, handoverDemoCase, newDemoCase, returnDemoCase, type DemoCase, type DemoProcessId } from '../sim/processCatalogDemo';
 
@@ -16,6 +17,7 @@ export function ProcessCatalogDemo() {
   const update = (next: DemoCase) => setCases(prev => ({ ...prev, [selected]: next }));
   return <div dir="rtl" className="space-y-4 text-sm text-slate-900">
     <div className="rounded-xl bg-amber-100 border border-amber-400 p-3 font-bold">همه اشخاص، واحدها، اطلاعات و اقدامات ساختگی و فقط در حافظه‌اند و با بستن پنجره یا تازه‌سازی پاک می‌شوند. این نمونه فرایندساز واقعی، احراز هویت، کنترل دسترسی، چت، فایل، مجوز یا پرداخت نیست. اطلاعات واقعی وارد نکنید.</div>
+    <UnifiedInboxDemo />
     <section className="rounded-xl border bg-slate-50 p-3 space-y-2" aria-label="نقشه موضوعات فرایندی"><h3 className="font-extrabold text-base">نقشه پیشنهادی فرایندها</h3><p>محدوده‌ها و مالکان صرفاً پیشنهادند و به تأیید هر واحد نیاز دارند.</p><ul className="grid sm:grid-cols-2 gap-2">{['ملک و شهروند · شهرداری و دستگاه‌های ارجاعی', 'هماهنگی تعمیر و عملیات · دستگاه‌های انتخاب‌شده', 'رفاه و درمان · کارمند، رفاه و مالی مجاز', 'پژوهش و ارتقا · پژوهش، داوری و کارگزینی', 'مکاتبات · فرستنده و گیرندگان مجاز', 'خدمات شهری · دستگاه مالک و مخاطبان مجاز'].map(item => <li className="rounded-lg bg-white border p-2" key={item}>{item}</li>)}</ul></section>
     <section className="space-y-3" aria-label="سه فرایند فرضی"><h3 className="font-extrabold text-base">سه پرونده برای بررسی</h3><div className="flex flex-wrap gap-2">{DEMO_PROCESSES.map(p => <button key={p.id} aria-pressed={selected === p.id} className={`${button} ${selected === p.id ? '!bg-sky-800 !text-white' : ''}`} onClick={() => setSelected(p.id)}>{p.title}</button>)}</div>
       <div className="rounded-xl border border-sky-300 bg-sky-50 p-3 space-y-3"><h4 className="font-extrabold text-base">{process.title}</h4><p><b>مالک پیشنهادی:</b> {process.owner} · <b>محدوده:</b> {process.scope}</p><p><b>مشارکت‌کنندگان فرضی:</b> {process.participants}</p><p className="rounded bg-white p-2">{process.boundary}</p><p>نسخه اجرای نمونه: <b>{current.version}</b> · تغییرات پیش‌نویس بر پرونده جاری اعمال نمی‌شود.</p>
