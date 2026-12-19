@@ -18,6 +18,13 @@ export function moveInboxColumn(layout: InboxLayout, from: InboxColumn, to: Inbo
   const index = layout.order.indexOf(to), next = layout.order.filter(id => id !== from);
   next.splice(index, 0, from); return { ...layout, order: next };
 }
+/** A live RTL preview changes only after crossing the target column midpoint. */
+export function previewInboxColumn(layout: InboxLayout, from: InboxColumn, to: InboxColumn, pointerX: number, midpointX: number): InboxLayout {
+  const fromIndex = layout.order.indexOf(from), toIndex = layout.order.indexOf(to);
+  if (fromIndex < 0 || toIndex < 0 || fromIndex === toIndex || !Number.isFinite(pointerX) || !Number.isFinite(midpointX)) return layout;
+  if (fromIndex < toIndex ? pointerX >= midpointX : pointerX <= midpointX) return layout;
+  return moveInboxColumn(layout, from, to);
+}
 export type InboxSort = { column: InboxColumn; direction: 'asc' | 'desc' };
 const collator = new Intl.Collator('fa', { numeric: true, sensitivity: 'base' });
 export function sortInboxItems(items: InboxDemoItem[], sort: InboxSort | null): InboxDemoItem[] {

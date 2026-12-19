@@ -589,7 +589,7 @@ import { PROCUREMENT_STAGES, PROCUREMENT_BRANCHES, procurementCounts } from '${p
 import { newCollaborationDemo, addCollaborationStage, renameCollaborationStage, removeCollaborationStage, markCollaborationReady, proposeDemoBoundary, approveDemoBoundary, rejectDemoBoundary } from '${path.join(ROOT, 'src/sim/workflowCollaborationDemo.ts')}';
 import { previewTemplateScope } from '${path.join(ROOT, 'src/sim/workflowTemplateScopeDemo.ts')}';
 import { samplePurchaseSteps, moveSamplePurchase, sampleQuantity, samplePurchaseItemError, reduceSampleItems } from '${path.join(ROOT, 'src/sim/purchaseDeliveryDemo.ts')}';
-import { normalizeInboxLayout, defaultInboxLayout, moveInboxColumn, sortInboxItems } from '${path.join(ROOT, 'src/sim/inboxTableLayout.ts')}';
+import { normalizeInboxLayout, defaultInboxLayout, moveInboxColumn, previewInboxColumn, sortInboxItems } from '${path.join(ROOT, 'src/sim/inboxTableLayout.ts')}';
 import { inboxDemoItems, filterInboxDemo, inboxDemoDate, inboxDemoDateError, editInboxDemoDraft } from '${path.join(ROOT, 'src/sim/unifiedInboxDemo.ts')}';
 import { searchDemoDirectory } from '${path.join(ROOT, 'src/sim/workflowDirectoryDemo.ts')}';
 import { assignDemoGroup, removeDemoGroup, moveDemoGroup } from '${path.join(ROOT, 'src/sim/workflowGroupsDemo.ts')}';
@@ -1383,6 +1383,14 @@ function memStore() {
   const colDefault = defaultInboxLayout();
   assert.deepEqual(moveInboxColumn(colDefault, 'title', 'letterId').order.slice(0, 2), ['letterId', 'title']);
   assert.deepEqual(moveInboxColumn(colDefault, 'letterId', 'title').order.slice(0, 2), ['letterId', 'title']);
+  assert.equal(previewInboxColumn(colDefault, 'title', 'letterId', 110, 100), colDefault);
+  const previewLeft = previewInboxColumn(colDefault, 'title', 'letterId', 90, 100);
+  assert.deepEqual(previewLeft.order.slice(0, 2), ['letterId', 'title']);
+  assert.deepEqual(colDefault.order.slice(0, 2), ['title', 'letterId']);
+  assert.equal(previewInboxColumn(previewLeft, 'title', 'letterId', 90, 100), previewLeft);
+  assert.deepEqual(previewInboxColumn(previewLeft, 'title', 'letterId', 110, 100).order, colDefault.order);
+  assert.equal(previewInboxColumn(colDefault, 'title', 'letterId', NaN, 100), colDefault);
+
   assert.equal(sortInboxItems(inboxDemoItems, { column: 'letterId', direction: 'asc' })[0].letterId, '۱۲۳۴۵۶');
   assert.equal(sortInboxItems(inboxDemoItems, { column: 'letterId', direction: 'desc' })[0].letterId, '۱۲۳۴۵۸');
   assert.equal(sortInboxItems(inboxDemoItems, { column: 'registrationDate', direction: 'desc' }).at(-1).registrationDate, null);

@@ -1,7 +1,7 @@
-import React, { useEffect, useId, useRef, useState } from 'react';
+import React, { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { CheckCircle2, ClipboardList, Clock3, FileText, Inbox, Plus, Search, SlidersHorizontal, X, Send, PenTool, Paperclip, History, Info, FolderOpen, ChevronUp, ChevronDown } from 'lucide-react';
-import { INBOX_COLUMNS, defaultInboxLayout, normalizeInboxLayout, moveInboxColumn, sortInboxItems, type InboxColumn, type InboxLayout, type InboxSort } from '../sim/inboxTableLayout';
+import { INBOX_COLUMNS, defaultInboxLayout, normalizeInboxLayout, moveInboxColumn, previewInboxColumn, sortInboxItems, type InboxColumn, type InboxLayout, type InboxSort } from '../sim/inboxTableLayout';
 import { filterInboxDemo, inboxDemoDateError, inboxDemoItems, editInboxDemoDraft, type InboxDemoItem, type InboxDemoFilter } from '../sim/unifiedInboxDemo';
 
 const fa = (n: number) => new Intl.NumberFormat('fa-IR').format(n);
@@ -11,9 +11,9 @@ const typeTitle = (item: InboxDemoItem) => item.kind === 'letter' ? 'نامه ف
 const statusTitle = (item: InboxDemoItem) => item.status === 'needs-action' ? 'نیازمند اقدام فرضی' : 'در جریان فرضی';
 
 /** Native touch listeners keep ordinary scrolling available until the long press activates. */
-function SortableInboxHeader({ id, label, sort, setSort, move, scrollRef }: { id: InboxColumn; label: string; sort: InboxSort | null; setSort: React.Dispatch<React.SetStateAction<InboxSort | null>>; move: (from: InboxColumn, to: InboxColumn) => void; scrollRef: React.RefObject<HTMLDivElement> }) {
+function SortableInboxHeader({ id, label, sort, setSort, preview, finishPreview, scrollRef }: { id: InboxColumn; label: string; sort: InboxSort | null; setSort: React.Dispatch<React.SetStateAction<InboxSort | null>>; preview: (from: InboxColumn, to: InboxColumn, x: number, midpoint: number) => void; finishPreview: (commit: boolean) => void; scrollRef: React.RefObject<HTMLDivElement> }) {
   const button = useRef<HTMLButtonElement>(null);
-  const latest = useRef({ move, scrollRef }); latest.current = { move, scrollRef };
+  const latest = useRef({ preview, finishPreview, scrollRef }); latest.current = { preview, finishPreview, scrollRef };
   const suppressClickUntil = useRef(0);
   const [dragState, setDragState] = useState<{ active: boolean; x: number; y: number; target: InboxColumn | null } | null>(null);
   useEffect(() => {
@@ -23,7 +23,7 @@ function SortableInboxHeader({ id, label, sort, setSort, move, scrollRef }: { id
       const node = document.elementFromPoint(x, y)?.closest<HTMLElement>('[data-inbox-column]');
       return node && latest.current.scrollRef.current?.contains(node) ? node.dataset.inboxColumn as InboxColumn : null;
     };
-    const render = () => { if (session?.active) { session.target = targetAt(session.x, session.y); setDragState({ active: true, x: session.x, y: session.y, target: session.target }); } };
+    const render = () => { if (session?.active) { session.target = targetAt(session.x, session.y); const targetElement = session.target ? latest.current.scrollRef.current?.querySelector<HTMLElement>(`[data-inbox-column="${session.target}"]`) : null; if (targetElement && session.target && session.target !== id) { const rect = targetElement.getBoundingClientRect(); latest.current.preview(id, session.target, session.x, rect.left + rect.width / 2); } setDragState({ active: true, x: session.x, y: session.y, target: session.target }); } };
     const activate = () => {
       if (!session) return; session.active = true; suppressClickUntil.current = Date.now() + 1200; render();
       session.scrollTimer = setInterval(() => {
@@ -39,14 +39,14 @@ function SortableInboxHeader({ id, label, sort, setSort, move, scrollRef }: { id
     const finish = (commit: boolean) => {
       const current = session; if (!current) return;
       if (current.timer) clearTimeout(current.timer); if (current.scrollTimer) clearInterval(current.scrollTimer);
-      if (current.active) { suppressClickUntil.current = Date.now() + 700; if (commit && current.target && current.target !== id) latest.current.move(id, current.target); }
+      if (current.active) { suppressClickUntil.current = Date.now() + 700; latest.current.finishPreview(commit); }
       session = null; setDragState(null);
       window.removeEventListener('mousemove', mouseMove); window.removeEventListener('mouseup', mouseUp);
       window.removeEventListener('touchmove', touchMove); window.removeEventListener('touchend', touchEnd); window.removeEventListener('touchcancel', touchCancel);
-      window.removeEventListener('keydown', keyDown); window.removeEventListener('blur', cancel);
+      window.removeEventListener('keydown', keyDown, true); window.removeEventListener('blur', cancel);
     };
     const cancel = () => finish(false);
-    const keyDown = (event: KeyboardEvent) => { if (event.key === 'Escape') finish(false); };
+    const keyDown = (event: KeyboardEvent) => { if (event.key === 'Escape' && session?.active) { event.preventDefault(); event.stopPropagation(); finish(false); } };
     const update = (x: number, y: number) => {
       if (!session) return; session.x = x; session.y = y;
       const distance = Math.hypot(x - session.startX, y - session.startY);
@@ -69,7 +69,7 @@ function SortableInboxHeader({ id, label, sort, setSort, move, scrollRef }: { id
       session = { type, touchId, startX: x, startY: y, x, y, active: false, target: null, timer: null, scrollTimer: null };
       if (type === 'touch') { session.timer = setTimeout(activate, 450); window.addEventListener('touchmove', touchMove, { passive: false }); window.addEventListener('touchend', touchEnd); window.addEventListener('touchcancel', touchCancel); }
       else { window.addEventListener('mousemove', mouseMove); window.addEventListener('mouseup', mouseUp); }
-      window.addEventListener('keydown', keyDown); window.addEventListener('blur', cancel);
+      window.addEventListener('keydown', keyDown, true); window.addEventListener('blur', cancel);
     };
     const mouseDown = (event: MouseEvent) => { if (event.button === 0) start('mouse', event.clientX, event.clientY); };
     const touchStart = (event: TouchEvent) => { if (event.touches.length === 1) { const touch = event.touches[0]; start('touch', touch.clientX, touch.clientY, touch.identifier); } else finish(false); };
@@ -115,12 +115,41 @@ export function UnifiedInboxDemo() {
   const [layoutNotice, setLayoutNotice] = useState('');
   const [sort, setSort] = useState<InboxSort | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
-  const layout = layouts[view] ?? defaultInboxLayout(); const columns = layout.order.filter(id => !layout.hidden.includes(id));
+  const layout = layouts[view] ?? defaultInboxLayout();
+  const [previewOrder, setPreviewOrder] = useState<InboxColumn[] | null>(null);
+  const previewRef = useRef<InboxColumn[] | null>(null);
+  const columns = (previewOrder ?? layout.order).filter(id => !layout.hidden.includes(id));
   const saveLayout = (next: InboxLayout) => { const value = normalizeInboxLayout(next); setLayouts(previous => ({ ...previous, [view]: value })); try { window.localStorage.setItem(`inbox-layout-demo-v1-${view}`, JSON.stringify(value)); setLayoutNotice('چیدمان نمونه در همین مرورگر ذخیره شد.'); } catch { setLayoutNotice('ذخیره چیدمان در مرورگر ممکن نشد؛ چیدمان فعلی تا بستن صفحه باقی می‌ماند.'); } };
+  const previewColumn = (from: InboxColumn, to: InboxColumn, x: number, midpoint: number) => {
+    const current = { ...layout, order: previewRef.current ?? layout.order };
+    const next = previewInboxColumn(current, from, to, x, midpoint);
+    if (next !== current) { previewRef.current = next.order; setPreviewOrder(next.order); }
+  };
+  const finishColumnPreview = (commit: boolean) => {
+    const order = previewRef.current;
+    previewRef.current = null; setPreviewOrder(null);
+    if (commit && order && order.some((id, index) => id !== layout.order[index])) saveLayout({ ...layout, order });
+  };
   const shiftColumn = (id: InboxColumn, direction: -1 | 1) => { const index = layout.order.indexOf(id), target = layout.order[index + direction]; if (!target) return; saveLayout(moveInboxColumn(layout, id, target)); };
 
   const dateError = inboxDemoDateError(filter);
   const results = sortInboxItems(filterInboxDemo(items, filter), sort), open = items.find(item => item.id === openId);
+  const previousCellPositions = useRef<{ scrollLeft: number; positions: Map<string, number> } | null>(null);
+  useLayoutEffect(() => {
+    const container = scrollRef.current;
+    if (!container) { previousCellPositions.current = null; return; }
+    const positions = new Map<string, number>();
+    const previous = previousCellPositions.current;
+    const animate = previous && previous.scrollLeft === container.scrollLeft && !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    container.querySelectorAll<HTMLElement>('[data-inbox-cell]').forEach(cell => {
+      cell.getAnimations().forEach(animation => animation.cancel());
+      const key = cell.dataset.inboxCell!, left = cell.getBoundingClientRect().left;
+      positions.set(key, left);
+      const oldLeft = previous?.positions.get(key);
+      if (animate && oldLeft !== undefined && Math.abs(oldLeft - left) > 1) cell.animate([{ transform: `translateX(${oldLeft - left}px)` }, { transform: 'translateX(0)' }], { duration: 150, easing: 'ease-out' });
+    });
+    previousCellPositions.current = { scrollLeft: container.scrollLeft, positions };
+  }, [columns.join('|'), results.length]);
   const tabs: { id: InboxDemoFilter['status']; name: string; icon: typeof Inbox }[] = [{ id: 'all', name: 'همه موارد', icon: Inbox }, { id: 'needs-action', name: 'نیازمند اقدام', icon: Clock3 }, { id: 'in-progress', name: 'در جریان', icon: CheckCircle2 }];
   return <details dir="rtl" className="overflow-hidden rounded-2xl border border-sky-200 bg-white shadow-sm"><summary className={`min-h-[52px] cursor-pointer px-4 py-4 font-extrabold text-slate-900 ${focus}`}>نمونه کارتابل مشترک نامه و فرایند</summary>
     <div className="border-t border-slate-100 bg-slate-50/80 p-3 sm:p-5"><div className="mx-auto max-w-5xl space-y-4">
@@ -135,7 +164,7 @@ export function UnifiedInboxDemo() {
         <div className="flex flex-wrap gap-2 border-b px-4 py-2" role="group" aria-label="اقدام‌های مورد انتخاب‌شده">{([{ label: 'ارجاع', icon: Send }, { label: 'امضا', icon: PenTool }, { label: 'پیوست', icon: Paperclip }, { label: 'سوابق', icon: History }, { label: 'مشخصات', icon: Info }] as const).map(({ label, icon: Icon }) => <button type="button" key={label} className={`${control} inline-flex items-center gap-2 disabled:opacity-40`} disabled={!selected.length} onClick={() => { if (label === 'مشخصات' && selected.length === 1) { setOpenId(selected[0]); return; } setActionNotice(`«${label}» برای ${fa(selected.length)} مورد فقط جایگاه نمایشی است و هیچ عملی انجام نشد.`); }}><Icon size={16} aria-hidden="true" />{label}</button>)}<button type="button" className={`${control} inline-flex items-center gap-2 disabled:opacity-40`} disabled={selected.length !== 1} onClick={() => { if (selected.length === 1) setOpenId(selected[0]); }}><FolderOpen size={16} aria-hidden="true" />بازکردن</button></div>{actionNotice && <p role="status" className="px-4 py-2 text-sm">{actionNotice}</p>}
         <details className="border-b px-4 py-2"><summary className={`min-h-[44px] cursor-pointer text-sm font-bold ${focus}`}>تنظیم ستون‌های جدول</summary><p className="text-xs leading-6 text-slate-600">ترتیب و نمایش هر نمای نمونه جداگانه و فقط در همین مرورگر نگهداری می‌شود؛ به حساب واقعی یا دستگاه دیگر متصل نیست.</p><ol className="space-y-1">{layout.order.map((id, index) => { const column = INBOX_COLUMNS.find(c => c.id === id)!; return <li key={id} className="flex flex-wrap items-center gap-2 rounded border p-2"><label className="flex min-h-[44px] flex-1 items-center gap-2"><input type="checkbox" checked={!layout.hidden.includes(id)} disabled={id === 'title'} onChange={e => { const visible = e.currentTarget.checked; saveLayout({ ...layout, hidden: visible ? layout.hidden.filter(c => c !== id) : [...layout.hidden, id] }); }} />{column.label}{id === 'title' ? ' · ضروری' : ''}</label><button type="button" className={control} disabled={index === 0} aria-label={`انتقال ${column.label} به جایگاه قبلی`} onClick={() => shiftColumn(id, -1)}>قبلی</button><button type="button" className={control} disabled={index === layout.order.length - 1} aria-label={`انتقال ${column.label} به جایگاه بعدی`} onClick={() => shiftColumn(id, 1)}>بعدی</button></li>; })}</ol><button type="button" className={`${control} mt-2`} onClick={() => saveLayout(defaultInboxLayout())}>بازگردانی چیدمان پیش‌فرض</button><p role="status" className="text-sm">{layoutNotice}</p></details>
         <div className="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-2 text-sm"><span role="status">انتخاب‌شده در همه فیلترها: {fa(selected.length)}</span><button type="button" className={control} disabled={!selected.length} onClick={() => setSelected([])}>لغو انتخاب</button></div>
-        {results.length ? <><p className="px-4 py-2 text-xs leading-6 text-slate-500">یک کلیک برای انتخاب و دوبار کلیک یا Enter برای بازکردن است. عنوان ستون را برای مرتب‌سازی بزنید؛ برای جابه‌جایی با ماوس بکشید یا در لمس ابتدا نگه دارید و سپس بکشید. چک‌باکس‌ها انتخاب گروهی می‌کنند؛ عملیات واقعی انجام نمی‌شود.</p><div ref={scrollRef} tabIndex={0} role="region" aria-label="جدول کارتابل؛ قابل پیمایش افقی و عمودی" className="max-h-[min(60dvh,36rem)] overflow-auto overscroll-contain"><table className="w-full min-w-[1150px] table-fixed border-separate border-spacing-0 text-right text-sm"><caption className="sr-only">نامه‌ها و وظایف فرضی</caption><colgroup><col style={{ width: 48 }} /><col style={{ width: 64 }} />{columns.map(id => <col key={id} />)}</colgroup><thead className="bg-slate-100 text-slate-700"><tr><th scope="col" className="sticky right-0 top-0 z-40 box-border w-12 min-w-12 max-w-12 bg-slate-100 p-2"><input type="checkbox" aria-label="انتخاب تمام ردیف‌های نمایش‌داده‌شده" checked={results.every(item => selected.includes(item.id))} ref={el => { if (el) el.indeterminate = results.some(item => selected.includes(item.id)) && !results.every(item => selected.includes(item.id)); }} onChange={e => { const checked = e.currentTarget.checked; const ids = results.map(item => item.id); setSelected(old => checked ? [...new Set([...old, ...ids])] : old.filter(id => !ids.includes(id))); }} /></th><th scope="col" className="sticky right-12 top-0 z-40 box-border w-16 min-w-16 max-w-16 whitespace-nowrap bg-slate-100 p-2 shadow-[-3px_0_4px_-3px_#64748b]">ردیف</th>{columns.map(id => <SortableInboxHeader key={id} id={id} label={INBOX_COLUMNS.find(c => c.id === id)!.label} sort={sort} setSort={setSort} scrollRef={scrollRef} move={(from, to) => saveLayout(moveInboxColumn(layout, from, to))} />)}</tr></thead><tbody>{results.map((item, index) => <tr key={item.id} tabIndex={0} aria-selected={selected.includes(item.id)} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); setSelected([item.id]); setOpenId(item.id); } else if (e.key === ' ') { e.preventDefault(); setSelected([item.id]); } }} onClick={() => setSelected([item.id])} onDoubleClick={() => { setSelected([item.id]); setOpenId(item.id); }} className={`${selected.includes(item.id) ? 'bg-sky-100' : index % 2 ? 'bg-slate-100' : 'bg-white'} cursor-pointer hover:bg-sky-50 motion-safe:transition-colors`}><td className={`sticky right-0 z-10 box-border w-12 min-w-12 max-w-12 p-2 ${selected.includes(item.id) ? 'bg-sky-100' : index % 2 ? 'bg-slate-100' : 'bg-white'}`} onKeyDown={e => e.stopPropagation()} onClick={e => e.stopPropagation()} onDoubleClick={e => e.stopPropagation()}><input type="checkbox" checked={selected.includes(item.id)} aria-label={`انتخاب ${item.title}`} onChange={e => { const checked = e.currentTarget.checked; setSelected(old => checked ? [...new Set([...old, item.id])] : old.filter(id => id !== item.id)); }} /></td><td className={`sticky right-12 z-10 box-border w-16 min-w-16 max-w-16 p-2 shadow-[-3px_0_4px_-3px_#64748b] ${selected.includes(item.id) ? 'bg-sky-100' : index % 2 ? 'bg-slate-100' : 'bg-white'}`}>{fa(index + 1)}</td>{columns.map(id => <td key={id} className="p-2">{id === 'title' ? <><span className="block text-xs text-slate-500">{typeTitle(item)}</span><strong>{item.title}</strong></> : id === 'status' ? <span className={`rounded-full px-2 py-1 text-xs font-bold ${item.status === 'needs-action' ? 'bg-amber-100 text-amber-900' : 'bg-slate-200 text-slate-700'}`}>{statusTitle(item)}</span> : item[id] ?? '—'}</td>)}</tr>)}</tbody></table></div></> : <div className="px-4 py-10 text-center"><Search size={24} aria-hidden="true" className="mx-auto text-slate-400" /><p className="mt-2 font-bold text-slate-700">{dateError ? 'تاریخ جست‌وجو را اصلاح کنید' : 'مورد فرضی پیدا نشد'}</p><p className="mt-1 text-sm text-slate-500">عبارت جست‌وجو یا فیلترها را تغییر دهید.</p><button type="button" className={`${control} mt-3`} onClick={() => setFilter({ kind: 'all', status: 'all', query: '' })}>پاک‌کردن فیلترها</button></div>}
+        {results.length ? <><p className="px-4 py-2 text-xs leading-6 text-slate-500">یک کلیک برای انتخاب و دوبار کلیک یا Enter برای بازکردن است. عنوان ستون را برای مرتب‌سازی بزنید؛ برای جابه‌جایی با ماوس بکشید یا در لمس ابتدا نگه دارید و سپس بکشید. چک‌باکس‌ها انتخاب گروهی می‌کنند؛ عملیات واقعی انجام نمی‌شود.</p><div ref={scrollRef} tabIndex={0} role="region" aria-label="جدول کارتابل؛ قابل پیمایش افقی و عمودی" className="max-h-[min(60dvh,36rem)] overflow-auto overscroll-contain"><table className="w-full min-w-[1150px] table-fixed border-separate border-spacing-0 text-right text-sm"><caption className="sr-only">نامه‌ها و وظایف فرضی</caption><colgroup><col style={{ width: 48 }} /><col style={{ width: 64 }} />{columns.map(id => <col key={id} />)}</colgroup><thead className="bg-slate-100 text-slate-700"><tr><th scope="col" className="sticky right-0 top-0 z-40 box-border w-12 min-w-12 max-w-12 bg-slate-100 p-2"><input type="checkbox" aria-label="انتخاب تمام ردیف‌های نمایش‌داده‌شده" checked={results.every(item => selected.includes(item.id))} ref={el => { if (el) el.indeterminate = results.some(item => selected.includes(item.id)) && !results.every(item => selected.includes(item.id)); }} onChange={e => { const checked = e.currentTarget.checked; const ids = results.map(item => item.id); setSelected(old => checked ? [...new Set([...old, ...ids])] : old.filter(id => !ids.includes(id))); }} /></th><th scope="col" className="sticky right-12 top-0 z-40 box-border w-16 min-w-16 max-w-16 whitespace-nowrap bg-slate-100 p-2 shadow-[-3px_0_4px_-3px_#64748b]">ردیف</th>{columns.map(id => <SortableInboxHeader key={id} id={id} label={INBOX_COLUMNS.find(c => c.id === id)!.label} sort={sort} setSort={setSort} scrollRef={scrollRef} preview={previewColumn} finishPreview={finishColumnPreview} />)}</tr></thead><tbody>{results.map((item, index) => <tr key={item.id} tabIndex={0} aria-selected={selected.includes(item.id)} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); setSelected([item.id]); setOpenId(item.id); } else if (e.key === ' ') { e.preventDefault(); setSelected([item.id]); } }} onClick={() => setSelected([item.id])} onDoubleClick={() => { setSelected([item.id]); setOpenId(item.id); }} className={`${selected.includes(item.id) ? 'bg-sky-100' : index % 2 ? 'bg-slate-100' : 'bg-white'} cursor-pointer hover:bg-sky-50 motion-safe:transition-colors`}><td className={`sticky right-0 z-10 box-border w-12 min-w-12 max-w-12 p-2 ${selected.includes(item.id) ? 'bg-sky-100' : index % 2 ? 'bg-slate-100' : 'bg-white'}`} onKeyDown={e => e.stopPropagation()} onClick={e => e.stopPropagation()} onDoubleClick={e => e.stopPropagation()}><input type="checkbox" checked={selected.includes(item.id)} aria-label={`انتخاب ${item.title}`} onChange={e => { const checked = e.currentTarget.checked; setSelected(old => checked ? [...new Set([...old, item.id])] : old.filter(id => id !== item.id)); }} /></td><td className={`sticky right-12 z-10 box-border w-16 min-w-16 max-w-16 p-2 shadow-[-3px_0_4px_-3px_#64748b] ${selected.includes(item.id) ? 'bg-sky-100' : index % 2 ? 'bg-slate-100' : 'bg-white'}`}>{fa(index + 1)}</td>{columns.map(id => <td key={id} data-inbox-cell={`${item.id}:${id}`} className="p-2">{id === 'title' ? <><span className="block text-xs text-slate-500">{typeTitle(item)}</span><strong>{item.title}</strong></> : id === 'status' ? <span className={`rounded-full px-2 py-1 text-xs font-bold ${item.status === 'needs-action' ? 'bg-amber-100 text-amber-900' : 'bg-slate-200 text-slate-700'}`}>{statusTitle(item)}</span> : item[id] ?? '—'}</td>)}</tr>)}</tbody></table></div></> : <div className="px-4 py-10 text-center"><Search size={24} aria-hidden="true" className="mx-auto text-slate-400" /><p className="mt-2 font-bold text-slate-700">{dateError ? 'تاریخ جست‌وجو را اصلاح کنید' : 'مورد فرضی پیدا نشد'}</p><p className="mt-1 text-sm text-slate-500">عبارت جست‌وجو یا فیلترها را تغییر دهید.</p><button type="button" className={`${control} mt-3`} onClick={() => setFilter({ kind: 'all', status: 'all', query: '' })}>پاک‌کردن فیلترها</button></div>}
       </section>
       <p className="text-xs leading-6 text-slate-500">برای دیدن ستون‌های بیشتر روی موبایل جدول را به چپ یا راست بکشید. وضعیت مشاهده و امضا جدا از اقدام و صرفاً فرضی‌اند.</p>
     </div></div>{open && <ItemDetail key={open.id} item={open} close={() => setOpenId(null)} save={updated => setItems(previous => previous.map(item => item.id === updated.id ? updated : item))} />}</details>;
