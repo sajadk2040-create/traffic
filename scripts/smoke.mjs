@@ -586,6 +586,7 @@ import { buildDemoManagementReport } from '${path.join(ROOT, 'src/sim/financeMan
 import { ARTICLE_ASSIGNMENTS, summarizeArticleWork } from '${path.join(ROOT, 'src/sim/articleOversightDemo.ts')}';
 import { CONTRACT_OVERSIGHT_EVENTS, CONTRACT_OVERSIGHT_DETAILS, CONTRACT_OVERSIGHT_SUMMARIES, filterDemoOversightEvents } from '${path.join(ROOT, 'src/sim/contractOversightDemo.ts')}';
 import { PROCUREMENT_STAGES, PROCUREMENT_BRANCHES, procurementCounts } from '${path.join(ROOT, 'src/sim/procurementCaseDemo.ts')}';
+import { searchDemoDirectory } from '${path.join(ROOT, 'src/sim/workflowDirectoryDemo.ts')}';
 import { assignDemoGroup, removeDemoGroup, moveDemoGroup } from '${path.join(ROOT, 'src/sim/workflowGroupsDemo.ts')}';
 import { validateWorkflowDraft, renameDraftNode, editDraftEdge, reduceDraftHistory } from '${path.join(ROOT, 'src/sim/workflowBuilderDemo.ts')}';
 import { boardEdgeGeometry, boardAttachmentOffsets, nearestBoardPort } from '${path.join(ROOT, 'src/sim/workflowBoardGeometry.ts')}';
@@ -1361,6 +1362,10 @@ function memStore() {
   assert.equal(demoPacketProgress(0.05, 1), null);
   assert.equal(demoPacketProgress(0, 0), 0);
   assert.equal(demoPacketProgress(1, 2), 1);
+  assert.ok(searchDemoDirectory('region8', 'role', '').every(p => p.unitId === 'region8' && p.type === 'سمت فرضی'));
+  assert.equal(searchDemoDirectory('finance', 'role', 'شهردار').length, 0);
+  assert.equal(searchDemoDirectory('region8', 'person', 'الف').length, 1);
+  assert.equal(searchDemoDirectory('missing', 'stage', '').length, 0);
   const groupedBase = { ...wf, groups: [{ id: 'g', name: 'منطقه نمونه', color: '#6366f1', x: 30, y: 20 }] };
   const groupedWorkflow = assignDemoGroup(assignDemoGroup(groupedBase, 'a', 'g'), 'b', 'g');
   assert.equal(assignDemoGroup(groupedWorkflow, 'a', 'missing'), groupedWorkflow);

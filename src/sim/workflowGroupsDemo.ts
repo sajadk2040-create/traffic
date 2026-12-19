@@ -1,5 +1,5 @@
 import type { WorkflowDraft } from './workflowBuilderDemo';
-export type DemoGroup = { id: string; name: string; color: string; x: number; y: number };
+export type DemoGroup = { id: string; name: string; color: string; unitId?: string; x: number; y: number };
 export const BOARD_WIDTH = 1200, BOARD_HEIGHT = 900, NODE_WIDTH = 180, NODE_HEIGHT = 90;
 export function demoNodePosition(draft: WorkflowDraft, id: string) {
   const index = draft.nodes.findIndex(n => n.id === id);
