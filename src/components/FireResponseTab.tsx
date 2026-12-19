@@ -16,6 +16,7 @@ import {
 } from '../sim/fireDispatch';
 import { publishLiveNavEvent } from '../sim/liveNavSync';
 import type { ShirazNetwork } from '../sim/types';
+import { FireOperationalAreaDemo } from './FireOperationalAreaDemo';
 
 export interface FireResponseTabProps {
   net: ShirazNetwork;
@@ -101,6 +102,7 @@ export const FireResponseTab: React.FC<FireResponseTabProps> = ({
 
   return (
     <div className="space-y-3 text-[11px]">
+      <FireOperationalAreaDemo />
       {/* Alert Intake + Anti-Prank Confirmation */}
       <div className="rounded-xl border border-rose-200 bg-rose-50/40 p-3 space-y-2">
         <div className="flex flex-wrap items-center justify-between gap-2">

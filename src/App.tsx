@@ -149,6 +149,8 @@ const GradeLoopsModal = lazy(() => import('./components/GradeLoopsModal').then((
 const SecurityAdminModal = lazy(() => import('./components/SecurityAdminModal').then((m) => ({ default: m.SecurityAdminModal })));
 import { PortalEntryModal } from './components/PortalEntryModal';
 const PricingAndAcademicModal = lazy(() => import('./components/PricingAndAcademicModal').then((m) => ({ default: m.PricingAndAcademicModal })));
+const ProcessCatalogDemo = lazy(() => import('./components/ProcessCatalogDemo').then((m) => ({ default: m.ProcessCatalogDemo })));
+const FireResponseTab = lazy(() => import('./components/FireResponseTab').then((m) => ({ default: m.FireResponseTab })));
 const UrbanFrictionModal = lazy(() => import('./components/UrbanFrictionModal').then((m) => ({ default: m.UrbanFrictionModal })));
 import type { GradeLoopPreviewGeometry } from './sim/gradeLoops';
 import { moveTransitStopToStation } from './sim/transit';
@@ -395,6 +397,11 @@ export default function App() {
   const [showPortalEntry, setShowPortalEntry] = useState(false);
   const [showPricingAcademic, setShowPricingAcademic] = useState(false);
   const [showUrbanFriction, setShowUrbanFriction] = useState(false);
+  const [showFireResponse, setShowFireResponse] = useState(false);
+  const [showProcessCatalog, setShowProcessCatalog] = useState(false);
+  const [fireMapPick, setFireMapPick] = useState<'incident' | 'property' | null>(null);
+  const [fireMapPoints, setFireMapPoints] = useState<{ incident?: {lat: number; lon: number}; property?: {lat: number; lon: number} }>({});
+  const firePickPointer = useRef<{ id: number; x: number; y: number } | null>(null);
   const [parkingPickMode, setParkingPickMode] = useState(false);
   const [pickedParkingPoint, setPickedParkingPoint] = useState<{ x: number; y: number } | null>(null);
   // Phase AU: Multi-touch pinch-to-zoom & two-finger pan arbiter for iOS/Android phones & tablets
@@ -1372,6 +1379,11 @@ export default function App() {
   const handlePointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
     e.currentTarget.setPointerCapture(e.pointerId);
     const { sx, sy, wx, wy } = getCanvasPoint(e);
+    if (fireMapPick) {
+      if (e.button === 0 && !firePickPointer.current) firePickPointer.current = { id: e.pointerId, x: sx, y: sy };
+      else firePickPointer.current = null;
+      return;
+    }
     if (longPressMenu) setLongPressMenu(null);
     if (longPressTimerRef.current !== null) {
       window.clearTimeout(longPressTimerRef.current);
@@ -2813,6 +2825,7 @@ export default function App() {
   };
 
   const handlePointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (fireMapPick) return;
     const { sx, sy, wx, wy } = getCanvasPoint(e);
     if (longPressTimerRef.current !== null && longPressOriginRef.current) {
       if (Math.hypot(sx - longPressOriginRef.current.sx, sy - longPressOriginRef.current.sy) > 10) {
@@ -3430,6 +3443,19 @@ export default function App() {
   };
 
   const handlePointerUp = (e?: React.PointerEvent<HTMLCanvasElement>) => {
+    if (fireMapPick) {
+      const start = firePickPointer.current;
+      firePickPointer.current = null;
+      if (e && e.type === 'pointerup' && start && start.id === e.pointerId) {
+        const p = getCanvasPoint(e);
+        if (Math.hypot(p.sx - start.x, p.sy - start.y) <= 10) {
+          setFireMapPoints(prev => ({ ...prev, [fireMapPick]: worldToLatLon(p.wx, p.wy) }));
+          setFireMapPick(null);
+          setShowFireResponse(true);
+        }
+      }
+      return;
+    }
     if (longPressTimerRef.current !== null) {
       window.clearTimeout(longPressTimerRef.current);
       longPressTimerRef.current = null;
@@ -3819,7 +3845,7 @@ export default function App() {
         onWheel={handleWheel}
         onContextMenu={(e) => e.preventDefault()}
         className={`w-full h-full block touch-none canvas-touch-lock ${
-          mapDrawSession || navPickRole || transitPickKind || tool === 'road' || tool === 'injector' || tool === 'building'
+          fireMapPick || mapDrawSession || navPickRole || transitPickKind || tool === 'road' || tool === 'injector' || tool === 'building'
             ? 'cursor-crosshair'
             : tool === 'bulldoze'
             ? 'cursor-not-allowed'
@@ -3959,6 +3985,14 @@ export default function App() {
         );
       })()}
 
+      {view.showOsmUnderlay && <div dir="ltr" className="fixed bottom-0 left-0 z-[1200] bg-white/95 px-2 text-[10px] text-slate-800">© <a className="underline" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap contributors</a> · © <a className="underline" href="https://carto.com/attributions" target="_blank" rel="noreferrer">CARTO</a></div>}
+      {fireMapPick && (
+        <div dir="rtl" role="status" className="fixed bottom-4 inset-x-3 z-[1900] mx-auto max-w-lg rounded-xl bg-slate-950 text-white p-3 shadow-xl flex flex-wrap items-center justify-between gap-2 text-sm">
+          <span>روی نقشه محل تقریبی {fireMapPick === 'incident' ? 'حادثه' : 'ملک مورد بررسی'} را لمس کنید. این انتخاب، پلاک یا ساختمان را شناسایی نمی‌کند.</span>
+          <button className="min-h-[44px] px-4 rounded-lg bg-rose-700" onClick={() => { firePickPointer.current = null; setFireMapPick(null); setShowFireResponse(true); }}>انصراف و بازگشت</button>
+        </div>
+      )}
+
       {/* Phase U: Floating banner during click-on-map navigator stop picking */}
       {navPickRole && (
         <div className="fixed top-16 left-1/2 -translate-x-1/2 z-[1300] flex items-center gap-2 rounded-full bg-slate-900/95 text-white px-4 py-2 shadow-2xl border border-sky-400 text-[11px] font-bold">
@@ -4092,6 +4126,8 @@ export default function App() {
         onOpenSecurityAdmin={() => setShowSecurityAdmin(true)}
         onOpenPricingAcademic={() => setShowPricingAcademic(true)}
         onOpenUrbanFriction={() => setShowUrbanFriction(true)}
+        onOpenFireResponse={() => setShowFireResponse(true)}
+        onOpenProcessCatalog={() => setShowProcessCatalog(true)}
         crisisAlertCount={Object.values(engineRef.current?.net.edges ?? {}).filter((e) => e.closed && e.closedByWeather).length}
         onOpenPortalEntry={() => setShowPortalEntry(true)}
         onOpenPalette={() => setShowPalette(true)}
@@ -4942,6 +4978,45 @@ export default function App() {
       />
       </Suspense>
 
+      {showProcessCatalog && (
+        <div dir="rtl" className="fixed inset-0 z-[2000] bg-slate-950/70 flex items-stretch sm:items-center justify-center sm:p-3" role="dialog" aria-modal="true" aria-labelledby="process-catalog-title" onKeyDown={e => { if (e.key === 'Escape') setShowProcessCatalog(false); }}>
+          <div className="w-full sm:max-w-5xl h-[100dvh] sm:h-[90dvh] bg-white sm:rounded-2xl shadow-2xl flex flex-col overflow-hidden">
+            <header className="shrink-0 bg-slate-900 text-white px-4 py-3 flex items-center justify-between gap-3 safe-top"><div><h2 id="process-catalog-title" className="font-extrabold">نقشه فرایندها و پرونده‌های نمونه</h2><p className="text-xs text-slate-200">آزمایشی · بدون داده واقعی</p></div><button autoFocus onClick={() => setShowProcessCatalog(false)} className="min-h-[44px] min-w-[44px] rounded-lg border px-3 font-bold">بستن</button></header>
+            <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-3 sm:p-4"><Suspense fallback={<p>در حال بارگذاری…</p>}><ProcessCatalogDemo /></Suspense></div>
+          </div>
+        </div>
+      )}
+
+      {showFireResponse && (
+        <div dir="rtl" className="fixed inset-0 z-[2000] bg-slate-950/70 flex items-stretch sm:items-center justify-center sm:p-3" role="dialog" aria-modal="true" aria-labelledby="fire-dialog-title" onKeyDown={(e) => { if (e.key === 'Escape') setShowFireResponse(false); }}>
+          <div className="w-full sm:max-w-5xl h-[100dvh] sm:h-[90dvh] bg-white sm:rounded-2xl shadow-2xl flex flex-col overflow-hidden">
+            <header className="shrink-0 bg-rose-950 text-white px-4 py-3 flex items-center justify-between gap-3 safe-top">
+              <div><h2 id="fire-dialog-title" className="font-extrabold">🚒 آتش‌نشانی و ایمنی</h2><p className="text-xs text-rose-100">محیط آزمایشی · اطلاعات ساختگی</p></div>
+              <button autoFocus onClick={() => setShowFireResponse(false)} className="min-h-[44px] min-w-[44px] rounded-lg border border-rose-300 px-3 font-bold">بستن</button>
+            </header>
+            <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-3 sm:p-4">
+              <section className="mb-4 rounded-xl border-2 border-sky-700 bg-sky-50 p-3 space-y-3 text-sm" aria-label="انتخاب نقاط روی نقشه">
+                <h3 className="font-extrabold">انتخاب موقعیت روی نقشه اصلی · آزمایشی</h3>
+                <p>ابتدا نقشه را در محل مناسب تنظیم کنید؛ سپس دکمه انتخاب را بزنید و یک نقطه را لمس کنید. پس‌زمینه از CARTO و OpenStreetMap از طریق اینترنت بارگذاری می‌شود؛ محدوده مشاهده‌شده به ارائه‌دهنده نقشه ارسال می‌شود و ممکن است تصاویر در دسترس نباشند. مختصات تقریبی‌اند و مرز یا هویت ملک را تعیین نمی‌کنند.</p>
+                {(['incident', 'property'] as const).map(kind => <div key={kind} className="flex flex-wrap items-center gap-2 rounded-lg border bg-white p-2">
+                  <button className="min-h-[44px] rounded-lg bg-sky-800 px-3 text-white font-bold" onClick={() => { setView(prev => ({ ...prev, showOsmUnderlay: true, osmOpacity: 0.85 })); setShowFireResponse(false); setFireMapPick(kind); }}>{kind === 'incident' ? 'انتخاب نقطه حادثه روی نقشه' : 'انتخاب نقطه ملک روی نقشه'}</button>
+                  <span>{fireMapPoints[kind] ? `عرض ${fireMapPoints[kind]!.lat.toFixed(6)}، طول ${fireMapPoints[kind]!.lon.toFixed(6)}` : 'انتخاب نشده'}</span>
+                  {fireMapPoints[kind] && <button className="min-h-[44px] rounded-lg border px-3" onClick={() => setFireMapPoints(prev => ({ ...prev, [kind]: undefined }))}>پاک کردن</button>}
+                </div>)}
+                <p className="font-bold text-amber-950">هیچ پلاک ثبتی، ساختمان مجاور یا پلان واقعی شناسایی یا بررسی نمی‌شود. ماکت پایین مستقل و ساختگی است و به نقاط انتخاب‌شده ارتباط ندارد؛ برای عملیات استفاده نشود. اطلاعات فقط تا زمان باز بودن صفحه در حافظه است.</p>
+              </section>
+              <Suspense fallback={<p>در حال بارگذاری…</p>}>
+
+                <FireResponseTab net={currentNet} edgeIds={Object.keys(currentNet.edges)} onToast={showToast} onSpawnEmergency={(kind, eid) => {
+                  const ok = engineRef.current?.spawnEmergencyVehicle(kind, eid);
+                  showToast(ok ? 'خودروی امدادی در شبیه‌ساز اعزام شد' : 'معبر برای اعزام آزمایشی پر یا نامعتبر است', ok ? 'ok' : 'warn');
+                }} />
+              </Suspense>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Phase AI: Global Command Palette (Ctrl+K) */}
       <CommandPalette
         open={showPalette}
@@ -4975,6 +5050,8 @@ export default function App() {
           { id: 'act_sec', label: 'امنیت، لاگ‌های قابل اقدام، کاربران و بازیابی رمز', group: 'دستور سریع', onRun: () => setShowSecurityAdmin(true) },
           { id: 'act_portal', label: 'انتخاب درگاه (مسیریاب عمومی بدون ورود / ورود سازمانی)', group: 'دستور سریع', onRun: () => setShowPortalEntry(true) },
           { id: 'act_pricing', label: 'نرخ‌گذاری مدیر، پورتال دانشگاهی، Rate Limit و SHP/آفلاین', group: 'دستور سریع', onRun: () => setShowPricingAcademic(true) },
+          { id: 'act_process_catalog', label: 'نقشه فرایندها و پرونده‌های نمونه', group: 'دستور سریع', onRun: () => setShowProcessCatalog(true) },
+          { id: 'act_fire', label: 'آتش‌نشانی و ایمنی · اطفاء حریق و X-Ray', group: 'دستور سریع', onRun: () => setShowFireResponse(true) },
           { id: 'act_friction', label: 'مدیریت سد معبر، اشغال پیاده‌راه، پارک دوبل درمانی و گیت کوچه‌ها', group: 'دستور سریع', onRun: () => setShowUrbanFriction(true) },
           { id: 'act_draw_fz', label: 'رسم محدوده ممنوعیت بار (Freight Zone) روی نقشه', group: 'دستور سریع', onRun: () => startMapDraw('freight_zone') },
           { id: 'act_draw_bs', label: 'ثبت نقطه حادثه‌خیز (Blackspot) با کلیک روی نقشه', group: 'دستور سریع', onRun: () => startMapDraw('blackspot') },
