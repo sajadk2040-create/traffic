@@ -1,7 +1,9 @@
 import type { DemoGroup } from './workflowGroupsDemo';
 import type { BoardPort } from './workflowBoardGeometry';
 /** Local-only draft data; neither a workflow engine nor authorization. */
-export type DraftNode = { id: string; name: string; role: string; groupId?: string };
+export type DemoStageForm = 'none' | 'items' | 'receipt';
+export type DemoAttachment = 'none' | 'optional' | 'required';
+export type DraftNode = { id: string; name: string; role: string; groupId?: string; form?: DemoStageForm; attachment?: DemoAttachment };
 export type DraftEdge = { from: string; to: string; condition: string; fromPort?: BoardPort; toPort?: BoardPort; color?: string; route?: 'curve' | 'orthogonal'; routeOffset?: number };
 export type WorkflowDraft = { nodes: DraftNode[]; edges: DraftEdge[]; positions?: Record<string, { x: number; y: number }>; groups?: DemoGroup[] };
 export function validateWorkflowDraft(draft: WorkflowDraft): string[] {
@@ -31,6 +33,14 @@ export function renameDraftNode(draft: WorkflowDraft, id: string, name: string, 
   const title = name.trim(); const position = role.trim();
   if (!title || !position || title.length > 70 || position.length > 70 || !draft.nodes.some(n => n.id === id)) return draft;
   return { ...draft, nodes: draft.nodes.map(n => n.id === id ? { ...n, name: title, role: position } : n) };
+}
+/** Configure illustrative stage metadata as one undoable draft edit, not runtime enforcement. */
+export function configureDraftNode(draft: WorkflowDraft, id: string, name: string, role: string, form: DemoStageForm, attachment: DemoAttachment): WorkflowDraft {
+  const title = name.trim(), position = role.trim();
+  if (!title || !position || title.length > 70 || position.length > 70 || !draft.nodes.some(n => n.id === id) || !['none', 'items', 'receipt'].includes(form) || !['none', 'optional', 'required'].includes(attachment)) return draft;
+  const old = draft.nodes.find(n => n.id === id)!;
+  if (old.name === title && old.role === position && (old.form ?? 'none') === form && (old.attachment ?? 'none') === attachment) return draft;
+  return { ...draft, nodes: draft.nodes.map(n => n.id === id ? { ...n, name: title, role: position, form, attachment } : n) };
 }
 /** Return unchanged for invalid edits; conditions are labels and do not execute. */
 export function editDraftEdge(draft: WorkflowDraft, index: number, edge: DraftEdge): WorkflowDraft {

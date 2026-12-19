@@ -590,7 +590,7 @@ import { newCollaborationDemo, addCollaborationStage, renameCollaborationStage, 
 import { previewTemplateScope } from '${path.join(ROOT, 'src/sim/workflowTemplateScopeDemo.ts')}';
 import { searchDemoDirectory } from '${path.join(ROOT, 'src/sim/workflowDirectoryDemo.ts')}';
 import { assignDemoGroup, removeDemoGroup, moveDemoGroup } from '${path.join(ROOT, 'src/sim/workflowGroupsDemo.ts')}';
-import { validateWorkflowDraft, renameDraftNode, editDraftEdge, reduceDraftHistory } from '${path.join(ROOT, 'src/sim/workflowBuilderDemo.ts')}';
+import { validateWorkflowDraft, renameDraftNode, configureDraftNode, editDraftEdge, reduceDraftHistory } from '${path.join(ROOT, 'src/sim/workflowBuilderDemo.ts')}';
 import { boardEdgeGeometry, boardAttachmentOffsets, nearestBoardPort } from '${path.join(ROOT, 'src/sim/workflowBoardGeometry.ts')}';
 import { workflowShortcutKey } from '${path.join(ROOT, 'src/sim/workflowShortcuts.ts')}';
 import { selectWorkflowNode, movedPastClickThreshold, nodesInsideSelection } from '${path.join(ROOT, 'src/sim/workflowSelection.ts')}';
@@ -1428,6 +1428,16 @@ function memStore() {
   assert.deepEqual(movedHistory.present.positions.a, { x: 120, y: 80 });
   assert.deepEqual(reduceDraftHistory(movedHistory, { type: 'undo' }).present, wf);
   assert.deepEqual(reduceDraftHistory(reduceDraftHistory(movedHistory, { type: 'undo' }), { type: 'redo' }).present.positions.a, { x: 120, y: 80 });
+  const configuredStage = configureDraftNode(groupedWorkflow, 'a', 'ثبت خرید', 'کارشناس', 'items', 'required');
+  assert.equal(configuredStage.nodes[0].form, 'items');
+  assert.equal(configuredStage.nodes[0].attachment, 'required');
+  assert.equal(configuredStage.nodes[0].groupId, 'g');
+  assert.deepEqual(configuredStage.edges, groupedWorkflow.edges);
+  assert.equal(configureDraftNode(groupedWorkflow, 'a', ' ', 'کارشناس', 'items', 'required'), groupedWorkflow);
+  assert.equal(configureDraftNode(groupedWorkflow, 'missing', 'عنوان', 'کارشناس', 'items', 'required'), groupedWorkflow);
+  const configHistory = reduceDraftHistory({ past: [], present: groupedWorkflow, future: [] }, { type: 'change', update: d => configureDraftNode(d, 'a', 'ثبت خرید', 'کارشناس', 'items', 'required') });
+  assert.deepEqual(reduceDraftHistory(configHistory, { type: 'undo' }).present, groupedWorkflow);
+  assert.deepEqual(reduceDraftHistory(reduceDraftHistory(configHistory, { type: 'undo' }), { type: 'redo' }).present, configuredStage);
   const renamedWf = renameDraftNode(wf, 'a', ' مرحله تازه ', ' مسئول تازه ');
   assert.equal(renamedWf.nodes[0].name, 'مرحله تازه');
   assert.equal(renamedWf.nodes[0].id, 'a');
