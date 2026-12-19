@@ -589,6 +589,7 @@ import { PROCUREMENT_STAGES, PROCUREMENT_BRANCHES, procurementCounts } from '${p
 import { newCollaborationDemo, addCollaborationStage, renameCollaborationStage, removeCollaborationStage, markCollaborationReady, proposeDemoBoundary, approveDemoBoundary, rejectDemoBoundary } from '${path.join(ROOT, 'src/sim/workflowCollaborationDemo.ts')}';
 import { previewTemplateScope } from '${path.join(ROOT, 'src/sim/workflowTemplateScopeDemo.ts')}';
 import { samplePurchaseSteps, moveSamplePurchase, sampleQuantity, samplePurchaseItemError, reduceSampleItems } from '${path.join(ROOT, 'src/sim/purchaseDeliveryDemo.ts')}';
+import { normalizeInboxLayout, defaultInboxLayout, moveInboxColumn, sortInboxItems } from '${path.join(ROOT, 'src/sim/inboxTableLayout.ts')}';
 import { inboxDemoItems, filterInboxDemo, inboxDemoDate, inboxDemoDateError, editInboxDemoDraft } from '${path.join(ROOT, 'src/sim/unifiedInboxDemo.ts')}';
 import { searchDemoDirectory } from '${path.join(ROOT, 'src/sim/workflowDirectoryDemo.ts')}';
 import { assignDemoGroup, removeDemoGroup, moveDemoGroup } from '${path.join(ROOT, 'src/sim/workflowGroupsDemo.ts')}';
@@ -1375,6 +1376,16 @@ function memStore() {
   assert.ok(previewTemplateScope({ creator: 'central', scope: 'selected', selected: [] }).error);
   assert.deepEqual(previewTemplateScope({ creator: 'central', scope: 'selected', selected: ['region1', 'region1', 'missing'] }).targets, ['region1']);
   assert.equal(previewTemplateScope({ creator: 'central', scope: 'all', selected: [] }).targets.length, 3);
+  const inboxLayout = normalizeInboxLayout({ order: ['sender', 'unknown', 'sender'], hidden: ['title', 'status', 'status'] });
+  assert.equal(inboxLayout.order[0], 'sender');
+  assert.equal(inboxLayout.order.length, defaultInboxLayout().order.length);
+  assert.deepEqual(inboxLayout.hidden, ['status']);
+  const colDefault = defaultInboxLayout();
+  assert.deepEqual(moveInboxColumn(colDefault, 'title', 'letterId').order.slice(0, 2), ['letterId', 'title']);
+  assert.deepEqual(moveInboxColumn(colDefault, 'letterId', 'title').order.slice(0, 2), ['letterId', 'title']);
+  assert.equal(sortInboxItems(inboxDemoItems, { column: 'letterId', direction: 'asc' })[0].letterId, '۱۲۳۴۵۶');
+  assert.equal(sortInboxItems(inboxDemoItems, { column: 'letterId', direction: 'desc' })[0].letterId, '۱۲۳۴۵۸');
+  assert.equal(sortInboxItems(inboxDemoItems, { column: 'registrationDate', direction: 'desc' }).at(-1).registrationDate, null);
   assert.equal(inboxDemoDate('۱۴۰۴/۳/۱۰'), 14040310);
   assert.equal(inboxDemoDate('۱۴۰۴/۰۷/۳۱'), null);
   assert.equal(inboxDemoDate('۱۴۰۳/۱۲/۳۰'), 14031230);
