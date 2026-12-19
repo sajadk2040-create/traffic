@@ -31,3 +31,22 @@ export function samplePurchaseItemError(item: SamplePurchaseItem): string | null
   if (!item.unit.trim()) return 'واحد شمارش را وارد کنید.';
   return null;
 }
+export type SampleItemsState = { items: SamplePurchaseItem[]; past: SamplePurchaseItem[][]; nextId: number };
+export type SampleItemsAction = { type: 'add'; value: Omit<SamplePurchaseItem, 'id'> } | { type: 'edit'; item: SamplePurchaseItem } | { type: 'delete'; id: number } | { type: 'undo' };
+/** Bounded local history; IDs are monotonic, including across undo. */
+export function reduceSampleItems(state: SampleItemsState, action: SampleItemsAction): SampleItemsState {
+  if (action.type === 'undo') return state.past.length ? { ...state, items: state.past[state.past.length - 1], past: state.past.slice(0, -1) } : state;
+  let next: SamplePurchaseItem[];
+  if (action.type === 'add') {
+    if (state.items.length >= 10 || samplePurchaseItemError({ id: state.nextId, ...action.value })) return state;
+    next = [...state.items, { id: state.nextId, ...action.value }];
+  } else if (action.type === 'edit') {
+    const old = state.items.find(item => item.id === action.item.id);
+    if (!old || samplePurchaseItemError(action.item) || (old.name === action.item.name && old.quantity === action.item.quantity && old.unit === action.item.unit && old.note === action.item.note)) return state;
+    next = state.items.map(item => item.id === action.item.id ? action.item : item);
+  } else {
+    if (!state.items.some(item => item.id === action.id)) return state;
+    next = state.items.filter(item => item.id !== action.id);
+  }
+  return { items: next, nextId: state.nextId + (action.type === 'add' ? 1 : 0), past: [...state.past, state.items].slice(-30) };
+}
