@@ -587,6 +587,7 @@ import { ARTICLE_ASSIGNMENTS, summarizeArticleWork } from '${path.join(ROOT, 'sr
 import { CONTRACT_OVERSIGHT_EVENTS, CONTRACT_OVERSIGHT_DETAILS, CONTRACT_OVERSIGHT_SUMMARIES, filterDemoOversightEvents } from '${path.join(ROOT, 'src/sim/contractOversightDemo.ts')}';
 import { PROCUREMENT_STAGES, PROCUREMENT_BRANCHES, procurementCounts } from '${path.join(ROOT, 'src/sim/procurementCaseDemo.ts')}';
 import { newCollaborationDemo, addCollaborationStage, renameCollaborationStage, removeCollaborationStage, markCollaborationReady, proposeDemoBoundary, approveDemoBoundary, rejectDemoBoundary } from '${path.join(ROOT, 'src/sim/workflowCollaborationDemo.ts')}';
+import { previewTemplateScope } from '${path.join(ROOT, 'src/sim/workflowTemplateScopeDemo.ts')}';
 import { searchDemoDirectory } from '${path.join(ROOT, 'src/sim/workflowDirectoryDemo.ts')}';
 import { assignDemoGroup, removeDemoGroup, moveDemoGroup } from '${path.join(ROOT, 'src/sim/workflowGroupsDemo.ts')}';
 import { validateWorkflowDraft, renameDraftNode, editDraftEdge, reduceDraftHistory } from '${path.join(ROOT, 'src/sim/workflowBuilderDemo.ts')}';
@@ -1367,6 +1368,11 @@ function memStore() {
   assert.equal(searchDemoDirectory('finance', 'role', 'شهردار').length, 0);
   assert.equal(searchDemoDirectory('region8', 'person', 'الف').length, 1);
   assert.equal(searchDemoDirectory('missing', 'stage', '').length, 0);
+  assert.deepEqual(previewTemplateScope({ creator: 'region8', scope: 'owner', selected: [] }).targets, ['region8']);
+  assert.ok(previewTemplateScope({ creator: 'central', scope: 'owner', selected: [] }).error);
+  assert.ok(previewTemplateScope({ creator: 'central', scope: 'selected', selected: [] }).error);
+  assert.deepEqual(previewTemplateScope({ creator: 'central', scope: 'selected', selected: ['region1', 'region1', 'missing'] }).targets, ['region1']);
+  assert.equal(previewTemplateScope({ creator: 'central', scope: 'all', selected: [] }).targets.length, 3);
   const collaboration = newCollaborationDemo();
   assert.equal(addCollaborationStage(collaboration, 'region', 'planning', 'نباید اعمال شود'), collaboration);
   let collaborativeDraft = markCollaborationReady(collaboration, 'planning');
