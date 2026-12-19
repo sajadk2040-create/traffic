@@ -589,7 +589,7 @@ import { PROCUREMENT_STAGES, PROCUREMENT_BRANCHES, procurementCounts } from '${p
 import { validateWorkflowDraft, renameDraftNode, editDraftEdge, reduceDraftHistory } from '${path.join(ROOT, 'src/sim/workflowBuilderDemo.ts')}';
 import { boardEdgeGeometry, nearestBoardPort } from '${path.join(ROOT, 'src/sim/workflowBoardGeometry.ts')}';
 import { workflowShortcutKey } from '${path.join(ROOT, 'src/sim/workflowShortcuts.ts')}';
-import { selectWorkflowNode, movedPastClickThreshold } from '${path.join(ROOT, 'src/sim/workflowSelection.ts')}';
+import { selectWorkflowNode, movedPastClickThreshold, nodesInsideSelection } from '${path.join(ROOT, 'src/sim/workflowSelection.ts')}';
 import { beginDemoTrace, advanceDemoTrace, backDemoTrace } from '${path.join(ROOT, 'src/sim/workflowTraceDemo.ts')}';
 import { DEMO_UTILITY_ASSETS, DEMO_ACCESS_POINTS, findDemoUtilityConflicts } from '${path.join(ROOT, 'src/sim/utilityCoordinationDemo.ts')}';
 import { evaluateDemoReferralPrecheck } from '${path.join(ROOT, 'src/sim/utilityReferralDemo.ts')}';
@@ -1324,6 +1324,10 @@ function memStore() {
   assert.deepEqual(selectWorkflowNode(['a'], 'b', true, false), ['a', 'b']);
   assert.equal(movedPastClickThreshold(3, 4), false);
   assert.equal(movedPastClickThreshold(6, 0), true);
+  const boxNodes = [{ id: 'a', x: 10, y: 10, width: 20, height: 20 }, { id: 'b', x: 90, y: 90, width: 20, height: 20 }];
+  assert.deepEqual(nodesInsideSelection({ x: 0, y: 0 }, { x: 100, y: 100 }, boxNodes), ['a']);
+  assert.deepEqual(nodesInsideSelection({ x: 100, y: 100 }, { x: 0, y: 0 }, boxNodes), ['a']);
+  assert.deepEqual(nodesInsideSelection({ x: 20, y: 20 }, { x: 21, y: 21 }, boxNodes), []);
   assert.equal(workflowShortcutKey('KeyA', 'ش'), 'a');
   assert.equal(workflowShortcutKey('KeyZ', 'ظ'), 'z');
   assert.equal(workflowShortcutKey('', 'Y'), 'y');
