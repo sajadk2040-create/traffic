@@ -18,3 +18,16 @@ export function samplePurchaseSteps(kind: SampleGoods): SamplePurchaseStep[] {
 export function moveSamplePurchase(current: number, delta: number, kind: SampleGoods): number {
   return Math.max(0, Math.min(samplePurchaseSteps(kind).length - 1, Math.trunc(current + delta)));
 }
+export type SamplePurchaseItem = { id: number; name: string; quantity: string; unit: string; note: string };
+/** Validate only the illustrative table, not a real order or financial document. */
+export function sampleQuantity(value: string): number | null {
+  const normalized = value.trim().replace(/[۰-۹]/g, c => String(c.charCodeAt(0) - 1776)).replace(/[٠-٩]/g, c => String(c.charCodeAt(0) - 1632));
+  if (!/^\d{1,4}$/.test(normalized)) return null;
+  const n = Number(normalized); return n >= 1 && n <= 9999 ? n : null;
+}
+export function samplePurchaseItemError(item: SamplePurchaseItem): string | null {
+  if (!item.name.trim()) return 'نام قلم را وارد کنید.';
+  if (sampleQuantity(item.quantity) === null) return 'تعداد باید عدد صحیح بین ۱ و ۹٬۹۹۹ باشد.';
+  if (!item.unit.trim()) return 'واحد شمارش را وارد کنید.';
+  return null;
+}
