@@ -1,5 +1,6 @@
 import React, { useEffect, useReducer, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { workflowShortcutKey } from '../sim/workflowShortcuts';
 import { WorkflowBoardDemo } from './WorkflowBoardDemo';
 import type { BoardPort } from '../sim/workflowBoardGeometry';
 import { WorkflowEdgeDialog } from './WorkflowEdgeDialog';
@@ -31,7 +32,7 @@ export function WorkflowBuilderDemo() {
   function removeNode(id: string) { setDraft(d => ({ ...d, nodes: d.nodes.filter(n => n.id !== id), edges: d.edges.filter(e => e.from !== id && e.to !== id) })); if (from === id) setFrom(draft.nodes[0].id); if (to === id) setTo(draft.nodes[draft.nodes.length - 1].id); setMessage('مرحله و اتصال‌های وابسته حذف شدند؛ می‌توانید بازگردانی کنید.'); }
   function undo() { if (!history.past.length) return; dispatch({ type: 'undo' }); setMessage('آخرین تغییر پیش‌نویس بازگردانده شد.'); }
   function redo() { if (!history.future.length) return; dispatch({ type: 'redo' }); setMessage('تغییر پیش‌نویس دوباره اعمال شد.'); }
-  return <section dir="rtl" className="space-y-3 rounded-xl border-2 border-indigo-500 bg-indigo-50 p-3 text-sm" aria-label="فرایندساز ساختگی محلی" onKeyDown={e => { const target = e.target as HTMLElement; if (!e.currentTarget.contains(target) || target.closest('input,textarea,select,[contenteditable="true"]')) return; if (!(e.ctrlKey || e.metaKey) || e.altKey) return; const key = e.key.toLowerCase(); if (key === 'z') { e.preventDefault(); if (e.shiftKey) redo(); else undo(); } else if (key === 'y' && !e.shiftKey) { e.preventDefault(); redo(); } }}>
+  return <section dir="rtl" className="space-y-3 rounded-xl border-2 border-indigo-500 bg-indigo-50 p-3 text-sm" aria-label="فرایندساز ساختگی محلی" onKeyDown={e => { const target = e.target as HTMLElement; if (!e.currentTarget.contains(target) || target.closest('input,textarea,select,[contenteditable="true"]')) return; if (!(e.ctrlKey || e.metaKey) || e.altKey) return; const key = workflowShortcutKey(e.code, e.key); if (key === 'z') { e.preventDefault(); if (e.shiftKey) redo(); else undo(); } else if (key === 'y' && !e.shiftKey) { e.preventDefault(); redo(); } }}>
     <h3 className="text-base font-extrabold">فرایندساز نمونه · پیش‌نویس محلی</h3><p className="rounded-lg border border-amber-400 bg-amber-50 p-2 font-bold">تنها یک طرح ساختگی در حافظه مرورگر است؛ با بستن پنجره یا تازه‌سازی پاک می‌شود. انتشار، اجرای فرایند، مجوز، اتصال سازمانی یا ذخیره واقعی وجود ندارد. اطلاعات واقعی وارد نکنید.</p>
     <p>نخستین مرحله آغاز و آخرین مرحله پایان فرضی است. مرحله جدید پیش از پایان اضافه می‌شود. سمت‌ها متن نمونه‌اند، نه انتساب واقعی.</p>
     {message && <p role="status" className="rounded bg-white p-2">{message}</p>}

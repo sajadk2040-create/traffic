@@ -588,6 +588,7 @@ import { CONTRACT_OVERSIGHT_EVENTS, CONTRACT_OVERSIGHT_DETAILS, CONTRACT_OVERSIG
 import { PROCUREMENT_STAGES, PROCUREMENT_BRANCHES, procurementCounts } from '${path.join(ROOT, 'src/sim/procurementCaseDemo.ts')}';
 import { validateWorkflowDraft, renameDraftNode, editDraftEdge, reduceDraftHistory } from '${path.join(ROOT, 'src/sim/workflowBuilderDemo.ts')}';
 import { boardEdgeGeometry, nearestBoardPort } from '${path.join(ROOT, 'src/sim/workflowBoardGeometry.ts')}';
+import { workflowShortcutKey } from '${path.join(ROOT, 'src/sim/workflowShortcuts.ts')}';
 import { DEMO_UTILITY_ASSETS, DEMO_ACCESS_POINTS, findDemoUtilityConflicts } from '${path.join(ROOT, 'src/sim/utilityCoordinationDemo.ts')}';
 import { evaluateDemoReferralPrecheck } from '${path.join(ROOT, 'src/sim/utilityReferralDemo.ts')}';
 import { screenSyntheticUtilities } from '${path.join(ROOT, 'src/sim/utilitySpatialScreen.ts')}';
@@ -1314,6 +1315,9 @@ function memStore() {
   assert.deepEqual(groupDemoFinanceByCompany([]), []);
   assert.deepEqual(summarizeArticleWork(ARTICLE_ASSIGNMENTS), { pending: 3, late: 1, done: 1 });
   assert.deepEqual(summarizeArticleWork([]), { pending: 0, late: 0, done: 0 });
+  assert.equal(workflowShortcutKey('KeyA', 'ش'), 'a');
+  assert.equal(workflowShortcutKey('KeyZ', 'ظ'), 'z');
+  assert.equal(workflowShortcutKey('', 'Y'), 'y');
   const horizontalEdge = boardEdgeGeometry({ x: 100, y: 100 }, { x: 400, y: 130 }, 180, 90);
   assert.deepEqual(horizontalEdge.start, { x: 190, y: 100 });
   assert.deepEqual(horizontalEdge.end, { x: 310, y: 130 });
