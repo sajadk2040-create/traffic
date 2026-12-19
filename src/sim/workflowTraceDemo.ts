@@ -12,3 +12,10 @@ export function advanceDemoTrace(draft: WorkflowDraft, trace: DemoTrace, edgeInd
 export function backDemoTrace(trace: DemoTrace): DemoTrace {
   return trace.nodes.length <= 1 ? trace : { nodes: trace.nodes.slice(0, -1), edges: trace.edges.slice(0, -1) };
 }
+
+/** One pass; each packet starts later and the last reaches the end at completion. */
+export function demoPacketProgress(progress: number, packet: number): number | null {
+  const start = packet * 0.1;
+  if (progress < start) return null;
+  return Math.min(1, Math.max(0, (progress - start) / (1 - start)));
+}

@@ -590,7 +590,7 @@ import { validateWorkflowDraft, renameDraftNode, editDraftEdge, reduceDraftHisto
 import { boardEdgeGeometry, boardAttachmentOffsets, nearestBoardPort } from '${path.join(ROOT, 'src/sim/workflowBoardGeometry.ts')}';
 import { workflowShortcutKey } from '${path.join(ROOT, 'src/sim/workflowShortcuts.ts')}';
 import { selectWorkflowNode, movedPastClickThreshold, nodesInsideSelection } from '${path.join(ROOT, 'src/sim/workflowSelection.ts')}';
-import { beginDemoTrace, advanceDemoTrace, backDemoTrace } from '${path.join(ROOT, 'src/sim/workflowTraceDemo.ts')}';
+import { beginDemoTrace, advanceDemoTrace, backDemoTrace, demoPacketProgress } from '${path.join(ROOT, 'src/sim/workflowTraceDemo.ts')}';
 import { DEMO_UTILITY_ASSETS, DEMO_ACCESS_POINTS, findDemoUtilityConflicts } from '${path.join(ROOT, 'src/sim/utilityCoordinationDemo.ts')}';
 import { evaluateDemoReferralPrecheck } from '${path.join(ROOT, 'src/sim/utilityReferralDemo.ts')}';
 import { screenSyntheticUtilities } from '${path.join(ROOT, 'src/sim/utilitySpatialScreen.ts')}';
@@ -1357,6 +1357,9 @@ function memStore() {
   assert.equal(nearestBoardPort({ x: 0, y: 0 }, [{ id: 'b', center: { x: 400, y: 130 } }], 180, 90, 15), null);
   const wf = { nodes: [{ id: 'a', name: 'آغاز', role: 'کارشناس' }, { id: 'b', name: 'پایان', role: 'مسئول' }], edges: [{ from: 'a', to: 'b', condition: 'تأیید' }] };
   assert.deepEqual(validateWorkflowDraft(wf), []);
+  assert.equal(demoPacketProgress(0.05, 1), null);
+  assert.equal(demoPacketProgress(0, 0), 0);
+  assert.equal(demoPacketProgress(1, 2), 1);
   const traceStart = beginDemoTrace(wf);
   assert.deepEqual(traceStart, { nodes: ['a'], edges: [] });
   const traceNext = advanceDemoTrace(wf, traceStart, 0);
