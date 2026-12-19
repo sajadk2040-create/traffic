@@ -588,6 +588,7 @@ import { CONTRACT_OVERSIGHT_EVENTS, CONTRACT_OVERSIGHT_DETAILS, CONTRACT_OVERSIG
 import { PROCUREMENT_STAGES, PROCUREMENT_BRANCHES, procurementCounts } from '${path.join(ROOT, 'src/sim/procurementCaseDemo.ts')}';
 import { newCollaborationDemo, addCollaborationStage, renameCollaborationStage, removeCollaborationStage, markCollaborationReady, proposeDemoBoundary, approveDemoBoundary, rejectDemoBoundary } from '${path.join(ROOT, 'src/sim/workflowCollaborationDemo.ts')}';
 import { previewTemplateScope } from '${path.join(ROOT, 'src/sim/workflowTemplateScopeDemo.ts')}';
+import { samplePurchaseSteps, moveSamplePurchase } from '${path.join(ROOT, 'src/sim/purchaseDeliveryDemo.ts')}';
 import { searchDemoDirectory } from '${path.join(ROOT, 'src/sim/workflowDirectoryDemo.ts')}';
 import { assignDemoGroup, removeDemoGroup, moveDemoGroup } from '${path.join(ROOT, 'src/sim/workflowGroupsDemo.ts')}';
 import { validateWorkflowDraft, renameDraftNode, configureDraftNode, editDraftEdge, reduceDraftHistory } from '${path.join(ROOT, 'src/sim/workflowBuilderDemo.ts')}';
@@ -1373,6 +1374,11 @@ function memStore() {
   assert.ok(previewTemplateScope({ creator: 'central', scope: 'selected', selected: [] }).error);
   assert.deepEqual(previewTemplateScope({ creator: 'central', scope: 'selected', selected: ['region1', 'region1', 'missing'] }).targets, ['region1']);
   assert.equal(previewTemplateScope({ creator: 'central', scope: 'all', selected: [] }).targets.length, 3);
+  assert.equal(samplePurchaseSteps('consumable').some(s => s.id === 'property'), false);
+  assert.equal(samplePurchaseSteps('asset').at(-2).id, 'property');
+  assert.equal(samplePurchaseSteps('asset').at(-1).id, 'handover');
+  assert.equal(moveSamplePurchase(0, -1, 'consumable'), 0);
+  assert.equal(moveSamplePurchase(100, 1, 'asset'), samplePurchaseSteps('asset').length - 1);
   const collaboration = newCollaborationDemo();
   assert.equal(addCollaborationStage(collaboration, 'region', 'planning', 'نباید اعمال شود'), collaboration);
   let collaborativeDraft = markCollaborationReady(collaboration, 'planning');

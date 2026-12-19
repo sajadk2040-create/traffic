@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { PurchaseDeliveryDemo } from './PurchaseDeliveryDemo';
 import { ProcurementFlowchartDemo } from './ProcurementFlowchartDemo';
 import { PROCUREMENT_SNAPSHOT, PROCUREMENT_STAGES, PROCUREMENT_BRANCHES, procurementCounts, type ProcurementStage } from '../sim/procurementCaseDemo';
 
@@ -28,6 +29,7 @@ export function ProcurementCaseDemo() {
     </>}
     {view === 'tasks' && <ul className="space-y-2">{PROCUREMENT_STAGES.map(s => <li key={s.id} className="rounded-lg border bg-white p-3"><strong>{s.title}</strong><p>{s.actor} · {s.unit} · {state[s.status]}</p><p>ارجاع: {s.assigned} · تکمیل: {s.completed}</p><p>{s.result}</p><button type="button" className={`${button} mt-2`} onClick={() => setSelected(s.id)}>جزئیات وظیفه</button></li>)}</ul>}
     {view === 'time' && <><p>تصویر ثابت فرضی تا {PROCUREMENT_SNAPSHOT}؛ زمان‌ها ساعت تقویمی هستند، نه ساعت کاری یا اثبات تأخیر. زمان مرحله جاری همچنان باز است.</p><ul className="space-y-2">{PROCUREMENT_STAGES.map(s => <li key={s.id} className="rounded-lg border bg-white p-3"><strong>{s.title}</strong><p>{s.elapsedHours === null ? 'زمان هنوز مشخص نیست' : `${fa(s.elapsedHours)} ساعت تقویمی${s.status === 'active' ? ' تا زمان تصویر نمونه' : ''}`}</p>{s.elapsedHours !== null && <div aria-hidden="true" className="mt-1 h-3 rounded bg-slate-100"><div className="h-3 rounded bg-teal-600" style={{ width: `${Math.max(4, s.elapsedHours / 96 * 100)}%` }} /></div>}<button type="button" className={`${button} mt-2`} onClick={() => setSelected(s.id)}>جزئیات مرحله</button></li>)}</ul><p>بررسی علت توقف نیازمند اطلاعات مهلت مصوب، تعطیلات، حجم کار و توضیح افراد است؛ این نمونه قضاوت خودکار ندارد.</p></>}
+    <PurchaseDeliveryDemo />
     {stage && <StageDialog stage={stage} close={() => setSelected(null)} />}
   </section>;
 }
