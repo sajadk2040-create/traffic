@@ -1,8 +1,9 @@
+import type { DemoGroup } from './workflowGroupsDemo';
 import type { BoardPort } from './workflowBoardGeometry';
 /** Local-only draft data; neither a workflow engine nor authorization. */
-export type DraftNode = { id: string; name: string; role: string };
+export type DraftNode = { id: string; name: string; role: string; groupId?: string };
 export type DraftEdge = { from: string; to: string; condition: string; fromPort?: BoardPort; toPort?: BoardPort; color?: string; route?: 'curve' | 'orthogonal'; routeOffset?: number };
-export type WorkflowDraft = { nodes: DraftNode[]; edges: DraftEdge[]; positions?: Record<string, { x: number; y: number }> };
+export type WorkflowDraft = { nodes: DraftNode[]; edges: DraftEdge[]; positions?: Record<string, { x: number; y: number }>; groups?: DemoGroup[] };
 export function validateWorkflowDraft(draft: WorkflowDraft): string[] {
   const errors: string[] = [];
   const ids = new Set(draft.nodes.map(n => n.id));
