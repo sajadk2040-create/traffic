@@ -587,6 +587,7 @@ import { ARTICLE_ASSIGNMENTS, summarizeArticleWork } from '${path.join(ROOT, 'sr
 import { CONTRACT_OVERSIGHT_EVENTS, CONTRACT_OVERSIGHT_DETAILS, CONTRACT_OVERSIGHT_SUMMARIES, filterDemoOversightEvents } from '${path.join(ROOT, 'src/sim/contractOversightDemo.ts')}';
 import { PROCUREMENT_STAGES, PROCUREMENT_BRANCHES, procurementCounts } from '${path.join(ROOT, 'src/sim/procurementCaseDemo.ts')}';
 import { validateWorkflowDraft, renameDraftNode, editDraftEdge } from '${path.join(ROOT, 'src/sim/workflowBuilderDemo.ts')}';
+import { boardEdgeGeometry } from '${path.join(ROOT, 'src/sim/workflowBoardGeometry.ts')}';
 import { DEMO_UTILITY_ASSETS, DEMO_ACCESS_POINTS, findDemoUtilityConflicts } from '${path.join(ROOT, 'src/sim/utilityCoordinationDemo.ts')}';
 import { evaluateDemoReferralPrecheck } from '${path.join(ROOT, 'src/sim/utilityReferralDemo.ts')}';
 import { screenSyntheticUtilities } from '${path.join(ROOT, 'src/sim/utilitySpatialScreen.ts')}';
@@ -1313,6 +1314,13 @@ function memStore() {
   assert.deepEqual(groupDemoFinanceByCompany([]), []);
   assert.deepEqual(summarizeArticleWork(ARTICLE_ASSIGNMENTS), { pending: 3, late: 1, done: 1 });
   assert.deepEqual(summarizeArticleWork([]), { pending: 0, late: 0, done: 0 });
+  const horizontalEdge = boardEdgeGeometry({ x: 100, y: 100 }, { x: 400, y: 130 }, 180, 90);
+  assert.deepEqual(horizontalEdge.start, { x: 190, y: 100 });
+  assert.deepEqual(horizontalEdge.end, { x: 310, y: 130 });
+  const verticalEdge = boardEdgeGeometry({ x: 100, y: 100 }, { x: 120, y: 400 }, 180, 90);
+  assert.deepEqual(verticalEdge.start, { x: 100, y: 145 });
+  assert.deepEqual(verticalEdge.end, { x: 120, y: 355 });
+  assert.equal(boardEdgeGeometry({ x: 100, y: 100 }, { x: 150, y: 120 }, 180, 90).overlap, true);
   const wf = { nodes: [{ id: 'a', name: 'آغاز', role: 'کارشناس' }, { id: 'b', name: 'پایان', role: 'مسئول' }], edges: [{ from: 'a', to: 'b', condition: 'تأیید' }] };
   assert.deepEqual(validateWorkflowDraft(wf), []);
   const renamedWf = renameDraftNode(wf, 'a', ' مرحله تازه ', ' مسئول تازه ');
