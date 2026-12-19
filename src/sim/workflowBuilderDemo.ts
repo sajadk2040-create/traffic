@@ -30,3 +30,10 @@ export function renameDraftNode(draft: WorkflowDraft, id: string, name: string, 
   if (!title || !position || title.length > 70 || position.length > 70 || !draft.nodes.some(n => n.id === id)) return draft;
   return { ...draft, nodes: draft.nodes.map(n => n.id === id ? { ...n, name: title, role: position } : n) };
 }
+/** Return unchanged for invalid edits; conditions are labels and do not execute. */
+export function editDraftEdge(draft: WorkflowDraft, index: number, edge: DraftEdge): WorkflowDraft {
+  const condition = edge.condition.trim();
+  if (!Number.isInteger(index) || index < 0 || index >= draft.edges.length || !condition || condition.length > 70 || edge.from === edge.to || !draft.nodes.some(n => n.id === edge.from) || !draft.nodes.some(n => n.id === edge.to)) return draft;
+  if (draft.edges.some((e, i) => i !== index && e.from === edge.from && e.to === edge.to && e.condition.trim() === condition)) return draft;
+  return { ...draft, edges: draft.edges.map((e, i) => i === index ? { ...edge, condition } : e) };
+}
