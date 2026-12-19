@@ -1,0 +1,26 @@
+/** Local-only draft data; neither a workflow engine nor authorization. */
+export type DraftNode = { id: string; name: string; role: string };
+export type DraftEdge = { from: string; to: string; condition: string };
+export type WorkflowDraft = { nodes: DraftNode[]; edges: DraftEdge[] };
+export function validateWorkflowDraft(draft: WorkflowDraft): string[] {
+  const errors: string[] = [];
+  const ids = new Set(draft.nodes.map(n => n.id));
+  if (ids.size !== draft.nodes.length) errors.push('شناسه مراحل تکراری است.');
+  if (draft.nodes.length < 2) errors.push('حداقل دو مرحله لازم است.');
+  if (draft.nodes.some(n => !n.name.trim() || !n.role.trim())) errors.push('عنوان و سمت مسئول همه مراحل الزامی است.');
+  if (draft.edges.some(e => !ids.has(e.from) || !ids.has(e.to))) errors.push('اتصال به مرحله ناموجود است.');
+  if (draft.edges.some(e => e.from === e.to)) errors.push('اتصال مستقیم مرحله به خودش مجاز نیست.');
+  if (draft.edges.some(e => !e.condition.trim())) errors.push('شرط یا عنوان همه اتصال‌ها الزامی است.');
+  if (new Set(draft.edges.map(e => JSON.stringify([e.from, e.to, e.condition.trim()]))).size !== draft.edges.length) errors.push('اتصال تکراری است.');
+  const first = draft.nodes[0]; const last = draft.nodes[draft.nodes.length - 1];
+  if (first && last && draft.nodes.length > 1) {
+    const reachable = new Set([first.id]);
+    for (let i = 0; i < draft.nodes.length; i++) for (const e of draft.edges) if (reachable.has(e.from) && ids.has(e.to)) reachable.add(e.to);
+    if (!reachable.has(last.id)) errors.push('از مرحله آغاز به پایان مسیری وجود ندارد.');
+    if (draft.nodes.some(n => !reachable.has(n.id))) errors.push('حداقل یک مرحله از آغاز قابل دسترسی نیست.');
+    const toEnd = new Set([last.id]);
+    for (let i = 0; i < draft.nodes.length; i++) for (const e of draft.edges) if (toEnd.has(e.to) && ids.has(e.from)) toEnd.add(e.from);
+    if (draft.nodes.some(n => !toEnd.has(n.id))) errors.push('حداقل یک مرحله مسیری به پایان ندارد.');
+  }
+  return errors;
+}

@@ -586,6 +586,7 @@ import { buildDemoManagementReport } from '${path.join(ROOT, 'src/sim/financeMan
 import { ARTICLE_ASSIGNMENTS, summarizeArticleWork } from '${path.join(ROOT, 'src/sim/articleOversightDemo.ts')}';
 import { CONTRACT_OVERSIGHT_EVENTS, CONTRACT_OVERSIGHT_DETAILS, CONTRACT_OVERSIGHT_SUMMARIES, filterDemoOversightEvents } from '${path.join(ROOT, 'src/sim/contractOversightDemo.ts')}';
 import { PROCUREMENT_STAGES, PROCUREMENT_BRANCHES, procurementCounts } from '${path.join(ROOT, 'src/sim/procurementCaseDemo.ts')}';
+import { validateWorkflowDraft } from '${path.join(ROOT, 'src/sim/workflowBuilderDemo.ts')}';
 import { DEMO_UTILITY_ASSETS, DEMO_ACCESS_POINTS, findDemoUtilityConflicts } from '${path.join(ROOT, 'src/sim/utilityCoordinationDemo.ts')}';
 import { evaluateDemoReferralPrecheck } from '${path.join(ROOT, 'src/sim/utilityReferralDemo.ts')}';
 import { screenSyntheticUtilities } from '${path.join(ROOT, 'src/sim/utilitySpatialScreen.ts')}';
@@ -1312,6 +1313,12 @@ function memStore() {
   assert.deepEqual(groupDemoFinanceByCompany([]), []);
   assert.deepEqual(summarizeArticleWork(ARTICLE_ASSIGNMENTS), { pending: 3, late: 1, done: 1 });
   assert.deepEqual(summarizeArticleWork([]), { pending: 0, late: 0, done: 0 });
+  const wf = { nodes: [{ id: 'a', name: 'آغاز', role: 'کارشناس' }, { id: 'b', name: 'پایان', role: 'مسئول' }], edges: [{ from: 'a', to: 'b', condition: 'تأیید' }] };
+  assert.deepEqual(validateWorkflowDraft(wf), []);
+  assert.ok(validateWorkflowDraft({ ...wf, edges: [] }).some(e => e.includes('مسیری وجود ندارد')));
+  assert.ok(validateWorkflowDraft({ ...wf, edges: [{ from: 'a', to: 'x', condition: '' }] }).length >= 2);
+  assert.ok(validateWorkflowDraft({ ...wf, edges: [...wf.edges, ...wf.edges] }).some(e => e.includes('تکراری')));
+  assert.ok(validateWorkflowDraft({ ...wf, nodes: [...wf.nodes, { id: 'c', name: 'بدون مسئول', role: '' }] }).length > 0);
   assert.deepEqual(procurementCounts(PROCUREMENT_STAGES), { done: 2, active: 1, future: 5 });
   assert.equal(new Set(PROCUREMENT_STAGES.map(s => s.id)).size, PROCUREMENT_STAGES.length);
   assert.equal(PROCUREMENT_BRANCHES.length, 2);
