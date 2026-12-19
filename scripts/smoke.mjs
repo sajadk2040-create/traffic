@@ -585,6 +585,7 @@ import { filterDemoReport, exportDemoReportCsv, groupDemoFinanceByCompany } from
 import { buildDemoManagementReport } from '${path.join(ROOT, 'src/sim/financeManagementDemo.ts')}';
 import { ARTICLE_ASSIGNMENTS, summarizeArticleWork } from '${path.join(ROOT, 'src/sim/articleOversightDemo.ts')}';
 import { CONTRACT_OVERSIGHT_EVENTS, CONTRACT_OVERSIGHT_DETAILS, CONTRACT_OVERSIGHT_SUMMARIES, filterDemoOversightEvents } from '${path.join(ROOT, 'src/sim/contractOversightDemo.ts')}';
+import { PROCUREMENT_STAGES, procurementCounts } from '${path.join(ROOT, 'src/sim/procurementCaseDemo.ts')}';
 import { DEMO_UTILITY_ASSETS, DEMO_ACCESS_POINTS, findDemoUtilityConflicts } from '${path.join(ROOT, 'src/sim/utilityCoordinationDemo.ts')}';
 import { evaluateDemoReferralPrecheck } from '${path.join(ROOT, 'src/sim/utilityReferralDemo.ts')}';
 import { screenSyntheticUtilities } from '${path.join(ROOT, 'src/sim/utilitySpatialScreen.ts')}';
@@ -1311,6 +1312,9 @@ function memStore() {
   assert.deepEqual(groupDemoFinanceByCompany([]), []);
   assert.deepEqual(summarizeArticleWork(ARTICLE_ASSIGNMENTS), { pending: 3, late: 1, done: 1 });
   assert.deepEqual(summarizeArticleWork([]), { pending: 0, late: 0, done: 0 });
+  assert.deepEqual(procurementCounts(PROCUREMENT_STAGES), { done: 2, active: 1, future: 2 });
+  assert.equal(new Set(PROCUREMENT_STAGES.map(s => s.id)).size, PROCUREMENT_STAGES.length);
+  assert.ok(PROCUREMENT_STAGES.filter(s => s.status === 'future').every(s => s.elapsedHours === null));
   for (const e of CONTRACT_OVERSIGHT_EVENTS) {
     assert.ok(CONTRACT_OVERSIGHT_DETAILS[e.id]);
     for (const id of CONTRACT_OVERSIGHT_DETAILS[e.id].related) assert.ok(CONTRACT_OVERSIGHT_EVENTS.some(r => r.id === id && r.contractId === e.contractId));
