@@ -24,3 +24,9 @@ export function validateWorkflowDraft(draft: WorkflowDraft): string[] {
   }
   return errors;
 }
+/** Rename only an existing stage, preserving its ID and all connections. */
+export function renameDraftNode(draft: WorkflowDraft, id: string, name: string, role: string): WorkflowDraft {
+  const title = name.trim(); const position = role.trim();
+  if (!title || !position || title.length > 70 || position.length > 70 || !draft.nodes.some(n => n.id === id)) return draft;
+  return { ...draft, nodes: draft.nodes.map(n => n.id === id ? { ...n, name: title, role: position } : n) };
+}
