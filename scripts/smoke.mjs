@@ -1337,6 +1337,10 @@ function memStore() {
   const branched = reduceDraftHistory(hist2, { type: 'change', update: d => renameDraftNode(d, 'a', 'نام جدید', 'کارشناس') });
   assert.equal(branched.future.length, 0);
   assert.equal(reduceDraftHistory(hist0, { type: 'undo' }), hist0);
+  const movedHistory = reduceDraftHistory(hist0, { type: 'change', update: d => ({ ...d, positions: { a: { x: 120, y: 80 } } }) });
+  assert.deepEqual(movedHistory.present.positions.a, { x: 120, y: 80 });
+  assert.deepEqual(reduceDraftHistory(movedHistory, { type: 'undo' }).present, wf);
+  assert.deepEqual(reduceDraftHistory(reduceDraftHistory(movedHistory, { type: 'undo' }), { type: 'redo' }).present.positions.a, { x: 120, y: 80 });
   const renamedWf = renameDraftNode(wf, 'a', ' مرحله تازه ', ' مسئول تازه ');
   assert.equal(renamedWf.nodes[0].name, 'مرحله تازه');
   assert.equal(renamedWf.nodes[0].id, 'a');
