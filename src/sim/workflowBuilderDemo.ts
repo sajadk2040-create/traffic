@@ -38,3 +38,13 @@ export function editDraftEdge(draft: WorkflowDraft, index: number, edge: DraftEd
   if (draft.edges.some((e, i) => i !== index && e.from === edge.from && e.to === edge.to && e.condition.trim() === condition)) return draft;
   return { ...draft, edges: draft.edges.map((e, i) => i === index ? { ...edge, condition } : e) };
 }
+export type DraftHistory = { past: WorkflowDraft[]; present: WorkflowDraft; future: WorkflowDraft[] };
+export type DraftHistoryAction = { type: 'change'; update: (draft: WorkflowDraft) => WorkflowDraft } | { type: 'undo' } | { type: 'redo' } | { type: 'reset'; draft: WorkflowDraft };
+/** In-memory structural history only; no persistence or workflow execution. */
+export function reduceDraftHistory(state: DraftHistory, action: DraftHistoryAction): DraftHistory {
+  if (action.type === 'reset') return { past: [], present: action.draft, future: [] };
+  if (action.type === 'undo') { if (!state.past.length) return state; return { past: state.past.slice(0, -1), present: state.past[state.past.length - 1], future: [state.present, ...state.future] }; }
+  if (action.type === 'redo') { if (!state.future.length) return state; return { past: [...state.past, state.present].slice(-50), present: state.future[0], future: state.future.slice(1) }; }
+  const next = action.update(state.present); if (next === state.present) return state;
+  return { past: [...state.past, state.present].slice(-50), present: next, future: [] };
+}
