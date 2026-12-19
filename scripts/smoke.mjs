@@ -587,7 +587,7 @@ import { ARTICLE_ASSIGNMENTS, summarizeArticleWork } from '${path.join(ROOT, 'sr
 import { CONTRACT_OVERSIGHT_EVENTS, CONTRACT_OVERSIGHT_DETAILS, CONTRACT_OVERSIGHT_SUMMARIES, filterDemoOversightEvents } from '${path.join(ROOT, 'src/sim/contractOversightDemo.ts')}';
 import { PROCUREMENT_STAGES, PROCUREMENT_BRANCHES, procurementCounts } from '${path.join(ROOT, 'src/sim/procurementCaseDemo.ts')}';
 import { validateWorkflowDraft, renameDraftNode, editDraftEdge, reduceDraftHistory } from '${path.join(ROOT, 'src/sim/workflowBuilderDemo.ts')}';
-import { boardEdgeGeometry, nearestBoardPort } from '${path.join(ROOT, 'src/sim/workflowBoardGeometry.ts')}';
+import { boardEdgeGeometry, boardAttachmentOffsets, nearestBoardPort } from '${path.join(ROOT, 'src/sim/workflowBoardGeometry.ts')}';
 import { workflowShortcutKey } from '${path.join(ROOT, 'src/sim/workflowShortcuts.ts')}';
 import { selectWorkflowNode, movedPastClickThreshold, nodesInsideSelection } from '${path.join(ROOT, 'src/sim/workflowSelection.ts')}';
 import { beginDemoTrace, advanceDemoTrace, backDemoTrace } from '${path.join(ROOT, 'src/sim/workflowTraceDemo.ts')}';
@@ -1344,6 +1344,12 @@ function memStore() {
   assert.deepEqual(orthogonal.start, { x: 190, y: 100 });
   assert.deepEqual(orthogonal.end, { x: 310, y: 300 });
   assert.equal(orthogonal.handle.x, 290);
+  const attachments = boardAttachmentOffsets([{ from: 'a', to: 'b', startPort: 'right', endPort: 'top' }, { from: 'b', to: 'c', startPort: 'top', endPort: 'left' }], 180, 90);
+  assert.deepEqual(attachments, [{ from: 0, to: -12 }, { from: 12, to: 0 }]);
+  const attached = boardEdgeGeometry({ x: 100, y: 100 }, { x: 400, y: 300 }, 180, 90, 'right', 'top', 'curve', 0, 0, attachments[0].to);
+  assert.deepEqual(attached.end, { x: 388, y: 255 });
+  const movedAttached = boardEdgeGeometry({ x: 100, y: 100 }, { x: 450, y: 320 }, 180, 90, 'right', 'top', 'curve', 0, 0, attachments[0].to);
+  assert.deepEqual(movedAttached.end, { x: 438, y: 275 });
   const fixedPorts = boardEdgeGeometry({ x: 100, y: 100 }, { x: 400, y: 300 }, 180, 90, 'top', 'right');
   assert.deepEqual(fixedPorts.start, { x: 100, y: 55 });
   assert.deepEqual(fixedPorts.end, { x: 490, y: 300 });

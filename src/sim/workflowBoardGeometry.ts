@@ -6,13 +6,19 @@ export function boardPortPoint(center: BoardPoint, port: BoardPort, width: numbe
   const v = vectors[port]; return { x: center.x + v.x * width / 2, y: center.y + v.y * height / 2 };
 }
 /** Explicit ports stay attached when nodes move; default ports face one another. */
-export function boardEdgeGeometry(a: BoardPoint, b: BoardPoint, width: number, height: number, fromPort?: BoardPort, toPort?: BoardPort, route: 'curve' | 'orthogonal' = 'curve', routeOffset = 0) {
+export function boardEdgeGeometry(a: BoardPoint, b: BoardPoint, width: number, height: number, fromPort?: BoardPort, toPort?: BoardPort, route: 'curve' | 'orthogonal' = 'curve', routeOffset = 0, fromOffset = 0, toOffset = 0) {
   const dx = b.x - a.x, dy = b.y - a.y;
   if (Math.abs(dx) < width && Math.abs(dy) < height) return { overlap: true, path: '' };
   const horizontal = Math.abs(dx) / width >= Math.abs(dy) / height;
   const startPort: BoardPort = fromPort ?? (horizontal ? (dx >= 0 ? 'right' : 'left') : (dy >= 0 ? 'bottom' : 'top'));
   const endPort: BoardPort = toPort ?? (horizontal ? (dx >= 0 ? 'left' : 'right') : (dy >= 0 ? 'top' : 'bottom'));
-  const start = boardPortPoint(a, startPort, width, height), end = boardPortPoint(b, endPort, width, height);
+  const shiftedPort = (center: BoardPoint, port: BoardPort, offset: number) => {
+    const p = boardPortPoint(center, port, width, height);
+    const limit = (port === 'top' || port === 'bottom' ? width : height) / 2 - 10;
+    const safe = Math.max(-limit, Math.min(limit, Number.isFinite(offset) ? offset : 0));
+    return port === 'top' || port === 'bottom' ? { x: p.x + safe, y: p.y } : { x: p.x, y: p.y + safe };
+  };
+  const start = shiftedPort(a, startPort, fromOffset), end = shiftedPort(b, endPort, toOffset);
   if (route === 'orthogonal') {
     const v1 = vectors[startPort], v2 = vectors[endPort], gap = 25;
     const s = { x: start.x + v1.x * gap, y: start.y + v1.y * gap }, t = { x: end.x + v2.x * gap, y: end.y + v2.y * gap };
@@ -36,4 +42,22 @@ export function nearestBoardPort(point: BoardPoint, candidates: { id: string; ce
     if (distance <= radius && (!best || distance < best.distance)) best = { id: node.id, port, point: p, distance };
   }
   return best;
+}
+
+/** Distribute distinct connections along a shared edge without changing their semantic port. */
+export function boardAttachmentOffsets(edges: { from: string; to: string; startPort: BoardPort; endPort: BoardPort }[], width: number, height: number) {
+  const result = edges.map(() => ({ from: 0, to: 0 }));
+  const groups = new Map<string, { index: number; end: 'from' | 'to'; port: BoardPort }[]>();
+  edges.forEach((edge, index) => {
+    for (const item of [{ node: edge.from, port: edge.startPort, end: 'from' as const }, { node: edge.to, port: edge.endPort, end: 'to' as const }]) {
+      const key = JSON.stringify([item.node, item.port]);
+      const group = groups.get(key) ?? []; group.push({ index, end: item.end, port: item.port }); groups.set(key, group);
+    }
+  });
+  for (const group of groups.values()) {
+    const port = group[0].port, span = (port === 'top' || port === 'bottom' ? width : height) - 20;
+    const step = group.length > 1 ? Math.min(24, span / (group.length - 1)) : 0;
+    group.forEach((item, position) => { result[item.index][item.end] = (position - (group.length - 1) / 2) * step; });
+  }
+  return result;
 }
