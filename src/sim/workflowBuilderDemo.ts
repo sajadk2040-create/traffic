@@ -1,6 +1,7 @@
+import type { BoardPort } from './workflowBoardGeometry';
 /** Local-only draft data; neither a workflow engine nor authorization. */
 export type DraftNode = { id: string; name: string; role: string };
-export type DraftEdge = { from: string; to: string; condition: string };
+export type DraftEdge = { from: string; to: string; condition: string; fromPort?: BoardPort; toPort?: BoardPort };
 export type WorkflowDraft = { nodes: DraftNode[]; edges: DraftEdge[] };
 export function validateWorkflowDraft(draft: WorkflowDraft): string[] {
   const errors: string[] = [];

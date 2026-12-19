@@ -1,14 +1,30 @@
 export type BoardPoint = { x: number; y: number };
-/** Ports on rectangle edges and outward control vectors. Overlaps are explicitly flagged. */
-export function boardEdgeGeometry(a: BoardPoint, b: BoardPoint, width: number, height: number) {
+export type BoardPort = 'top' | 'right' | 'bottom' | 'left';
+export const BOARD_PORTS: BoardPort[] = ['top', 'right', 'bottom', 'left'];
+const vectors: Record<BoardPort, BoardPoint> = { top: { x: 0, y: -1 }, right: { x: 1, y: 0 }, bottom: { x: 0, y: 1 }, left: { x: -1, y: 0 } };
+export function boardPortPoint(center: BoardPoint, port: BoardPort, width: number, height: number): BoardPoint {
+  const v = vectors[port]; return { x: center.x + v.x * width / 2, y: center.y + v.y * height / 2 };
+}
+/** Explicit ports stay attached when nodes move; default ports face one another. */
+export function boardEdgeGeometry(a: BoardPoint, b: BoardPoint, width: number, height: number, fromPort?: BoardPort, toPort?: BoardPort) {
   const dx = b.x - a.x, dy = b.y - a.y;
   if (Math.abs(dx) < width && Math.abs(dy) < height) return { overlap: true, path: '' };
   const horizontal = Math.abs(dx) / width >= Math.abs(dy) / height;
-  const dir = horizontal ? Math.sign(dx) || 1 : Math.sign(dy) || 1;
-  const start = horizontal ? { x: a.x + dir * width / 2, y: a.y } : { x: a.x, y: a.y + dir * height / 2 };
-  const end = horizontal ? { x: b.x - dir * width / 2, y: b.y } : { x: b.x, y: b.y - dir * height / 2 };
-  const bend = Math.max(35, Math.min(180, (horizontal ? Math.abs(end.x - start.x) : Math.abs(end.y - start.y)) * .45));
-  const c1 = horizontal ? { x: start.x + dir * bend, y: start.y } : { x: start.x, y: start.y + dir * bend };
-  const c2 = horizontal ? { x: end.x - dir * bend, y: end.y } : { x: end.x, y: end.y - dir * bend };
-  return { overlap: false, start, end, path: `M ${start.x} ${start.y} C ${c1.x} ${c1.y}, ${c2.x} ${c2.y}, ${end.x} ${end.y}` };
+  const startPort: BoardPort = fromPort ?? (horizontal ? (dx >= 0 ? 'right' : 'left') : (dy >= 0 ? 'bottom' : 'top'));
+  const endPort: BoardPort = toPort ?? (horizontal ? (dx >= 0 ? 'left' : 'right') : (dy >= 0 ? 'top' : 'bottom'));
+  const start = boardPortPoint(a, startPort, width, height), end = boardPortPoint(b, endPort, width, height);
+  const bend = Math.max(35, Math.min(180, Math.hypot(end.x - start.x, end.y - start.y) * .4));
+  const v1 = vectors[startPort], v2 = vectors[endPort];
+  const c1 = { x: start.x + v1.x * bend, y: start.y + v1.y * bend };
+  const c2 = { x: end.x + v2.x * bend, y: end.y + v2.y * bend };
+  return { overlap: false, start, end, startPort, endPort, path: `M ${start.x} ${start.y} C ${c1.x} ${c1.y}, ${c2.x} ${c2.y}, ${end.x} ${end.y}` };
+}
+/** Finds the nearest valid destination port within the supplied world-space radius. */
+export function nearestBoardPort(point: BoardPoint, candidates: { id: string; center: BoardPoint }[], width: number, height: number, radius: number) {
+  let best: { id: string; port: BoardPort; point: BoardPoint; distance: number } | null = null;
+  for (const node of candidates) for (const port of BOARD_PORTS) {
+    const p = boardPortPoint(node.center, port, width, height), distance = Math.hypot(point.x - p.x, point.y - p.y);
+    if (distance <= radius && (!best || distance < best.distance)) best = { id: node.id, port, point: p, distance };
+  }
+  return best;
 }
