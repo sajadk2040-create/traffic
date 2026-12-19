@@ -589,6 +589,7 @@ import { PROCUREMENT_STAGES, PROCUREMENT_BRANCHES, procurementCounts } from '${p
 import { validateWorkflowDraft, renameDraftNode, editDraftEdge, reduceDraftHistory } from '${path.join(ROOT, 'src/sim/workflowBuilderDemo.ts')}';
 import { boardEdgeGeometry, nearestBoardPort } from '${path.join(ROOT, 'src/sim/workflowBoardGeometry.ts')}';
 import { workflowShortcutKey } from '${path.join(ROOT, 'src/sim/workflowShortcuts.ts')}';
+import { beginDemoTrace, advanceDemoTrace, backDemoTrace } from '${path.join(ROOT, 'src/sim/workflowTraceDemo.ts')}';
 import { DEMO_UTILITY_ASSETS, DEMO_ACCESS_POINTS, findDemoUtilityConflicts } from '${path.join(ROOT, 'src/sim/utilityCoordinationDemo.ts')}';
 import { evaluateDemoReferralPrecheck } from '${path.join(ROOT, 'src/sim/utilityReferralDemo.ts')}';
 import { screenSyntheticUtilities } from '${path.join(ROOT, 'src/sim/utilitySpatialScreen.ts')}';
@@ -1332,6 +1333,13 @@ function memStore() {
   assert.equal(nearestBoardPort({ x: 0, y: 0 }, [{ id: 'b', center: { x: 400, y: 130 } }], 180, 90, 15), null);
   const wf = { nodes: [{ id: 'a', name: 'آغاز', role: 'کارشناس' }, { id: 'b', name: 'پایان', role: 'مسئول' }], edges: [{ from: 'a', to: 'b', condition: 'تأیید' }] };
   assert.deepEqual(validateWorkflowDraft(wf), []);
+  const traceStart = beginDemoTrace(wf);
+  assert.deepEqual(traceStart, { nodes: ['a'], edges: [] });
+  const traceNext = advanceDemoTrace(wf, traceStart, 0);
+  assert.deepEqual(traceNext, { nodes: ['a', 'b'], edges: [0] });
+  assert.equal(advanceDemoTrace(wf, traceNext, 0), traceNext);
+  assert.deepEqual(backDemoTrace(traceNext), traceStart);
+  assert.equal(beginDemoTrace({ nodes: [], edges: [] }), null);
   const hist0 = { past: [], present: wf, future: [] };
   const hist1 = reduceDraftHistory(hist0, { type: 'change', update: d => ({ ...d, edges: [] }) });
   assert.deepEqual(hist1.present.edges, []);
