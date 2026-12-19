@@ -589,7 +589,7 @@ import { PROCUREMENT_STAGES, PROCUREMENT_BRANCHES, procurementCounts } from '${p
 import { newCollaborationDemo, addCollaborationStage, renameCollaborationStage, removeCollaborationStage, markCollaborationReady, proposeDemoBoundary, approveDemoBoundary, rejectDemoBoundary } from '${path.join(ROOT, 'src/sim/workflowCollaborationDemo.ts')}';
 import { previewTemplateScope } from '${path.join(ROOT, 'src/sim/workflowTemplateScopeDemo.ts')}';
 import { samplePurchaseSteps, moveSamplePurchase, sampleQuantity, samplePurchaseItemError, reduceSampleItems } from '${path.join(ROOT, 'src/sim/purchaseDeliveryDemo.ts')}';
-import { inboxDemoItems, filterInboxDemo } from '${path.join(ROOT, 'src/sim/unifiedInboxDemo.ts')}';
+import { inboxDemoItems, filterInboxDemo, inboxDemoDate, inboxDemoDateError } from '${path.join(ROOT, 'src/sim/unifiedInboxDemo.ts')}';
 import { searchDemoDirectory } from '${path.join(ROOT, 'src/sim/workflowDirectoryDemo.ts')}';
 import { assignDemoGroup, removeDemoGroup, moveDemoGroup } from '${path.join(ROOT, 'src/sim/workflowGroupsDemo.ts')}';
 import { validateWorkflowDraft, renameDraftNode, configureDraftNode, editDraftEdge, reduceDraftHistory } from '${path.join(ROOT, 'src/sim/workflowBuilderDemo.ts')}';
@@ -1375,6 +1375,13 @@ function memStore() {
   assert.ok(previewTemplateScope({ creator: 'central', scope: 'selected', selected: [] }).error);
   assert.deepEqual(previewTemplateScope({ creator: 'central', scope: 'selected', selected: ['region1', 'region1', 'missing'] }).targets, ['region1']);
   assert.equal(previewTemplateScope({ creator: 'central', scope: 'all', selected: [] }).targets.length, 3);
+  assert.equal(inboxDemoDate('۱۴۰۴/۳/۱۰'), 14040310);
+  assert.equal(inboxDemoDate('۱۴۰۴/۰۷/۳۱'), null);
+  assert.equal(inboxDemoDate('۱۴۰۳/۱۲/۳۰'), 14031230);
+  assert.ok(inboxDemoDateError({ kind: 'all', status: 'all', query: '', fromDate: '۱۴۰۴/۴/۱', toDate: '۱۴۰۴/۳/۱' }));
+  assert.equal(filterInboxDemo(inboxDemoItems, { kind: 'all', status: 'all', query: '', sender: 'کارشناس', recipient: 'مدیر', subject: 'خرید', fromDate: '۱۴۰۴/۳/۱', toDate: '۱۴۰۴/۳/۲۰' }).length, 1);
+  assert.equal(filterInboxDemo(inboxDemoItems, { kind: 'letter', status: 'all', query: '123456' }).length, 1);
+  assert.equal(filterInboxDemo(inboxDemoItems, { kind: 'all', status: 'all', query: '', fromDate: 'اشتباه' }).length, 0);
   assert.equal(filterInboxDemo(inboxDemoItems, { kind: 'letter', status: 'all', query: '' }).length, 1);
   assert.equal(filterInboxDemo(inboxDemoItems, { kind: 'task', status: 'needs-action', query: '۱۰۱' }).length, 1);
   assert.equal(filterInboxDemo(inboxDemoItems, { kind: 'letter', status: 'needs-action', query: '' }).length, 0);

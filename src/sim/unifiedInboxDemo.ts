@@ -1,18 +1,42 @@
+import { jalaliMonthLength } from './scheduledEvents';
 import { PROCUREMENT_STAGES } from './procurementCaseDemo';
 /** Synthetic display model only. Neither visibility nor actor information authorizes access. */
 export type InboxDemoItem = {
   id: string; kind: 'letter' | 'task'; title: string; reference: string; caseLabel: string;
   source: string; date: string; action: string; status: 'needs-action' | 'in-progress';
+  sender: string; recipient: string; letterId: string | null; registrationNumber: string | null; registrationDate: string | null; referralDate: string;
   read: string; signed: string; resource: { kind: 'letter'; subject: string; body: string } | { kind: 'task'; stage: string; unit: string; result: string };
 };
 const sampleStage = PROCUREMENT_STAGES.find(stage => stage.id === 'method')!;
 export const inboxDemoItems: InboxDemoItem[] = [
-  { id: 'letter-1', kind: 'letter', title: 'نامه فرضی درخواست بررسی خرید', reference: 'نمونه-۱۰۱', caseLabel: 'پرونده خرید خدمات فرضی', source: 'واحد درخواست‌کننده فرضی', date: '۱۴۰۴/۰۳/۱۱', action: 'مشاهده نامه فرضی', status: 'in-progress', read: 'مشاهده نشده فرضی', signed: 'وضعیت امضا نامشخص؛ امضای واقعی وجود ندارد', resource: { kind: 'letter', subject: 'درخواست بررسی خرید خدمات', body: 'نامه ساختگی برای نمایش ارتباط نامه با پرونده؛ سند یا ارسال واقعی وجود ندارد.' } },
-  { id: 'task-1', kind: 'task', title: 'بررسی روش واگذاری فرضی', reference: 'نمونه-۱۰۱', caseLabel: 'پرونده خرید خدمات فرضی', source: 'واحد معاملات فرضی', date: '۱۴۰۴/۰۳/۱۱', action: 'بررسی انسانی فرضی', status: 'needs-action', read: 'مشاهده نشده فرضی', signed: 'در این مرحله امضای واقعی وجود ندارد', resource: { kind: 'task', stage: sampleStage.title, unit: sampleStage.unit, result: sampleStage.result } },
+  { id: 'letter-1', kind: 'letter', title: 'نامه فرضی درخواست بررسی خرید', reference: 'نمونه-۱۰۱', caseLabel: 'پرونده خرید خدمات فرضی', source: 'واحد درخواست‌کننده فرضی', date: '۱۴۰۴/۰۳/۱۱', action: 'مشاهده نامه فرضی', status: 'in-progress', sender: 'کارشناس نمونه الف · مسئول نمونه', recipient: 'کارمند نمونه ب · مدیر نمونه', letterId: '۱۲۳۴۵۶', registrationNumber: '۱۴۰۴/۵۶۵۴۶۷', registrationDate: '۱۴۰۴/۰۳/۱۰', referralDate: '۱۴۰۴/۰۳/۱۱', read: 'مشاهده نشده فرضی', signed: 'امضاشده فرضی؛ امضای واقعی وجود ندارد', resource: { kind: 'letter', subject: 'درخواست بررسی خرید خدمات', body: 'نامه ساختگی برای نمایش ارتباط نامه با پرونده؛ سند یا ارسال واقعی وجود ندارد.' } },
+  { id: 'task-1', kind: 'task', title: 'بررسی روش واگذاری فرضی', reference: 'نمونه-۱۰۱', caseLabel: 'پرونده خرید خدمات فرضی', source: 'واحد معاملات فرضی', date: '۱۴۰۴/۰۳/۱۱', action: 'بررسی انسانی فرضی', status: 'needs-action', sender: 'واحد درخواست‌کننده فرضی', recipient: 'مسئول معاملات فرضی', letterId: null, registrationNumber: null, registrationDate: null, referralDate: '۱۴۰۴/۰۳/۱۱', read: 'مشاهده نشده فرضی', signed: 'در این مرحله امضای واقعی وجود ندارد', resource: { kind: 'task', stage: sampleStage.title, unit: sampleStage.unit, result: sampleStage.result } },
 ];
-export type InboxDemoFilter = { kind: 'all' | InboxDemoItem['kind']; status: 'all' | InboxDemoItem['status']; query: string };
+export type InboxDemoFilter = { kind: 'all' | InboxDemoItem['kind']; status: 'all' | InboxDemoItem['status']; query: string; sender?: string; recipient?: string; subject?: string; fromDate?: string; toDate?: string };
 const normalize = (text: string) => text.trim().toLowerCase().replace(/[يى]/g, 'ی').replace(/ك/g, 'ک').replace(/[۰-۹]/g, c => String(c.charCodeAt(0) - 1776)).replace(/[٠-٩]/g, c => String(c.charCodeAt(0) - 1632)).replace(/[\u200c\u200f]/g, ' ');
+/** Accepts Persian, Arabic or Latin digits; empty is open-ended, invalid is null. */
+export function inboxDemoDate(value: string): number | null {
+  const match = normalize(value).match(/^(\d{4})\/(\d{1,2})\/(\d{1,2})$/);
+  if (!match) return null;
+  const year = Number(match[1]), month = Number(match[2]), day = Number(match[3]);
+  if (year < 1200 || year > 1600 || month < 1 || month > 12 || day < 1 || day > jalaliMonthLength(year, month)) return null;
+  return year * 10000 + month * 100 + day;
+}
+export function inboxDemoDateError(filter: InboxDemoFilter): string | null {
+  const from = filter.fromDate?.trim(), to = filter.toDate?.trim();
+  if ((from && inboxDemoDate(from) === null) || (to && inboxDemoDate(to) === null)) return 'تاریخ شمسی معتبر را به شکل ۱۴۰۴/۰۳/۱۱ وارد کنید.';
+  if (from && to && inboxDemoDate(from)! > inboxDemoDate(to)!) return 'تاریخ آغاز نباید بعد از تاریخ پایان باشد.';
+  return null;
+}
 export function filterInboxDemo(items: InboxDemoItem[], filter: InboxDemoFilter): InboxDemoItem[] {
-  const query = normalize(filter.query);
-  return items.filter(item => (filter.kind === 'all' || item.kind === filter.kind) && (filter.status === 'all' || item.status === filter.status) && (!query || normalize(`${item.title} ${item.reference} ${item.caseLabel} ${item.source} ${item.date} ${item.action}`).includes(query)));
+  if (inboxDemoDateError(filter)) return [];
+  const query = normalize(filter.query), from = filter.fromDate?.trim() ? inboxDemoDate(filter.fromDate) : null, to = filter.toDate?.trim() ? inboxDemoDate(filter.toDate) : null;
+  const includes = (value: string, criterion?: string) => !criterion?.trim() || normalize(value).includes(normalize(criterion));
+  return items.filter(item => {
+    const date = item.registrationDate ? inboxDemoDate(item.registrationDate) : null;
+    return (filter.kind === 'all' || item.kind === filter.kind) && (filter.status === 'all' || item.status === filter.status)
+      && (!query || normalize(`${item.title} ${item.reference} ${item.letterId ?? ''} ${item.registrationNumber ?? ''} ${item.caseLabel} ${item.source} ${item.date} ${item.action} ${item.sender} ${item.recipient}`).includes(query))
+      && includes(item.sender, filter.sender) && includes(item.recipient, filter.recipient) && includes(item.title, filter.subject)
+      && (from === null || (date !== null && date >= from)) && (to === null || (date !== null && date <= to));
+  });
 }
