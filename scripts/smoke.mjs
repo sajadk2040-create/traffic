@@ -1339,6 +1339,11 @@ function memStore() {
   assert.deepEqual(verticalEdge.start, { x: 100, y: 145 });
   assert.deepEqual(verticalEdge.end, { x: 120, y: 355 });
   assert.equal(boardEdgeGeometry({ x: 100, y: 100 }, { x: 150, y: 120 }, 180, 90).overlap, true);
+  const orthogonal = boardEdgeGeometry({ x: 100, y: 100 }, { x: 400, y: 300 }, 180, 90, 'right', 'left', 'orthogonal', 40);
+  assert.equal(orthogonal.path.includes(' C '), false);
+  assert.deepEqual(orthogonal.start, { x: 190, y: 100 });
+  assert.deepEqual(orthogonal.end, { x: 310, y: 300 });
+  assert.equal(orthogonal.handle.x, 290);
   const fixedPorts = boardEdgeGeometry({ x: 100, y: 100 }, { x: 400, y: 300 }, 180, 90, 'top', 'right');
   assert.deepEqual(fixedPorts.start, { x: 100, y: 55 });
   assert.deepEqual(fixedPorts.end, { x: 490, y: 300 });
