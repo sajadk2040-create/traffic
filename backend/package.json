@@ -8,7 +8,7 @@
     "start:prod": "NODE_ENV=production ALLOW_DEV_HEADERS=false node server.mjs",
     "migrate": "node migrate.mjs",
     "migrate:dry": "node migrate.mjs --dry-run",
-    "check": "node --check server.mjs && node --check jwtAndGuards.mjs && node --check dbAdapter.mjs && node --check migrate.mjs"
+    "check": "node --check server.mjs && node --check jwtAndGuards.mjs && node --check dbAdapter.mjs && node --check migrate.mjs && node --check letterFontTemplateService.mjs"
   },
   "engines": {
     "node": ">=20"
