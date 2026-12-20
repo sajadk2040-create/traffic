@@ -61,5 +61,6 @@ export function LetterRichTextEditor({ initialText, initialDocument, onChange }:
 }
 export function LetterRichTextView({ document }: { document: JSONContent }) {
   const editor = useEditor({ extensions: demoLetterExtensions, content: document, editable: false, editorProps: { attributes: { dir: 'rtl', class: 'letter-rich-content leading-7 text-slate-700' } } });
+  React.useEffect(() => { if (editor && !editor.isDestroyed) editor.commands.setContent(document, { emitUpdate: false }); }, [editor, document]);
   return <EditorContent className="mt-2" editor={editor} />;
 }

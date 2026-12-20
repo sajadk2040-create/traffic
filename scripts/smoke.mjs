@@ -592,6 +592,7 @@ import { samplePurchaseSteps, moveSamplePurchase, sampleQuantity, samplePurchase
 import { normalizeInboxLayout, defaultInboxLayout, moveInboxColumn, previewInboxColumn, sortInboxItems, clampInboxWidth, INBOX_COLUMN_MIN_WIDTH, INBOX_COLUMN_MAX_WIDTH, INBOX_COLUMN_DEFAULT_WIDTH, INBOX_CHECKBOX_WIDTH, INBOX_ROW_NUMBER_WIDTH } from '${path.join(ROOT, 'src/sim/inboxTableLayout.ts')}';
 import { PROCESS_CATALOG_Z_INDEX, INBOX_DRAG_GHOST_Z_INDEX } from '${path.join(ROOT, 'src/utils/inboxLayers.ts')}';
 import { initialDemoReferrals, openDemoReferral, markDemoReferralUnread, demoInboxRowTone } from '${path.join(ROOT, 'src/sim/inboxReferralDemo.ts')}';
+import { defaultDemoPageLayout, normalizeDemoPageLayout, demoPageDimensions } from '${path.join(ROOT, 'src/sim/letterPageLayoutDemo.ts')}';
 import { demoImageFileAllowed, demoImageDataUrlAllowed, countDemoLetterImages, DEMO_IMAGE_MAX_BYTES } from '${path.join(ROOT, 'src/sim/letterImageDemo.ts')}';
 import { demoLetterSchema, demoLetterDocumentFromText, setDemoBlockAttribute, DEMO_SYMBOLS } from '${path.join(ROOT, 'src/components/letterEditorSchema.ts')}';
 import { EditorState, TextSelection } from '${path.join(ROOT, 'node_modules/@tiptap/pm/state/index.ts')}';
@@ -1465,11 +1466,27 @@ function memStore() {
   assert.equal(inboxDemoCanOpenAttachments(inboxDemoItems, ['task-1']), false);
   assert.equal(inboxDemoCanOpenAttachments(inboxDemoItems, ['missing']), false);
   assert.equal(inboxDemoCanOpenAttachments(inboxDemoItems, ['letter-1', 'letter-image']), false);
+  const defaultPage = defaultDemoPageLayout();
+  assert.deepEqual(demoPageDimensions(defaultPage), { width: 210, height: 297 });
+  const customizedPage = normalizeDemoPageLayout({ size: 'A5', orientation: 'landscape', margins: { top: 5, right: 30, bottom: 15, left: 10 }, header: 'سربرگ فرضی', footer: 'پانوشت فرضی' });
+  assert.deepEqual(demoPageDimensions(customizedPage), { width: 210, height: 148 });
+  assert.equal(customizedPage.margins.right, 30);
+  assert.equal(customizedPage.header, 'سربرگ فرضی');
+  const invalidPage = normalizeDemoPageLayout({ size: 'unknown', orientation: 'bad', margins: { top: -100, right: '20', bottom: 0, left: 999 }, header: 'س'.repeat(130) });
+  assert.deepEqual(invalidPage.margins, defaultPage.margins);
+  assert.equal(invalidPage.header.length, 120);
+  assert.deepEqual(demoPageDimensions(invalidPage), { width: 210, height: 297 });
   const fakeEdit = { sender: 'سمت اصلاح‌شده فرضی', recipient: 'گیرنده فرضی', subject: 'موضوع جدید', body: 'متن جدید فرضی', cc: 'رونوشت نمونه' };
   const signedLetter = inboxDemoItems.find(i => i.id === 'letter-1');
   const draftLetter = inboxDemoItems.find(i => i.id === 'letter-draft');
   const imageLetter = inboxDemoItems.find(i => i.id === 'letter-image');
   assert.equal(editInboxDemoDraft(signedLetter, fakeEdit), signedLetter);
+  const pagedDraft = editInboxDemoDraft(draftLetter, { ...fakeEdit, pageLayout: customizedPage });
+  assert.deepEqual(pagedDraft.resource.pageLayout, customizedPage);
+  assert.deepEqual(editInboxDemoDraft(pagedDraft, fakeEdit).resource.pageLayout, customizedPage);
+  assert.equal(editInboxDemoDraft(signedLetter, { ...fakeEdit, pageLayout: customizedPage }), signedLetter);
+  assert.equal(editInboxDemoDraft(imageLetter, { ...fakeEdit, pageLayout: customizedPage }).resource.pageLayout, undefined);
+
   assert.equal(editInboxDemoDraft(draftLetter, fakeEdit).sender, 'سمت اصلاح‌شده فرضی');
   assert.equal(editInboxDemoDraft(draftLetter, { ...fakeEdit, sender: ' ' }), draftLetter);
   assert.equal(editInboxDemoDraft(imageLetter, fakeEdit).resource.body, '');

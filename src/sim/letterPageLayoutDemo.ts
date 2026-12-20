@@ -1,0 +1,27 @@
+/** Local layout illustration only. It does not paginate, print, or certify a document. */
+export const DEMO_MARGIN_VALUES = [5, 10, 15, 20, 25, 30] as const;
+export type DemoPageLayout = {
+  size: 'A4' | 'A5'; orientation: 'portrait' | 'landscape';
+  margins: { top: number; right: number; bottom: number; left: number };
+  header: string; footer: string;
+};
+export function defaultDemoPageLayout(): DemoPageLayout {
+  return { size: 'A4', orientation: 'portrait', margins: { top: 20, right: 20, bottom: 20, left: 20 }, header: '', footer: '' };
+}
+export function normalizeDemoPageLayout(input: unknown): DemoPageLayout {
+  const defaults = defaultDemoPageLayout();
+  const data = input && typeof input === 'object' ? input as Partial<DemoPageLayout> : {};
+  const margins = data.margins && typeof data.margins === 'object' ? data.margins : defaults.margins;
+  const margin = (value: unknown, fallback: number) => typeof value === 'number' && (DEMO_MARGIN_VALUES as readonly number[]).includes(value) ? value : fallback;
+  return {
+    size: data.size === 'A5' ? 'A5' : 'A4',
+    orientation: data.orientation === 'landscape' ? 'landscape' : 'portrait',
+    margins: { top: margin(margins.top, defaults.margins.top), right: margin(margins.right, defaults.margins.right), bottom: margin(margins.bottom, defaults.margins.bottom), left: margin(margins.left, defaults.margins.left) },
+    header: typeof data.header === 'string' ? data.header.slice(0, 120) : '',
+    footer: typeof data.footer === 'string' ? data.footer.slice(0, 120) : '',
+  };
+}
+export function demoPageDimensions(layout: DemoPageLayout): { width: number; height: number } {
+  const [width, height] = layout.size === 'A5' ? [148, 210] : [210, 297];
+  return layout.orientation === 'landscape' ? { width: height, height: width } : { width, height };
+}
