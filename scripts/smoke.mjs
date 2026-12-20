@@ -1528,6 +1528,9 @@ function memStore() {
   assert.equal(demoDirectorySelectionValid({ ...selectedActors, copies: [{ id: 'person-a', line: senderLabel }] }, senderLabel, DEMO_LETTER_CONTACTS[1].name, senderLabel), false);
   const ccAddition = appendDemoCopyRecipient('رونوشت دستی', DEMO_LETTER_CONTACTS[0], 'جهت اطلاع');
   assert.equal(ccAddition.status, 'added');
+  const customPurposeCopy = appendDemoCopyRecipient('', DEMO_LETTER_CONTACTS[1], 'جهت استحضار و اقدام دلخواه');
+  assert.ok(customPurposeCopy.value.includes('جهت استحضار و اقدام دلخواه'));
+  assert.ok(appendDemoCopyRecipient('', DEMO_LETTER_CONTACTS[1], 'ر'.repeat(100)).value.endsWith('ر'.repeat(60)));
   assert.ok(ccAddition.value.startsWith('رونوشت دستی' + String.fromCharCode(10)) && ccAddition.value.includes('جهت اطلاع'));
   assert.equal(appendDemoCopyRecipient(ccAddition.value, DEMO_LETTER_CONTACTS[0], 'جهت اطلاع').status, 'duplicate');
   assert.equal(appendDemoCopyRecipient(ccAddition.value, DEMO_LETTER_CONTACTS[0], 'جهت اقدام').status, 'added');

@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useId, useRef, useState } from 'react';
 import { useDemoPinDrag } from './useDemoPinDrag';
 import { appendDemoCopyRecipient, demoLetterContactSearch, DEMO_LETTER_CONTACTS, DEMO_PIN_STORAGE_KEY, normalizeDemoPins, moveDemoPin, type DemoDirectorySelection, type DemoLetterContact } from '../sim/letterDirectoryDemo';
 
@@ -6,11 +6,24 @@ type Props = { onSender: (person: DemoLetterContact) => void; onRecipient: (pers
 export function LetterDirectoryDemo({ onSender, onRecipient, selection, cc, onCc, onRemoveCopy }: Props) {
   const [query, setQuery] = useState('');
   const [role, setRole] = useState<'sender' | 'recipient' | 'copy'>('recipient');
-  const [purpose, setPurpose] = useState('جهت اطلاع');
+  const [purpose, setPurpose] = useState('جهت استحضار');
+  const [resultsOpen, setResultsOpen] = useState(false);
+  const resultsId = useId();
+  const searchContainer = useRef<HTMLDivElement>(null);
+  const searchInput = useRef<HTMLInputElement>(null);
+  const suppressFocusOpen = useRef(false);
   const [notice, setNotice] = useState('');
   const [storageError, setStorageError] = useState(false);
   const [pins, setPins] = useState<string[]>(() => { try { return normalizeDemoPins(JSON.parse(localStorage.getItem(DEMO_PIN_STORAGE_KEY) ?? '[]')); } catch { return []; } });
   const pinDrag = useDemoPinDrag(pins, setPins, setNotice);
+  useEffect(() => {
+    if (!resultsOpen) return;
+    const outside = (event: PointerEvent) => {
+      if (!searchContainer.current?.contains(event.target as Node)) { pinDrag.cancel(); setResultsOpen(false); }
+    };
+    document.addEventListener('pointerdown', outside, true);
+    return () => document.removeEventListener('pointerdown', outside, true);
+  }, [resultsOpen]);
   useEffect(() => { try { localStorage.setItem(DEMO_PIN_STORAGE_KEY, JSON.stringify(pins)); setStorageError(false); } catch { setStorageError(true); } }, [pins]);
   const matches = demoLetterContactSearch(query).filter(person => !pins.includes(person.id));
   const displayedPins = pinDrag.preview ?? pins;
@@ -34,13 +47,20 @@ export function LetterDirectoryDemo({ onSender, onRecipient, selection, cc, onCc
     <button type="button" className="min-h-[44px] min-w-0 flex-1 rounded-lg px-2 text-right hover:bg-sky-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-700" disabled={!!pinDrag.dragging} onClick={() => choose(person)}><span className="block truncate text-sm font-bold">{person.name}</span><span className="block truncate text-xs text-slate-600">{person.role} · {person.unit}</span></button>
     <button type="button" aria-pressed={pinnedRow} aria-label={`${pinnedRow ? 'برداشتن پین' : 'پین کردن'} ${person.name}`} title={pinnedRow ? 'برداشتن پین' : 'پین کردن'} disabled={!!pinDrag.dragging} className={action} onClick={() => setPins(old => pinnedRow ? old.filter(id => id !== person.id) : [...old, person.id])}>{pinnedRow ? '★' : '☆'}</button>
   </li>;
-  return <details onToggle={event => { if (!event.currentTarget.open) pinDrag.cancel(); }} className="rounded-xl border border-teal-200 bg-teal-50 p-3"><summary className="min-h-[44px] cursor-pointer font-bold text-teal-900">انتخاب از فهرست ساختگی اشخاص و سمت‌ها</summary>
+  return <details onToggle={event => { if (!event.currentTarget.open) { pinDrag.cancel(); setResultsOpen(false); } }} className="rounded-xl border border-teal-200 bg-teal-50 p-3"><summary className="min-h-[44px] cursor-pointer font-bold text-teal-900">انتخاب از فهرست ساختگی اشخاص و سمت‌ها</summary>
     <p className="text-xs leading-6 text-slate-700">فهرست ساختگی است؛ انتخاب، مجوز یا ارسال واقعی نیست. پین‌ها فقط در مرورگر همین دستگاه ذخیره می‌شوند. متن دستی فاقد شناسه است و تکراری‌بودن آن قابل تشخیص نیست؛ امضاکننده مستقل است.</p>
-    <div className="mt-2 grid gap-2 sm:grid-cols-2"><label className="text-sm font-bold">نقش انتخاب<select className="mt-1 block min-h-[44px] w-full rounded-lg border bg-white p-2 font-normal" value={role} onChange={event => { setRole(event.currentTarget.value as typeof role); setNotice(''); }}><option value="sender">فرستنده</option><option value="recipient">گیرنده</option><option value="copy">رونوشت</option></select></label><label className="text-sm font-bold">جست‌وجوی نام، سمت یا واحد<input className="mt-1 block min-h-[44px] w-full rounded-lg border bg-white p-2 font-normal" value={query} maxLength={100} onChange={event => setQuery(event.currentTarget.value)} /></label>{role === 'copy' && <label className="text-sm font-bold">منظور رونوشت<select className="mt-1 block min-h-[44px] w-full rounded-lg border bg-white p-2 font-normal" value={purpose} onChange={event => setPurpose(event.currentTarget.value)}><option>جهت اطلاع</option><option>جهت اقدام</option><option>جهت استحضار</option><option value="">بدون توضیح</option></select></label>}</div>
+    <div className="mt-2 grid items-start gap-2 sm:grid-cols-2"><label className="text-sm font-bold">نقش انتخاب<select className="mt-1 block min-h-[44px] w-full rounded-lg border bg-white p-2 font-normal" value={role} onChange={event => { setRole(event.currentTarget.value as typeof role); setNotice(''); }}><option value="sender">فرستنده</option><option value="recipient">گیرنده</option><option value="copy">رونوشت</option></select></label>
+      <div ref={searchContainer} onKeyDown={event => { if (event.key !== 'Escape' || !resultsOpen) return; event.preventDefault(); event.stopPropagation(); pinDrag.cancel(); setResultsOpen(false); suppressFocusOpen.current = true; searchInput.current?.focus(); suppressFocusOpen.current = false; }}>
+        <label className="block text-sm font-bold">جست‌وجوی نام، سمت یا واحد<input ref={searchInput} className="mt-1 block min-h-[44px] w-full rounded-lg border bg-white p-2 font-normal" value={query} maxLength={100} aria-expanded={resultsOpen} aria-controls={resultsId} onFocus={() => { if (!suppressFocusOpen.current) setResultsOpen(true); }} onClick={() => setResultsOpen(true)} onChange={event => { setQuery(event.currentTarget.value); setResultsOpen(true); }} /></label>
+        <div id={resultsId} hidden={!resultsOpen} data-pin-scroll className="mt-1 max-h-72 overflow-y-auto rounded-lg border border-teal-200 bg-white p-2 shadow-sm" role="region" aria-label="پین‌ها و نتایج جست‌وجوی ساختگی">
+          {pinned.length > 0 && <div><p className="text-xs font-bold">پین‌شده‌ها</p><ul ref={pinDrag.listRef} className="mt-1 space-y-1">{pinned.map((person, index) => row(person, true, index))}</ul></div>}
+          {query.trim() && <div className="mt-2"><p className="text-xs font-bold">نتایج جست‌وجو</p>{matches.length ? <ul className="mt-1 space-y-1">{matches.map(person => row(person, false))}</ul> : <p className="mt-1 text-xs">مورد دیگری یافت نشد؛ پین‌شده‌ها در بخش بالا هستند.</p>}</div>}
+          {!query.trim() && !pinned.length && <p className="text-xs">برای انتخاب یا پین، نام، سمت یا واحد را جست‌وجو کنید.</p>}
+        </div>
+      </div>
+      {role === 'copy' && <label className="text-sm font-bold">منظور رونوشت (دلخواه)<input className="mt-1 block min-h-[44px] w-full rounded-lg border bg-white p-2 font-normal" value={purpose} maxLength={60} onChange={event => setPurpose(event.currentTarget.value)} /></label>}
+    </div>
     {selection.copies.length > 0 && <div className="mt-2"><p className="text-xs font-bold">رونوشت‌های انتخاب‌شده</p><ul className="mt-1 space-y-1">{selection.copies.map(entry => <li key={entry.id} className="flex items-center gap-2 rounded-lg border bg-white p-2 text-xs"><span className="min-w-0 flex-1 break-words">{entry.line}</span><button type="button" className={action} aria-label={`حذف رونوشت ${entry.line}`} onClick={() => { onRemoveCopy(entry); setNotice('رونوشت از فرم حذف شد.'); }}>حذف</button></li>)}</ul></div>}
-    {pinned.length > 0 && <div className="mt-2"><p className="text-xs font-bold">پین‌شده‌ها</p><ul ref={pinDrag.listRef} className="mt-1 space-y-1">{pinned.map((person, index) => row(person, true, index))}</ul></div>}
-    {query.trim() && <div className="mt-2"><p className="text-xs font-bold">نتایج جست‌وجو</p>{matches.length ? <ul className="mt-1 space-y-1">{matches.map(person => row(person, false))}</ul> : <p className="mt-1 text-xs">مورد دیگری یافت نشد؛ پین‌شده‌ها در بخش بالا هستند.</p>}</div>}
-    {!query.trim() && !pinned.length && <p className="mt-2 text-xs">برای انتخاب یا پین، نام، سمت یا واحد را جست‌وجو کنید.</p>}
     {storageError && <p role="status" className="mt-2 text-xs text-amber-800">ذخیره پین‌ها در مرورگر ممکن نشد؛ تغییرات فقط تا بستن این بخش باقی می‌مانند.</p>}{notice && <p role="status" className="mt-2 text-sm font-bold text-teal-900">{notice}</p>}
   </details>;
 }

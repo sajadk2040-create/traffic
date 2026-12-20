@@ -29,7 +29,7 @@ export function useDemoPinDrag(pins: string[], setPins: React.Dispatch<React.Set
     if (session.current) return;
     const row = handle.closest<HTMLElement>('[data-demo-pin]'), list = listRef.current;
     if (!row || !list) return;
-    const rect = row.getBoundingClientRect(), scrollBox = list.closest<HTMLElement>('dialog') ?? document.scrollingElement as HTMLElement | null;
+    const rect = row.getBoundingClientRect(), scrollBox = list.closest<HTMLElement>('[data-pin-scroll]') ?? list.closest<HTMLElement>('dialog') ?? document.scrollingElement as HTMLElement | null;
     const current: Session = { id, type, touchId, startX: x, startY: y, x, y, anchor: y + (scrollBox?.scrollTop ?? 0), offsetX: x - rect.left, offsetY: y - rect.top, active: false, ghost: null, timer: null, scrollTimer: null };
     session.current = current;
     const render = () => {
