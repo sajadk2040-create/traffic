@@ -5,11 +5,11 @@ export type InboxDemoItem = {
   id: string; kind: 'letter' | 'task'; title: string; reference: string; caseLabel: string;
   source: string; date: string; action: string; status: 'needs-action' | 'in-progress';
   sender: string; recipient: string; letterId: string | null; registrationNumber: string | null; registrationDate: string | null; referralDate: string;
-  read: string; signed: string; resource: { kind: 'letter'; subject: string; body: string; format?: 'text' | 'image'; draft?: boolean; cc?: string } | { kind: 'task'; stage: string; unit: string; result: string };
+  read: string; signed: string; resource: { kind: 'letter'; subject: string; body: string; format?: 'text' | 'image'; draft?: boolean; cc?: string; attachments?: { id: string; name: string; kind: 'file' | 'image' }[] } | { kind: 'task'; stage: string; unit: string; result: string };
 };
 const sampleStage = PROCUREMENT_STAGES.find(stage => stage.id === 'method')!;
 export const inboxDemoItems: InboxDemoItem[] = [
-  { id: 'letter-1', kind: 'letter', title: 'نامه فرضی درخواست بررسی خرید', reference: 'نمونه-۱۰۱', caseLabel: 'پرونده خرید خدمات فرضی', source: 'واحد درخواست‌کننده فرضی', date: '۱۴۰۴/۰۳/۱۱', action: 'مشاهده نامه فرضی', status: 'in-progress', sender: 'کارشناس نمونه الف · مسئول نمونه', recipient: 'کارمند نمونه ب · مدیر نمونه', letterId: '۱۲۳۴۵۶', registrationNumber: '۱۴۰۴/۵۶۵۴۶۷', registrationDate: '۱۴۰۴/۰۳/۱۰', referralDate: '۱۴۰۴/۰۳/۱۱', read: 'مشاهده نشده فرضی', signed: 'امضاشده فرضی؛ امضای واقعی وجود ندارد', resource: { kind: 'letter', subject: 'درخواست بررسی خرید خدمات', body: 'نامه ساختگی برای نمایش ارتباط نامه با پرونده؛ سند یا ارسال واقعی وجود ندارد.' } },
+  { id: 'letter-1', kind: 'letter', title: 'نامه فرضی درخواست بررسی خرید', reference: 'نمونه-۱۰۱', caseLabel: 'پرونده خرید خدمات فرضی', source: 'واحد درخواست‌کننده فرضی', date: '۱۴۰۴/۰۳/۱۱', action: 'مشاهده نامه فرضی', status: 'in-progress', sender: 'کارشناس نمونه الف · مسئول نمونه', recipient: 'کارمند نمونه ب · مدیر نمونه', letterId: '۱۲۳۴۵۶', registrationNumber: '۱۴۰۴/۵۶۵۴۶۷', registrationDate: '۱۴۰۴/۰۳/۱۰', referralDate: '۱۴۰۴/۰۳/۱۱', read: 'مشاهده نشده فرضی', signed: 'امضاشده فرضی؛ امضای واقعی وجود ندارد', resource: { kind: 'letter', subject: 'درخواست بررسی خرید خدمات', body: 'نامه ساختگی برای نمایش ارتباط نامه با پرونده؛ سند یا ارسال واقعی وجود ندارد.', attachments: [{ id: 'sample-pdf', name: 'گزارش فرضی.pdf', kind: 'file' }, { id: 'sample-picture', name: 'تصویر فرضی.jpg', kind: 'image' }] } },
   { id: 'letter-draft', kind: 'letter', title: 'پیش‌نویس فرضی درخواست', reference: 'نمونه-۱۰۲', caseLabel: 'پرونده فرضی', source: 'واحد نمونه', date: '۱۴۰۴/۰۳/۱۲', action: 'تکمیل پیش‌نویس فرضی', status: 'in-progress', sender: 'سمت نمونه الف', recipient: 'سمت نمونه ب', letterId: '۱۲۳۴۵۷', registrationNumber: null, registrationDate: null, referralDate: '—', read: 'ثبت مشاهده واقعی وجود ندارد', signed: 'امضانشده فرضی', resource: { kind: 'letter', subject: 'پیش‌نویس فرضی درخواست', body: 'متن ساختگی برای ویرایش نمونه.', format: 'text', draft: true, cc: '' } },
   { id: 'letter-image', kind: 'letter', title: 'نامه تصویری فرضی', reference: 'نمونه-۱۰۳', caseLabel: 'پرونده فرضی تصویری', source: 'واحد نمونه', date: '۱۴۰۴/۰۳/۱۳', action: 'مشاهده تصویر نمایشی', status: 'in-progress', sender: 'سمت نمونه پ', recipient: 'سمت نمونه ت', letterId: '۱۲۳۴۵۸', registrationNumber: null, registrationDate: null, referralDate: '—', read: 'ثبت مشاهده واقعی وجود ندارد', signed: 'امضانشده فرضی', resource: { kind: 'letter', subject: 'نامه تصویری فرضی', body: '', format: 'image', draft: true, cc: '' } },
   { id: 'task-1', kind: 'task', title: 'بررسی روش واگذاری فرضی', reference: 'نمونه-۱۰۱', caseLabel: 'پرونده خرید خدمات فرضی', source: 'واحد معاملات فرضی', date: '۱۴۰۴/۰۳/۱۱', action: 'بررسی انسانی فرضی', status: 'needs-action', sender: 'واحد درخواست‌کننده فرضی', recipient: 'مسئول معاملات فرضی', letterId: null, registrationNumber: null, registrationDate: null, referralDate: '۱۴۰۴/۰۳/۱۱', read: 'مشاهده نشده فرضی', signed: 'در این مرحله امضای واقعی وجود ندارد', resource: { kind: 'task', stage: sampleStage.title, unit: sampleStage.unit, result: sampleStage.result } },
@@ -47,4 +47,16 @@ export function filterInboxDemo(items: InboxDemoItem[], filter: InboxDemoFilter)
 export function editInboxDemoDraft(item: InboxDemoItem, change: { sender: string; recipient: string; subject: string; body: string; cc: string }): InboxDemoItem {
   if (item.resource.kind !== 'letter' || !item.resource.draft || item.registrationNumber !== null || !change.sender.trim() || !change.recipient.trim() || !change.subject.trim()) return item;
   return { ...item, title: change.subject.trim(), sender: change.sender.trim(), recipient: change.recipient.trim(), resource: { ...item.resource, subject: change.subject.trim(), body: item.resource.format === 'image' ? item.resource.body : change.body, cc: change.cc.trim() } };
+}
+
+/** UI-only sample metadata; never treats the image of a letter itself as an attachment. */
+export function inboxDemoIndicators(item: InboxDemoItem): { hasAttachments: boolean; hasImage: boolean; attachmentCount: number } {
+  if (item.resource.kind !== 'letter') return { hasAttachments: false, hasImage: false, attachmentCount: 0 };
+  const attachments = item.resource.attachments ?? [];
+  return { hasAttachments: attachments.length > 0, hasImage: item.resource.format === 'image' || attachments.some(file => file.kind === 'image'), attachmentCount: attachments.length };
+}
+export function inboxDemoCanOpenAttachments(items: InboxDemoItem[], selectedIds: string[]): boolean {
+  if (selectedIds.length !== 1) return false;
+  const item = items.find(row => row.id === selectedIds[0]);
+  return !!item && inboxDemoIndicators(item).hasAttachments;
 }
