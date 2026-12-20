@@ -1,13 +1,42 @@
-import { getSchema, type JSONContent } from '@tiptap/core';
+import { Extension, getSchema, type JSONContent } from '@tiptap/core';
+import type { Transaction } from '@tiptap/pm/state';
 import StarterKit from '@tiptap/starter-kit';
 import TextAlign from '@tiptap/extension-text-align';
 import { TextStyle, FontSize, Color } from '@tiptap/extension-text-style';
 import { TableKit } from '@tiptap/extension-table';
 
+export const DEMO_LINE_HEIGHTS = ['1', '1.15', '1.5', '2'] as const;
+export const DEMO_SYMBOLS = [
+  { label: 'نیم‌فاصله', text: '\u200c' }, { label: 'فاصله نشکن', text: '\u00a0' },
+  { label: 'گیومه باز', text: '«' }, { label: 'گیومه بسته', text: '»' },
+  { label: 'ویرگول فارسی', text: '،' }, { label: 'نقطه‌ویرگول فارسی', text: '؛' },
+  { label: 'علامت سؤال فارسی', text: '؟' }, { label: 'خط تیره بلند', text: '—' },
+  { label: 'درجه', text: '°' }, { label: 'درصد فارسی', text: '٪' },
+] as const;
+const allowedBlockValue = (key: 'demoLineHeight' | 'demoDirection', value: string | null) => value === null || (key === 'demoLineHeight' ? (DEMO_LINE_HEIGHTS as readonly string[]).includes(value) : ['rtl', 'ltr'].includes(value));
+const DemoParagraphFormat = Extension.create({
+  name: 'demoParagraphFormat',
+  addGlobalAttributes() { return [{ types: ['paragraph', 'heading'], attributes: {
+    demoLineHeight: { default: null, parseHTML: element => allowedBlockValue('demoLineHeight', element.style.lineHeight || null) ? element.style.lineHeight || null : null, renderHTML: attrs => attrs.demoLineHeight && allowedBlockValue('demoLineHeight', attrs.demoLineHeight) ? { style: `line-height: ${attrs.demoLineHeight}` } : {} },
+    demoDirection: { default: null, parseHTML: element => allowedBlockValue('demoDirection', element.getAttribute('dir')) ? element.getAttribute('dir') : null, renderHTML: attrs => attrs.demoDirection && allowedBlockValue('demoDirection', attrs.demoDirection) ? { dir: attrs.demoDirection } : {} },
+  } }]; },
+});
+/** Updates selected text blocks in one undoable transaction, within the sample schema. */
+export function setDemoBlockAttribute(tr: Transaction, key: 'demoLineHeight' | 'demoDirection', value: string | null): boolean {
+  if (!allowedBlockValue(key, value)) return false;
+  const { from, to, $from, empty } = tr.selection;
+  const positions = new Set<number>();
+  tr.doc.nodesBetween(from, to, (node, pos) => { if (node.type.name === 'paragraph' || node.type.name === 'heading') positions.add(pos); });
+  if (empty) for (let depth = $from.depth; depth > 0; depth--) { const node = $from.node(depth); if (node.type.name === 'paragraph' || node.type.name === 'heading') { positions.add($from.before(depth)); break; } }
+  let changed = false;
+  positions.forEach(pos => { const node = tr.doc.nodeAt(pos); if (node && node.attrs[key] !== value) { tr.setNodeMarkup(pos, undefined, { ...node.attrs, [key]: value }); changed = true; } });
+  return changed;
+}
+
 /** In-memory illustration only; not a security validator or production import format. */
 export const demoLetterExtensions = [
   StarterKit.configure({ link: false }), TextStyle, FontSize, Color,
-  TextAlign.configure({ types: ['heading', 'paragraph'] }),
+  DemoParagraphFormat, TextAlign.configure({ types: ['heading', 'paragraph'] }),
   TableKit.configure({ table: { resizable: false, renderWrapper: true } }),
 ];
 export const demoLetterSchema = () => getSchema(demoLetterExtensions);

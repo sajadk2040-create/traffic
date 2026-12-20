@@ -592,8 +592,9 @@ import { samplePurchaseSteps, moveSamplePurchase, sampleQuantity, samplePurchase
 import { normalizeInboxLayout, defaultInboxLayout, moveInboxColumn, previewInboxColumn, sortInboxItems, clampInboxWidth, INBOX_COLUMN_MIN_WIDTH, INBOX_COLUMN_MAX_WIDTH, INBOX_COLUMN_DEFAULT_WIDTH, INBOX_CHECKBOX_WIDTH, INBOX_ROW_NUMBER_WIDTH } from '${path.join(ROOT, 'src/sim/inboxTableLayout.ts')}';
 import { PROCESS_CATALOG_Z_INDEX, INBOX_DRAG_GHOST_Z_INDEX } from '${path.join(ROOT, 'src/utils/inboxLayers.ts')}';
 import { initialDemoReferrals, openDemoReferral, markDemoReferralUnread, demoInboxRowTone } from '${path.join(ROOT, 'src/sim/inboxReferralDemo.ts')}';
-import { demoLetterSchema, demoLetterDocumentFromText } from '${path.join(ROOT, 'src/components/letterEditorSchema.ts')}';
+import { demoLetterSchema, demoLetterDocumentFromText, setDemoBlockAttribute, DEMO_SYMBOLS } from '${path.join(ROOT, 'src/components/letterEditorSchema.ts')}';
 import { EditorState, TextSelection } from '${path.join(ROOT, 'node_modules/@tiptap/pm/state/index.ts')}';
+import { sinkListItem, liftListItem } from '${path.join(ROOT, 'node_modules/@tiptap/pm/schema-list/index.ts')}';
 import { history, undo, redo } from '${path.join(ROOT, 'node_modules/@tiptap/pm/history/index.ts')}';
 import { addRowAfter, addColumnAfter, deleteRow } from '${path.join(ROOT, 'node_modules/@tiptap/pm/tables/index.ts')}';
 import { inboxDemoItems, filterInboxDemo, inboxDemoDate, inboxDemoDateError, editInboxDemoDraft, inboxDemoIndicators, inboxDemoCanOpenAttachments, inboxDemoImageZoom } from '${path.join(ROOT, 'src/sim/unifiedInboxDemo.ts')}';
@@ -1472,6 +1473,40 @@ function memStore() {
   assert.equal(editInboxDemoDraft(draftLetter, { ...fakeEdit, sender: ' ' }), draftLetter);
   assert.equal(editInboxDemoDraft(imageLetter, fakeEdit).resource.body, '');
   const letterSchema = demoLetterSchema();
+  assert.equal(DEMO_SYMBOLS.find(symbol => symbol.label === 'نیم‌فاصله').text, '\u200c');
+  assert.equal(DEMO_SYMBOLS.find(symbol => symbol.label === 'فاصله نشکن').text, '\u00a0');
+  const blockDoc = letterSchema.nodeFromJSON(demoLetterDocumentFromText('اول\\nدوم'));
+  let blockState = EditorState.create({ doc: blockDoc, selection: TextSelection.create(blockDoc, 1, blockDoc.content.size - 1), plugins: [history()] });
+  let blockTransaction = blockState.tr;
+  assert.equal(setDemoBlockAttribute(blockTransaction, 'demoLineHeight', '1.5'), true);
+  blockState = blockState.apply(blockTransaction);
+  assert.equal(blockState.doc.child(0).attrs.demoLineHeight, '1.5');
+  assert.equal(blockState.doc.child(1).attrs.demoLineHeight, '1.5');
+  blockTransaction = blockState.tr;
+  assert.equal(setDemoBlockAttribute(blockTransaction, 'demoDirection', 'ltr'), true);
+  blockState = blockState.apply(blockTransaction);
+  assert.equal(letterSchema.nodeFromJSON(blockState.doc.toJSON()).child(0).attrs.demoDirection, 'ltr');
+  assert.equal(setDemoBlockAttribute(blockState.tr, 'demoLineHeight', 'unsafe-value'), false);
+  assert.equal(undo(blockState, transaction => { blockState = blockState.apply(transaction); }), true);
+  blockState.doc.check();
+  const oneLine = letterSchema.nodeFromJSON(demoLetterDocumentFromText('کاربر'));
+  let symbolState = EditorState.create({ doc: oneLine, selection: TextSelection.create(oneLine, 4), plugins: [history()] });
+  symbolState = symbolState.apply(symbolState.tr.insertText('\u200c'));
+  assert.equal(symbolState.doc.textContent.includes('\u200c'), true);
+  assert.equal(undo(symbolState, transaction => { symbolState = symbolState.apply(transaction); }), true);
+  assert.equal(symbolState.doc.textContent, 'کاربر');
+  const listDoc = letterSchema.nodeFromJSON({ type: 'doc', content: [{ type: 'bulletList', content: [
+    { type: 'listItem', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'یک' }] }] },
+    { type: 'listItem', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'دو' }] }] },
+  ] }] });
+  let secondListPos = -1, listItemsSeen = 0;
+  listDoc.descendants((node, pos) => { if (node.type.name === 'listItem' && ++listItemsSeen === 2) secondListPos = pos; });
+  let listState = EditorState.create({ doc: listDoc, selection: TextSelection.create(listDoc, secondListPos + 2) });
+  assert.equal(sinkListItem(letterSchema.nodes.listItem)(listState, transaction => { listState = listState.apply(transaction); }), true);
+  assert.equal(listState.doc.child(0).child(0).child(1).type.name, 'bulletList');
+  assert.equal(liftListItem(letterSchema.nodes.listItem)(listState, transaction => { listState = listState.apply(transaction); }), true);
+  assert.equal(listState.doc.child(0).childCount, 2);
+
   const tableCell = (kind, text) => ({ type: kind, content: [{ type: 'paragraph', content: text ? [{ type: 'text', text }] : [] }] });
   const tableDocument = { type: 'doc', content: [{ type: 'paragraph' }, { type: 'table', content: [
     { type: 'tableRow', content: [tableCell('tableHeader', 'عنوان'), tableCell('tableHeader', 'مقدار')] },
