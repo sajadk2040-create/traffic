@@ -592,7 +592,7 @@ import { samplePurchaseSteps, moveSamplePurchase, sampleQuantity, samplePurchase
 import { normalizeInboxLayout, defaultInboxLayout, moveInboxColumn, previewInboxColumn, sortInboxItems, clampInboxWidth, INBOX_COLUMN_MIN_WIDTH, INBOX_COLUMN_MAX_WIDTH, INBOX_COLUMN_DEFAULT_WIDTH, INBOX_CHECKBOX_WIDTH, INBOX_ROW_NUMBER_WIDTH } from '${path.join(ROOT, 'src/sim/inboxTableLayout.ts')}';
 import { PROCESS_CATALOG_Z_INDEX, INBOX_DRAG_GHOST_Z_INDEX } from '${path.join(ROOT, 'src/utils/inboxLayers.ts')}';
 import { initialDemoReferrals, openDemoReferral, markDemoReferralUnread, demoInboxRowTone } from '${path.join(ROOT, 'src/sim/inboxReferralDemo.ts')}';
-import { inboxDemoItems, filterInboxDemo, inboxDemoDate, inboxDemoDateError, editInboxDemoDraft, inboxDemoIndicators, inboxDemoCanOpenAttachments } from '${path.join(ROOT, 'src/sim/unifiedInboxDemo.ts')}';
+import { inboxDemoItems, filterInboxDemo, inboxDemoDate, inboxDemoDateError, editInboxDemoDraft, inboxDemoIndicators, inboxDemoCanOpenAttachments, inboxDemoImageZoom } from '${path.join(ROOT, 'src/sim/unifiedInboxDemo.ts')}';
 import { searchDemoDirectory } from '${path.join(ROOT, 'src/sim/workflowDirectoryDemo.ts')}';
 import { assignDemoGroup, removeDemoGroup, moveDemoGroup } from '${path.join(ROOT, 'src/sim/workflowGroupsDemo.ts')}';
 import { validateWorkflowDraft, renameDraftNode, configureDraftNode, editDraftEdge, reduceDraftHistory } from '${path.join(ROOT, 'src/sim/workflowBuilderDemo.ts')}';
@@ -1441,6 +1441,10 @@ function memStore() {
   assert.equal(filterInboxDemo(inboxDemoItems, { kind: 'letter', status: 'needs-action', query: '' }).length, 0);
   assert.equal(filterInboxDemo(inboxDemoItems, { kind: 'all', status: 'all', query: 'ناموجود' }).length, 0);
   assert.equal(inboxDemoItems.find(i => i.id === 'letter-1').reference, inboxDemoItems.find(i => i.id === 'task-1').reference);
+  assert.equal(inboxDemoImageZoom(50), 100);
+  assert.equal(inboxDemoImageZoom(126), 125);
+  assert.equal(inboxDemoImageZoom(250), 200);
+  assert.equal(inboxDemoImageZoom(NaN), 100);
   const indicatorLetter = inboxDemoItems.find(i => i.id === 'letter-1');
   const indicatorImage = inboxDemoItems.find(i => i.id === 'letter-image');
   const indicatorDraft = inboxDemoItems.find(i => i.id === 'letter-draft');

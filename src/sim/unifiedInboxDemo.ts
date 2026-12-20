@@ -60,3 +60,8 @@ export function inboxDemoCanOpenAttachments(items: InboxDemoItem[], selectedIds:
   const item = items.find(row => row.id === selectedIds[0]);
   return !!item && inboxDemoIndicators(item).hasAttachments;
 }
+
+/** Bounded sample image zoom, not a document renderer. */
+export function inboxDemoImageZoom(value: number): number {
+  return Number.isFinite(value) ? Math.min(200, Math.max(100, Math.round(value / 25) * 25)) : 100;
+}
