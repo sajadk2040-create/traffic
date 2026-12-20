@@ -1,3 +1,4 @@
+import { DEMO_LETTER_TEMPLATE } from '../sim/letterTemplateDemo';
 import React from 'react';
 import { DEMO_MARGIN_VALUES, demoPageDimensions, type DemoPageLayout } from '../sim/letterPageLayoutDemo';
 const fa = (value: number) => new Intl.NumberFormat('fa-IR').format(value);
@@ -15,7 +16,7 @@ export function LetterPagePreviewDemo({ layout, children }: { layout: DemoPageLa
   const { width, height } = demoPageDimensions(layout), pct = (mm: number) => `${mm / width * 100}%`;
   return <section className="mt-3" aria-label="پیش‌نمایش شماتیک صفحه نمونه"><p className="mb-2 text-xs leading-6 text-slate-600">نمای شماتیک {layout.size}؛ اندازه روی صفحه دقیق نیست و شکست صفحه، شماره صفحه، چاپ یا PDF واقعی تولید نمی‌کند.</p><div className="mx-auto w-full max-w-[650px]"><div className="flex w-full flex-col border border-slate-300 bg-white shadow-sm" style={{ aspectRatio: `${width} / ${height}`, paddingTop: pct(layout.margins.top), paddingRight: pct(layout.margins.right), paddingBottom: pct(layout.margins.bottom), paddingLeft: pct(layout.margins.left) }}>
     {layout.header && <header className="mb-3 whitespace-pre-wrap break-words border-b border-slate-200 pb-2 text-sm text-slate-600">{layout.header}</header>}
-    <div className="min-w-0 flex-1">{children}</div>
+    <div className="min-w-0 flex-1" style={{ fontFamily: `"${DEMO_LETTER_TEMPLATE.font}", Tahoma, sans-serif`, fontSize: `${DEMO_LETTER_TEMPLATE.bodyPt}pt` }}>{children}</div>
     {(layout.footer || layout.showPageNumber) && <footer className="mt-3 whitespace-pre-wrap break-words border-t border-slate-200 pt-2 text-sm text-slate-600">{layout.footer && <div>{layout.footer}</div>}{layout.showPageNumber && <div className="mt-1 text-xs">شماره صفحه در Word پس از صفحه‌بندی محاسبه می‌شود.</div>}</footer>}
   </div></div></section>;
 }

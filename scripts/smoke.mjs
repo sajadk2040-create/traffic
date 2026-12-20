@@ -609,6 +609,7 @@ import { history, undo, redo, closeHistory } from '${path.join(ROOT, 'node_modul
 import { addRowAfter, addColumnAfter, deleteRow, CellSelection, setCellAttr, toggleHeader, mergeCells } from '${path.join(ROOT, 'node_modules/@tiptap/pm/tables/index.ts')}';
 import { insertDemoInlineRecipient, replaceDemoRecipientQuery, DemoRecipientHistoryStep, applyDemoRecipientHistory } from '${path.join(ROOT, 'src/components/letterInlineRecipient.ts')}';
 import { demoAttachmentFileAllowed, searchDemoAttachmentLetters, addDemoAttachmentLetter, validDemoAttachments, DEMO_ATTACHMENT_MAX_SIZE } from '${path.join(ROOT, 'src/sim/letterAttachmentsDemo.ts')}';
+import { DEMO_LETTER_TEMPLATE, demoCopyHasHeading } from '${path.join(ROOT, 'src/sim/letterTemplateDemo.ts')}';
 import { demoInlineGuideVisibility } from '${path.join(ROOT, 'src/sim/letterInlineGuideDemo.ts')}';
 import { demoLetterIdentifier } from '${path.join(ROOT, 'src/sim/letterIdentifierDemo.ts')}';
 import { DEMO_REFERENCE_DOCUMENTS, detectDemoReferences, searchDemoReferences, validDemoReferenceIds } from '${path.join(ROOT, 'src/sim/letterReferencesDemo.ts')}';
@@ -1584,6 +1585,17 @@ function memStore() {
   const external = { key: 'external:1', kind: 'external', name: 'سازمان بیرونی نمونه', role: 'واحد فرضی' };
   const multiRecipients = [recA, recB, external];
   const address = demoRecipientAddressParagraphs(multiRecipients, '');
+  assert.equal(DEMO_LETTER_TEMPLATE.font, 'B Mitra');
+  assert.equal(DEMO_LETTER_TEMPLATE.bodyPt, 13.5);
+  assert.equal(DEMO_LETTER_TEMPLATE.addressPt, 14);
+  assert.equal(DEMO_LETTER_TEMPLATE.copyPt, 12);
+  assert.equal(demoCopyHasHeading('رونوشت: مثال'), true);
+  assert.equal(demoCopyHasHeading('شخص الف'), false);
+  assert.equal(address[0].attrs.demoSpaceBefore, '0px');
+  assert.equal(address[0].attrs.demoSpaceAfter, '0px');
+  assert.ok(address[0].content[0].marks.some(mark => mark.type === 'bold'));
+  assert.ok(address[0].content[0].marks.some(mark => mark.type === 'textStyle' && mark.attrs.fontFamily === 'B Mitra' && mark.attrs.fontSize === '14pt'));
+
   assert.equal(address[0].content[0].text, 'سرکار خانم ' + recA.name);
   assert.ok(address.some(block => block.content[0].text === 'جناب آقای ' + recB.name));
   assert.ok(address.some(block => block.content[0].text === external.name));
@@ -1774,6 +1786,18 @@ function memStore() {
   const roleInline = insertDemoInlineRecipient(EditorState.create({ doc: initialInlineDoc }).tr, demoRecipientFromContact(DEMO_LETTER_CONTACTS[2]), '');
   assert.equal(roleInline.doc.child(0).textContent, DEMO_LETTER_CONTACTS[2].name);
 
+  // DOCX declares the Persian font and complex-script sizes; the font is not embedded.
+  const addressDoc = letterSchema.nodeFromJSON({ type: 'doc', content: demoRecipientAddressParagraphs([recordedPerson], '') });
+  const addressWord = await makeDemoWordBlob(addressDoc);
+  const addressZip = unzipSync(new Uint8Array(await addressWord.blob.arrayBuffer()));
+  const addressXml = strFromU8(addressZip['word/document.xml']);
+  const defaultStylesXml = strFromU8(addressZip['word/styles.xml']);
+  assert.ok(addressXml.includes('w:cs="B Mitra"'));
+  assert.ok(addressXml.includes('<w:bCs'));
+  assert.ok(addressXml.includes('<w:szCs w:val="28"'));
+  assert.ok(defaultStylesXml.includes('w:cs="B Mitra"'));
+  assert.ok(defaultStylesXml.includes('<w:szCs w:val="27"'));
+  assert.ok(addressWord.warnings.some(warning => warning.includes('B Mitra')));
   const encoder = new TextEncoder();
   const plainInput = 'متن فارسی' + String.fromCodePoint(13, 10) + '<img src=x>' + String.fromCodePoint(13) + 'پایان';
   const decodedPlain = decodeDemoPlainText(encoder.encode(plainInput));

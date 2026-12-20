@@ -145,7 +145,7 @@ input[type='range'].studio-range::-moz-range-thumb {
 }
 
 /* Local fictional letter editor: readable RTL paragraphs and lists. */
-.letter-rich-content { overflow-wrap: anywhere; text-align: right; }
+.letter-rich-content { overflow-wrap: anywhere; text-align: right; font-family: "B Mitra", Tahoma, sans-serif; font-size: 13.5pt; }
 .letter-rich-content p { margin: 0 0 0.6em; }
 .letter-rich-content ul { list-style: disc; padding-inline-start: 1.5em; margin-block: 0.5em; }
 .letter-rich-content ol { list-style: decimal; padding-inline-start: 1.5em; margin-block: 0.5em; }

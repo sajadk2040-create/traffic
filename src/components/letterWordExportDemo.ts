@@ -1,3 +1,4 @@
+import { DEMO_FONT_NOTICE, DEMO_LETTER_TEMPLATE } from '../sim/letterTemplateDemo';
 import { demoLetterIdentifier } from '../sim/letterIdentifierDemo';
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model';
 import { TableMap } from '@tiptap/pm/tables';
@@ -42,8 +43,9 @@ function runsFor(block: ProseMirrorNode, warnings: Set<string>, prefix = '', hea
           if (typeof color === 'string' && /^#[0-9a-f]{6}$/i.test(color)) style.color = color.slice(1);
           else if (color) warnings.add('بعضی رنگ‌های متن قابل تبدیل نیستند.');
           if (typeof size === 'string' && /^\d{1,2}px$/.test(size) && Number.parseInt(size, 10) >= 8 && Number.parseInt(size, 10) <= 96) { style.size = Math.round(Number.parseInt(size, 10) * 1.5); style.sizeComplexScript = style.size; }
+          else if (typeof size === 'string' && /^(?:\d{1,2})(?:\.5)?pt$/.test(size) && Number.parseFloat(size) >= 6 && Number.parseFloat(size) <= 72) { style.size = Number.parseFloat(size) * 2; style.sizeComplexScript = style.size; }
           else if (size) warnings.add('بعضی اندازه‌های قلم قابل تبدیل نیستند.');
-          if (['Vazirmatn', 'Tahoma', 'Arial', 'Georgia'].includes(font)) style.font = font;
+          if (['B Mitra', 'Vazirmatn', 'Tahoma', 'Arial', 'Georgia'].includes(font)) style.font = font;
           else if (font) warnings.add('بعضی قلم‌ها قابل تبدیل نیستند.');
           break;
         }
@@ -311,7 +313,8 @@ export function createDemoWordDocument(doc: ProseMirrorNode, pageLayout?: unknow
   if (layout.footer) footerChildren.push(lineParagraph(layout.footer));
   if (layout.showPageNumber) footerChildren.push(new Paragraph({ alignment: AlignmentType.CENTER, bidirectional: true, children: [new TextRun({ text: 'صفحه ', rightToLeft: true }), new TextRun({ children: [PageNumber.CURRENT], rightToLeft: true })] }));
   const footers = footerChildren.length ? { default: new Footer({ children: footerChildren }) } : undefined;
-  return { document: new Document({ numbering: { config: numbering }, features: { updateFields: layout.showPageNumber }, sections: [{
+  warnings.add(DEMO_FONT_NOTICE);
+  return { document: new Document({ styles: { default: { document: { run: { font: DEMO_LETTER_TEMPLATE.font, size: DEMO_LETTER_TEMPLATE.bodyPt * 2, sizeComplexScript: DEMO_LETTER_TEMPLATE.bodyPt * 2 } } } }, numbering: { config: numbering }, features: { updateFields: layout.showPageNumber }, sections: [{
     properties: { page: { size: { width: mmToTwips(paper.width), height: mmToTwips(paper.height), orientation: layout.orientation === 'landscape' ? PageOrientation.LANDSCAPE : PageOrientation.PORTRAIT }, margin: {
       top: mmToTwips(layout.margins.top), right: mmToTwips(layout.margins.right), bottom: mmToTwips(layout.margins.bottom), left: mmToTwips(layout.margins.left),
       header: mmToTwips(Math.min(layout.margins.top / 2, 10)), footer: mmToTwips(Math.min(layout.margins.bottom / 2, 10)),

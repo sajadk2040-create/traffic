@@ -1,3 +1,4 @@
+import { DEMO_LETTER_TEMPLATE } from './letterTemplateDemo';
 import { DEMO_LETTER_CONTACTS, type DemoDirectorySelection, type DemoLetterContact } from './letterDirectoryDemo';
 /** Display snapshots only; none of these imply real identity or delivery. */
 export type DemoRecipient = { key: string; kind: 'directory' | 'external' | 'manual'; contactId?: string; name: string; role: string; salutation?: string };
@@ -33,5 +34,5 @@ export function moveDemoRecipientKeys(keys: string[], from: string, to: string):
 export function demoRecipientAddressParagraphs(recipients: DemoRecipient[], fallback: string) {
   return recipients.flatMap(person => [
     [person.salutation ?? fallback, person.name].filter(Boolean).join(' '), person.role,
-  ].filter(Boolean).map(text => ({ type: 'paragraph' as const, content: [{ type: 'text' as const, text }] })));
+  ].filter(Boolean).map(text => ({ type: 'paragraph' as const, attrs: { demoSpaceBefore: '0px', demoSpaceAfter: '0px' }, content: [{ type: 'text' as const, text, marks: [{ type: 'bold' as const }, { type: 'textStyle' as const, attrs: { fontFamily: DEMO_LETTER_TEMPLATE.font, fontSize: `${DEMO_LETTER_TEMPLATE.addressPt}pt` } }] }] })));
 }
