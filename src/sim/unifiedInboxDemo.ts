@@ -1,4 +1,5 @@
 import type { JSONContent } from '@tiptap/core';
+import { demoDirectorySelectionValid, emptyDemoDirectorySelection, type DemoDirectorySelection } from './letterDirectoryDemo';
 import { normalizeDemoLetterStructure, type DemoLetterStructure } from './letterStructureDemo';
 import { countDemoLetterImages } from './letterImageDemo';
 import { normalizeDemoPageLayout, demoPageLayoutKey, type DemoPageLayout } from './letterPageLayoutDemo';
@@ -9,7 +10,7 @@ export type InboxDemoItem = {
   id: string; kind: 'letter' | 'task'; title: string; reference: string; caseLabel: string;
   source: string; date: string; action: string; status: 'needs-action' | 'in-progress';
   sender: string; recipient: string; letterId: string | null; registrationNumber: string | null; registrationDate: string | null; referralDate: string;
-  read: string; signed: string; signatureDemo?: { state: 'signed' | 'awaiting-resign'; signerId: string; signerName: string; events: { type: 'edit' | 'resign'; actor: string; at: string; reason?: string; invalidated: boolean }[] }; resource: { kind: 'letter'; subject: string; body: string; richBody?: JSONContent; pageLayout?: DemoPageLayout; structure?: DemoLetterStructure; format?: 'text' | 'image'; draft?: boolean; cc?: string; attachments?: { id: string; name: string; kind: 'file' | 'image' }[] } | { kind: 'task'; stage: string; unit: string; result: string };
+  read: string; signed: string; signatureDemo?: { state: 'signed' | 'awaiting-resign'; signerId: string; signerName: string; events: { type: 'edit' | 'resign'; actor: string; at: string; reason?: string; invalidated: boolean }[] }; resource: { kind: 'letter'; subject: string; body: string; richBody?: JSONContent; pageLayout?: DemoPageLayout; structure?: DemoLetterStructure; directorySelection?: DemoDirectorySelection; format?: 'text' | 'image'; draft?: boolean; cc?: string; attachments?: { id: string; name: string; kind: 'file' | 'image' }[] } | { kind: 'task'; stage: string; unit: string; result: string };
 };
 const sampleStage = PROCUREMENT_STAGES.find(stage => stage.id === 'method')!;
 export const inboxDemoItems: InboxDemoItem[] = [
@@ -48,14 +49,14 @@ export function filterInboxDemo(items: InboxDemoItem[], filter: InboxDemoFilter)
 }
 
 /** Local draft edits only. Signed/registered samples remain unchanged. */
-export function editInboxDemoDraft(item: InboxDemoItem, change: { sender: string; recipient: string; subject: string; body: string; cc: string; richBody?: JSONContent; pageLayout?: DemoPageLayout; structure?: DemoLetterStructure }): InboxDemoItem {
-  if (item.resource.kind !== 'letter' || !item.resource.draft || item.registrationNumber !== null || !change.sender.trim() || !change.recipient.trim() || !change.subject.trim()) return item;
-  return { ...item, title: change.subject.trim(), sender: change.sender.trim(), recipient: change.recipient.trim(), resource: { ...item.resource, subject: change.subject.trim(), body: item.resource.format === 'image' ? item.resource.body : change.body, richBody: item.resource.format === 'image' ? item.resource.richBody : change.richBody, pageLayout: item.resource.format === 'image' ? item.resource.pageLayout : change.pageLayout ? normalizeDemoPageLayout(change.pageLayout) : item.resource.pageLayout, structure: item.resource.format === 'image' ? item.resource.structure : change.structure ? normalizeDemoLetterStructure(change.structure) : item.resource.structure, cc: change.cc.trim() } };
+export function editInboxDemoDraft(item: InboxDemoItem, change: { sender: string; recipient: string; subject: string; body: string; cc: string; richBody?: JSONContent; pageLayout?: DemoPageLayout; structure?: DemoLetterStructure; directorySelection?: DemoDirectorySelection }): InboxDemoItem {
+  if (item.resource.kind !== 'letter' || !item.resource.draft || item.registrationNumber !== null || !change.sender.trim() || !change.recipient.trim() || !change.subject.trim() || (change.directorySelection && !demoDirectorySelectionValid(change.directorySelection, change.sender, change.recipient, change.cc))) return item;
+  return { ...item, title: change.subject.trim(), sender: change.sender.trim(), recipient: change.recipient.trim(), resource: { ...item.resource, subject: change.subject.trim(), body: item.resource.format === 'image' ? item.resource.body : change.body, richBody: item.resource.format === 'image' ? item.resource.richBody : change.richBody, pageLayout: item.resource.format === 'image' ? item.resource.pageLayout : change.pageLayout ? normalizeDemoPageLayout(change.pageLayout) : item.resource.pageLayout, directorySelection: change.directorySelection ?? item.resource.directorySelection, structure: item.resource.format === 'image' ? item.resource.structure : change.structure ? normalizeDemoLetterStructure(change.structure) : item.resource.structure, cc: change.cc.trim() } };
 }
 
 export const DEMO_EDITOR_ACTOR = 'ویرایشگر نمونه';
 export const DEMO_SIGNER_ID = 'sample-signer';
-type DemoLetterChange = { sender: string; recipient: string; subject: string; body: string; cc: string; richBody?: JSONContent; pageLayout?: DemoPageLayout; structure?: DemoLetterStructure };
+type DemoLetterChange = { sender: string; recipient: string; subject: string; body: string; cc: string; richBody?: JSONContent; pageLayout?: DemoPageLayout; structure?: DemoLetterStructure; directorySelection?: DemoDirectorySelection };
 // Only strips ProseMirror's empty/default fields; meaningful marks and attributes remain.
 function comparableDocument(node: JSONContent): unknown {
   const attrs = Object.fromEntries(Object.entries(node.attrs ?? {}).filter(([, value]) => value !== null && value !== undefined));
@@ -67,11 +68,11 @@ function documentKey(body: string, richBody?: JSONContent): string {
 }
 /** Simulated audit only: no authority, persistent storage, real signature or old document snapshot. */
 export function editSignedInboxDemo(item: InboxDemoItem, change: DemoLetterChange, reason: string, at: string): InboxDemoItem {
-  if (item.resource.kind !== 'letter' || item.resource.format === 'image' || !item.signatureDemo || !change.sender.trim() || !change.recipient.trim() || !change.subject.trim() || !Number.isFinite(Date.parse(at))) return item;
+  if (item.resource.kind !== 'letter' || item.resource.format === 'image' || !item.signatureDemo || !change.sender.trim() || !change.recipient.trim() || !change.subject.trim() || !Number.isFinite(Date.parse(at)) || (change.directorySelection && !demoDirectorySelectionValid(change.directorySelection, change.sender, change.recipient, change.cc))) return item;
   const old = item.resource;
-  if (item.sender === change.sender.trim() && item.recipient === change.recipient.trim() && old.subject === change.subject.trim() && (old.cc ?? '') === change.cc.trim() && documentKey(old.body, old.richBody) === documentKey(change.body, change.richBody) && demoPageLayoutKey(old.pageLayout) === demoPageLayoutKey(change.pageLayout ?? old.pageLayout) && JSON.stringify(normalizeDemoLetterStructure(old.structure)) === JSON.stringify(normalizeDemoLetterStructure(change.structure ?? old.structure))) return item;
+  if (item.sender === change.sender.trim() && item.recipient === change.recipient.trim() && old.subject === change.subject.trim() && (old.cc ?? '') === change.cc.trim() && documentKey(old.body, old.richBody) === documentKey(change.body, change.richBody) && demoPageLayoutKey(old.pageLayout) === demoPageLayoutKey(change.pageLayout ?? old.pageLayout) && JSON.stringify(normalizeDemoLetterStructure(old.structure)) === JSON.stringify(normalizeDemoLetterStructure(change.structure ?? old.structure)) && JSON.stringify(change.directorySelection ?? old.directorySelection ?? emptyDemoDirectorySelection()) === JSON.stringify(old.directorySelection ?? emptyDemoDirectorySelection())) return item;
   const invalidated = item.signatureDemo.state === 'signed';
-  return { ...item, title: change.subject.trim(), sender: change.sender.trim(), recipient: change.recipient.trim(), signed: 'امضای فرضی لغو شده؛ در انتظار امضای مجدد', action: 'در انتظار امضای مجدد فرضی', signatureDemo: { ...item.signatureDemo, state: 'awaiting-resign', events: [...item.signatureDemo.events, { type: 'edit', actor: DEMO_EDITOR_ACTOR, at, ...(reason.trim() ? { reason: reason.trim().slice(0, 500) } : {}), invalidated }] }, resource: { ...old, subject: change.subject.trim(), body: change.body, richBody: change.richBody, pageLayout: normalizeDemoPageLayout(change.pageLayout ?? old.pageLayout), structure: change.structure ? normalizeDemoLetterStructure(change.structure) : old.structure, cc: change.cc.trim() } };
+  return { ...item, title: change.subject.trim(), sender: change.sender.trim(), recipient: change.recipient.trim(), signed: 'امضای فرضی لغو شده؛ در انتظار امضای مجدد', action: 'در انتظار امضای مجدد فرضی', signatureDemo: { ...item.signatureDemo, state: 'awaiting-resign', events: [...item.signatureDemo.events, { type: 'edit', actor: DEMO_EDITOR_ACTOR, at, ...(reason.trim() ? { reason: reason.trim().slice(0, 500) } : {}), invalidated }] }, resource: { ...old, subject: change.subject.trim(), body: change.body, richBody: change.richBody, pageLayout: normalizeDemoPageLayout(change.pageLayout ?? old.pageLayout), structure: change.structure ? normalizeDemoLetterStructure(change.structure) : old.structure, directorySelection: change.directorySelection ?? old.directorySelection, cc: change.cc.trim() } };
 }
 export function resignInboxDemo(item: InboxDemoItem, signerId: string, at: string): InboxDemoItem {
   const signature = item.signatureDemo;
