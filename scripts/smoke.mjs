@@ -1415,13 +1415,17 @@ function memStore() {
   const colDefault = defaultInboxLayout();
   assert.deepEqual(moveInboxColumn(colDefault, 'title', 'letterId').order.slice(0, 2), ['letterId', 'title']);
   assert.deepEqual(moveInboxColumn(colDefault, 'letterId', 'title').order.slice(0, 2), ['letterId', 'title']);
-  assert.equal(previewInboxColumn(colDefault, 'title', 'letterId', 110, 100), colDefault);
-  const previewLeft = previewInboxColumn(colDefault, 'title', 'letterId', 90, 100);
+  // RTL source 300..476; neighbor 124..300: one quarter overlap triggers preview.
+  assert.equal(previewInboxColumn(colDefault, 'title', 'letterId', 260, 436, 124, 300), colDefault);
+  const previewLeft = previewInboxColumn(colDefault, 'title', 'letterId', 256, 432, 124, 300);
   assert.deepEqual(previewLeft.order.slice(0, 2), ['letterId', 'title']);
   assert.deepEqual(colDefault.order.slice(0, 2), ['title', 'letterId']);
-  assert.equal(previewInboxColumn(previewLeft, 'title', 'letterId', 90, 100), previewLeft);
-  assert.deepEqual(previewInboxColumn(previewLeft, 'title', 'letterId', 110, 100).order, colDefault.order);
-  assert.equal(previewInboxColumn(colDefault, 'title', 'letterId', NaN, 100), colDefault);
+  assert.equal(previewInboxColumn(previewLeft, 'title', 'letterId', 90, 250, 300, 476), previewLeft);
+  assert.deepEqual(previewInboxColumn(previewLeft, 'title', 'letterId', 168, 344, 300, 476).order, colDefault.order);
+  assert.equal(previewInboxColumn(colDefault, 'title', 'letterId', NaN, 436, 124, 300), colDefault);
+  assert.deepEqual(previewInboxColumn(colDefault, 'title', 'letterId', 0, 100, 124, 300).order.slice(0, 2), ['letterId', 'title']);
+  assert.equal(previewInboxColumn(colDefault, 'title', 'letterId', 281, 481, 100, 300), colDefault);
+  assert.deepEqual(previewInboxColumn(colDefault, 'title', 'letterId', 250, 450, 100, 300).order.slice(0, 2), ['letterId', 'title']);
 
   assert.equal(sortInboxItems(inboxDemoItems, { column: 'letterId', direction: 'asc' })[0].letterId, '۱۲۳۴۵۶');
   assert.equal(sortInboxItems(inboxDemoItems, { column: 'letterId', direction: 'desc' })[0].letterId, '۱۲۳۴۵۸');

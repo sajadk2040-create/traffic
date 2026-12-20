@@ -26,12 +26,13 @@ export function moveInboxColumn(layout: InboxLayout, from: InboxColumn, to: Inbo
   const index = layout.order.indexOf(to), next = layout.order.filter(id => id !== from);
   next.splice(index, 0, from); return { ...layout, order: next };
 }
-/** A live RTL preview changes only after crossing the target column midpoint. */
-export function previewInboxColumn(layout: InboxLayout, from: InboxColumn, to: InboxColumn, pointerX: number, midpointX: number): InboxLayout {
+/** RTL overlap threshold is 25% of the narrower column; a fast pointer may cross it entirely. */
+export function previewInboxColumn(layout: InboxLayout, from: InboxColumn, to: InboxColumn, ghostLeft: number, ghostRight: number, targetLeft: number, targetRight: number): InboxLayout {
   const fromIndex = layout.order.indexOf(from), toIndex = layout.order.indexOf(to);
-  if (fromIndex < 0 || toIndex < 0 || fromIndex === toIndex || !Number.isFinite(pointerX) || !Number.isFinite(midpointX)) return layout;
-  if (fromIndex < toIndex ? pointerX >= midpointX : pointerX <= midpointX) return layout;
-  return moveInboxColumn(layout, from, to);
+  if (fromIndex < 0 || toIndex < 0 || fromIndex === toIndex || ![ghostLeft, ghostRight, targetLeft, targetRight].every(Number.isFinite) || ghostRight <= ghostLeft || targetRight <= targetLeft) return layout;
+  const threshold = Math.min(ghostRight - ghostLeft, targetRight - targetLeft) * 0.25;
+  const crossed = fromIndex < toIndex ? ghostLeft <= targetRight - threshold : ghostRight >= targetLeft + threshold;
+  return crossed ? moveInboxColumn(layout, from, to) : layout;
 }
 export type InboxSort = { column: InboxColumn; direction: 'asc' | 'desc' };
 const collator = new Intl.Collator('fa', { numeric: true, sensitivity: 'base' });
