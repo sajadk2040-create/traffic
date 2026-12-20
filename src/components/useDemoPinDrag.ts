@@ -3,7 +3,7 @@ import { previewDemoPinMove } from '../sim/letterDirectoryDemo';
 
 type Session = { id: string; type: 'mouse' | 'touch'; touchId: number; startX: number; startY: number; x: number; y: number; anchor: number; offsetX: number; offsetY: number; active: boolean; ghost: HTMLElement | null; timer: ReturnType<typeof setTimeout> | null; scrollTimer: ReturnType<typeof setInterval> | null };
 /** A local visual preview; storage is updated only after a successful drop. */
-export function useDemoPinDrag(pins: string[], setPins: React.Dispatch<React.SetStateAction<string[]>>, announce: (message: string) => void) {
+export function useDemoPinDrag(pins: string[], setPins: React.Dispatch<React.SetStateAction<string[]>>, announce: (message: string) => void, label = 'پین‌ها') {
   const listRef = useRef<HTMLUListElement>(null);
   const previewRef = useRef<string[] | null>(null);
   const [preview, setPreview] = useState<string[] | null>(null);
@@ -67,8 +67,8 @@ export function useDemoPinDrag(pins: string[], setPins: React.Dispatch<React.Set
       const order = previewRef.current, ghost = current.ghost;
       if (current.active && !unmount) {
         capture();
-        if (commit && order) { latest.current.setPins(order); latest.current.announce('ترتیب پین‌ها تغییر کرد و در مرورگر ذخیره می‌شود.'); }
-        else latest.current.announce('جابه‌جایی پین لغو شد.');
+        if (commit && order) { latest.current.setPins(order); latest.current.announce(`ترتیب ${label} تغییر کرد.`); }
+        else latest.current.announce(`جابه‌جایی ${label} لغو شد.`);
         previewRef.current = null; setPreview(null); setDragging(null);
       }
       if (ghost) {

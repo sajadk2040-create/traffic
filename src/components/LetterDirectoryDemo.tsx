@@ -1,9 +1,10 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
 import { useDemoPinDrag } from './useDemoPinDrag';
+import type { DemoRecipient } from '../sim/letterRecipientsDemo';
 import { appendDemoCopyRecipient, demoLetterContactSearch, DEMO_LETTER_CONTACTS, DEMO_PIN_STORAGE_KEY, normalizeDemoPins, moveDemoPin, type DemoDirectorySelection, type DemoLetterContact } from '../sim/letterDirectoryDemo';
 
-type Props = { onSender: (person: DemoLetterContact) => void; onRecipient: (person: DemoLetterContact) => void; selection: DemoDirectorySelection; cc: string; onRemoveCopy: (entry: { id: string; line: string }) => void; onCc: (value: string, entry: { id: string; line: string }) => void };
-export function LetterDirectoryDemo({ onSender, onRecipient, selection, cc, onCc, onRemoveCopy }: Props) {
+type Props = { onSender: (person: DemoLetterContact) => void; onRecipient: (person: DemoLetterContact) => void; selection: DemoDirectorySelection; recipients: DemoRecipient[]; cc: string; onRemoveCopy: (entry: { id: string; line: string }) => void; onCc: (value: string, entry: { id: string; line: string }) => void };
+export function LetterDirectoryDemo({ onSender, onRecipient, selection, recipients, cc, onCc, onRemoveCopy }: Props) {
   const [query, setQuery] = useState('');
   const [role, setRole] = useState<'sender' | 'recipient' | 'copy'>('recipient');
   const [purpose, setPurpose] = useState('جهت استحضار');
@@ -30,9 +31,10 @@ export function LetterDirectoryDemo({ onSender, onRecipient, selection, cc, onCc
   const pinned = displayedPins.flatMap(id => { const person = DEMO_LETTER_CONTACTS.find(candidate => candidate.id === id); return person ? [person] : []; });
   const action = 'min-h-[44px] rounded-lg border border-slate-300 bg-white px-2 text-xs font-bold text-slate-700 hover:bg-sky-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-700';
   const choose = (person: DemoLetterContact) => {
-    if ((role === 'sender' && (selection.recipientId === person.id || selection.copies.some(entry => entry.id === person.id))) || (role === 'recipient' && (selection.senderId === person.id || selection.copies.some(entry => entry.id === person.id))) || (role === 'copy' && (selection.senderId === person.id || selection.recipientId === person.id || selection.copies.some(entry => entry.id === person.id)))) {
+    if ((role === 'sender' && (recipients.some(entry => entry.contactId === person.id) || selection.copies.some(entry => entry.id === person.id))) || (role === 'recipient' && (selection.senderId === person.id || recipients.some(entry => entry.contactId === person.id) || selection.copies.some(entry => entry.id === person.id))) || (role === 'copy' && (selection.senderId === person.id || recipients.some(entry => entry.contactId === person.id) || selection.copies.some(entry => entry.id === person.id)))) {
       setNotice('این شخص یا سمت قبلاً در نقش دیگری انتخاب شده است؛ ابتدا انتخاب قبلی را تغییر دهید.'); return;
     }
+    if (role === 'recipient' && recipients.length >= 100) { setNotice('حداکثر ۱۰۰ گیرنده در نمونه مجاز است.'); return; }
     if (role === 'sender') onSender(person);
     else if (role === 'recipient') onRecipient(person);
     else {
@@ -48,7 +50,7 @@ export function LetterDirectoryDemo({ onSender, onRecipient, selection, cc, onCc
     <button type="button" aria-pressed={pinnedRow} aria-label={`${pinnedRow ? 'برداشتن پین' : 'پین کردن'} ${person.name}`} title={pinnedRow ? 'برداشتن پین' : 'پین کردن'} disabled={!!pinDrag.dragging} className={action} onClick={() => setPins(old => pinnedRow ? old.filter(id => id !== person.id) : [...old, person.id])}>{pinnedRow ? '★' : '☆'}</button>
   </li>;
   return <details onToggle={event => { if (!event.currentTarget.open) { pinDrag.cancel(); setResultsOpen(false); } }} className="rounded-xl border border-teal-200 bg-teal-50 p-3"><summary className="min-h-[44px] cursor-pointer font-bold text-teal-900">انتخاب از فهرست ساختگی اشخاص و سمت‌ها</summary>
-    <p className="text-xs leading-6 text-slate-700">فهرست ساختگی است؛ انتخاب، مجوز یا ارسال واقعی نیست. پین‌ها فقط در مرورگر همین دستگاه ذخیره می‌شوند. متن دستی فاقد شناسه است و تکراری‌بودن آن قابل تشخیص نیست؛ امضاکننده مستقل است.</p>
+    <p className="text-xs leading-6 text-slate-700">فهرست ساختگی است؛ انتخاب، مجوز یا ارسال واقعی نیست. پین‌ها فقط در مرورگر همین دستگاه ذخیره می‌شوند. مخاطب دستی فاقد شناسه است و تکراری‌بودن آن قابل تشخیص نیست؛ امضاکننده مستقل است.</p>
     <div className="mt-2 grid items-start gap-2 sm:grid-cols-2"><label className="text-sm font-bold">نقش انتخاب<select className="mt-1 block min-h-[44px] w-full rounded-lg border bg-white p-2 font-normal" value={role} onChange={event => { setRole(event.currentTarget.value as typeof role); setNotice(''); }}><option value="sender">فرستنده</option><option value="recipient">گیرنده</option><option value="copy">رونوشت</option></select></label>
       <div ref={searchContainer} onKeyDown={event => { if (event.key !== 'Escape' || !resultsOpen) return; event.preventDefault(); event.stopPropagation(); pinDrag.cancel(); setResultsOpen(false); suppressFocusOpen.current = true; searchInput.current?.focus(); suppressFocusOpen.current = false; }}>
         <label className="block text-sm font-bold">جست‌وجوی نام، سمت یا واحد<input ref={searchInput} className="mt-1 block min-h-[44px] w-full rounded-lg border bg-white p-2 font-normal" value={query} maxLength={100} aria-expanded={resultsOpen} aria-controls={resultsId} onFocus={() => { if (!suppressFocusOpen.current) setResultsOpen(true); }} onClick={() => setResultsOpen(true)} onChange={event => { setQuery(event.currentTarget.value); setResultsOpen(true); }} /></label>

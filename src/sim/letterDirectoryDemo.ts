@@ -47,7 +47,7 @@ export function demoDirectorySelectionValid(selection: DemoDirectorySelection, s
 }
 /** Preview only, based on partial rectangle overlap and movement direction. */
 export function previewDemoPinMove(pins: string[], from: string, ghost: { left: number; right: number; top: number; bottom: number }, targets: { id: string; left: number; right: number; top: number; bottom: number }[], direction: -1 | 1): string[] {
-  const current = normalizeDemoPins(pins), index = current.indexOf(from);
+  const current = [...pins], index = current.indexOf(from);
   if (index < 0 || ghost.bottom <= ghost.top || ghost.right <= ghost.left) return current;
   const candidates = targets.filter(target => {
     const targetIndex = current.indexOf(target.id);
@@ -61,5 +61,6 @@ export function previewDemoPinMove(pins: string[], from: string, ghost: { left: 
     const overlap = (r: typeof a) => Math.min(ghost.bottom, r.bottom) - Math.max(ghost.top, r.top);
     return overlap(b) - overlap(a);
   });
-  return moveDemoPin(current, from, candidates[0].id);
+  const result = [...current], start = result.indexOf(from), end = result.indexOf(candidates[0].id);
+  result.splice(start, 1); result.splice(end, 0, from); return result;
 }
