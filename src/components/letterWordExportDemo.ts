@@ -96,7 +96,7 @@ function isExportableTable(table: ProseMirrorNode): boolean {
       else for (let target = rowIndex; target < rowIndex + rowspan; target++) { coverage[target] += colspan; if (coverage[target] > 100) valid = false; }
       cell.forEach(block => {
         if (['paragraph', 'heading', 'image'].includes(block.type.name)) return;
-        if ((block.type.name === 'bulletList' || block.type.name === 'orderedList') && simpleListStyle(block)) return;
+        if ((block.type.name === 'bulletList' || block.type.name === 'orderedList') && supportedCellList(block)) return;
         valid = false;
       });
     });
@@ -107,7 +107,7 @@ function isExportableTable(table: ProseMirrorNode): boolean {
     return map.width > 0 && map.width <= 100 && map.height === table.childCount && !map.problems?.length && map.map.every(position => position > 0);
   } catch { return false; }
 }
-function makeWordTable(table: ProseMirrorNode, warnings: Set<string>, usablePageWidth: number, imageParagraph: (image: ProseMirrorNode, maxWidth: number) => Paragraph | null, listParagraphs: (list: ProseMirrorNode, header: boolean) => Paragraph[]): Table {
+function makeWordTable(table: ProseMirrorNode, warnings: Set<string>, usablePageWidth: number, imageParagraph: (image: ProseMirrorNode, maxWidth: number) => Paragraph | null, listParagraphs: (list: ProseMirrorNode, header: boolean, maxWidth: number, imageParagraph: (image: ProseMirrorNode, maxWidth: number) => Paragraph | null) => Paragraph[]): Table {
   const gridColumns = TableMap.get(table).width;
   warnings.add('عرض ستون‌های جدول و نقش عنوان خانه‌ها ممکن است در Word دقیقاً حفظ نشود.');
   const rows: TableRow[] = [];
@@ -124,13 +124,13 @@ function makeWordTable(table: ProseMirrorNode, warnings: Set<string>, usablePage
       const size = ownKey(borderSizes, borderName) ? borderSizes[borderName as keyof typeof borderSizes] : undefined;
       const border = size ? { style: BorderStyle.SINGLE, size, color: '94a3b8' } : undefined;
       const children: Paragraph[] = [];
+      const maxWidth = Math.max(1, Math.floor(usablePageWidth * cell.attrs.colspan / gridColumns - 12));
       cell.forEach(block => {
         if (block.type.name === 'image') {
           // Approximate the width available inside the cell, leaving room for Word's padding.
-          const maxWidth = Math.max(1, Math.floor(usablePageWidth * cell.attrs.colspan / gridColumns - 12));
           const rendered = imageParagraph(block, maxWidth);
           if (rendered) children.push(rendered);
-        } else if (block.type.name === 'bulletList' || block.type.name === 'orderedList') listParagraphs(block, isHeader).forEach(paragraph => children.push(paragraph));
+        } else if (block.type.name === 'bulletList' || block.type.name === 'orderedList') listParagraphs(block, isHeader, maxWidth, imageParagraph).forEach(paragraph => children.push(paragraph));
         else children.push(paragraphFor(block, warnings, '', isHeader));
       });
       if (!children.length) children.push(new Paragraph(''));
@@ -141,6 +141,21 @@ function makeWordTable(table: ProseMirrorNode, warnings: Set<string>, usablePage
   return new Table({ rows, visuallyRightToLeft: true, width: { size: 100, type: WidthType.PERCENTAGE } });
 }
 const bulletSymbols = { disc: '•', circle: '○', square: '▪' } as const;
+/** Limit nested traversal and reject structures whose content we cannot preserve here. */
+function supportedCellList(list: ProseMirrorNode, depth = 0, budget = { count: 0 }): boolean {
+  if (depth > 8 || !['bulletList', 'orderedList'].includes(list.type.name) || !list.childCount) return false;
+  let valid = true;
+  list.forEach(item => {
+    if (item.type.name !== 'listItem' || !item.childCount || item.child(0).type.name !== 'paragraph') { valid = false; return; }
+    item.forEach(block => {
+      if (++budget.count > 10000) { valid = false; return; }
+      if (['paragraph', 'heading', 'image'].includes(block.type.name)) return;
+      if (['bulletList', 'orderedList'].includes(block.type.name) && supportedCellList(block, depth + 1, budget)) return;
+      valid = false;
+    });
+  });
+  return valid;
+}
 /** Restrict automatic numbering to flat items and styles we can represent honestly. */
 function simpleListStyle(list: ProseMirrorNode): { format: typeof LevelFormat.BULLET | typeof LevelFormat.DECIMAL | typeof LevelFormat.LOWER_LETTER; text: string; start: number } | null {
   if (!list.childCount) return null;
@@ -201,6 +216,29 @@ export function createDemoWordDocument(doc: ProseMirrorNode, pageLayout?: unknow
     list.forEach(item => result.push(paragraphFor(item.child(0), warnings, '', header, { reference, level: 0 })));
     return result;
   };
+  const cellListParagraphs = (list: ProseMirrorNode, header: boolean, maxWidth: number, renderImage: (image: ProseMirrorNode, maxWidth: number) => Paragraph | null): Paragraph[] => {
+    if (simpleListStyle(list)) return listParagraphs(list, header);
+    warnings.add('فهرست پیچیده یا شماره‌گذاری فارسی داخل جدول به بندهای متنی تبدیل می‌شود؛ سطح‌بندی و شماره‌گذاری خودکار Word حفظ نمی‌شود.');
+    const result: Paragraph[] = [];
+    const flatten = (current: ProseMirrorNode, depth: number) => {
+      let index = Number.isSafeInteger(current.attrs.start) && current.attrs.start >= 0 ? current.attrs.start : 1;
+      current.forEach(item => {
+        let first = true;
+        item.forEach(block => {
+          if (block.type.name === 'paragraph' || block.type.name === 'heading') {
+            const prefix = '\u2003'.repeat(depth) + (first ? fallbackListPrefix(current, index) : '\u2003');
+            result.push(paragraphFor(block, warnings, prefix, header));
+          } else if (block.type.name === 'image') {
+            const rendered = renderImage(block, maxWidth); if (rendered) result.push(rendered);
+          } else if (block.type.name === 'bulletList' || block.type.name === 'orderedList') flatten(block, depth + 1);
+          first = false;
+        });
+        index++;
+      });
+    };
+    flatten(list, 0);
+    return result;
+  };
   const visit = (node: ProseMirrorNode, prefix = '') => {
     if (node.type.name === 'paragraph' || node.type.name === 'heading') { paragraphs.push(paragraphFor(node, warnings, prefix)); return; }
     if (node.type.name === 'image') {
@@ -227,7 +265,7 @@ export function createDemoWordDocument(doc: ProseMirrorNode, pageLayout?: unknow
           const widthMm = demoPageDimensions(layout).width - layout.margins.left - layout.margins.right;
           const table = makeWordTable(node, warnings, widthMm * 96 / 25.4, (image, maxWidth) => {
             const rendered = imageParagraph(image, maxWidth); if (rendered) tableImages++; return rendered;
-          }, listParagraphs);
+          }, cellListParagraphs);
           paragraphs.push(table); exportedImages += tableImages; return;
         } catch { numbering.length = numberingCheckpoint; /* Fall back without losing text or under-reporting images. */ }
       }

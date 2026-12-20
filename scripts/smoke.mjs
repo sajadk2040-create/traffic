@@ -2087,15 +2087,37 @@ function memStore() {
   assert.equal(Object.keys(inCellZip).filter(name => name.startsWith('word/media/') && !name.endsWith('/')).length, 1);
   const complexCellList = letterSchema.nodeFromJSON({ type: 'doc', content: [{ type: 'table', content: [{ type: 'tableRow', content: [{ type: 'tableCell', content: [
     { type: 'paragraph', content: [{ type: 'text', text: 'متن خانه پیچیده' }] },
-    { type: 'bulletList', content: [{ type: 'listItem', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'والد خانه' }] }, { type: 'bulletList', content: [listItem('فرزند خانه')] }] }] },
+    { type: 'bulletList', content: [{ type: 'listItem', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'والد خانه' }] }, { type: 'orderedList', attrs: { start: 12, demoListStyle: 'persian' }, content: [{ type: 'listItem', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'فرزند خانه' }] }, { type: 'image', attrs: { src: pngUri, alt: 'تصویر فرزند خانه' } }] }] }] }] },
     { type: 'image', attrs: { src: pngUri, alt: 'تصویر خانه پیچیده' } },
   ] }] }] }] }); complexCellList.check();
   const complexCellWord = await makeDemoWordBlob(complexCellList);
   const complexCellZip = unzipSync(new Uint8Array(await complexCellWord.blob.arrayBuffer()));
   const complexCellXml = strFromU8(complexCellZip['word/document.xml']);
-  assert.ok(complexCellWord.warnings.some(w => w.includes('جدول پیچیده')) && complexCellWord.warnings.some(w => w.includes('برخی تصاویر')));
-  assert.ok(!complexCellXml.includes('<w:tbl>') && complexCellXml.includes('والد خانه') && complexCellXml.includes('فرزند خانه'));
-  assert.equal(Object.keys(complexCellZip).filter(name => name.startsWith('word/media/') && !name.endsWith('/')).length, 0);
+  assert.ok(complexCellWord.warnings.some(w => w.includes('فهرست پیچیده') && w.includes('بندهای متنی')));
+  assert.ok(!complexCellWord.warnings.some(w => w.includes('جدول پیچیده') || w.includes('برخی تصاویر')));
+  assert.ok(complexCellXml.includes('<w:tbl>') && complexCellXml.includes('والد خانه') && complexCellXml.includes('فرزند خانه'));
+  assert.ok(complexCellXml.includes('۱۲. ') && complexCellXml.includes(String.fromCodePoint(0x2003)));
+  assert.ok(complexCellXml.includes('تصویر فرزند خانه') && complexCellXml.includes('تصویر خانه پیچیده'));
+  assert.ok(complexCellXml.indexOf('والد خانه') < complexCellXml.indexOf('فرزند خانه') && complexCellXml.indexOf('فرزند خانه') < complexCellXml.indexOf('تصویر فرزند خانه') && complexCellXml.indexOf('تصویر فرزند خانه') < complexCellXml.indexOf('تصویر خانه پیچیده'));
+  assert.ok(!complexCellXml.includes('w:numPr'));
+  assert.equal(Array.from(complexCellXml.matchAll(new RegExp('<w:drawing>', 'g'))).length, 2);
+  assert.equal(Object.keys(complexCellZip).filter(name => name.startsWith('word/media/') && !name.endsWith('/')).length, 1);
+  const persianCellList = letterSchema.nodeFromJSON({ type: 'doc', content: [{ type: 'table', content: [{ type: 'tableRow', content: [{ type: 'tableCell', content: [{ type: 'orderedList', attrs: { start: 10, demoListStyle: 'persian' }, content: [listItem('ده'), listItem('یازده')] }] }] }] }] });
+  persianCellList.check();
+  const persianCellWord = await makeDemoWordBlob(persianCellList);
+  const persianCellXml = strFromU8(unzipSync(new Uint8Array(await persianCellWord.blob.arrayBuffer()))['word/document.xml']);
+  assert.ok(persianCellXml.includes('<w:tbl>') && persianCellXml.includes('۱۰. ') && persianCellXml.includes('۱۱. '));
+  assert.ok(persianCellWord.warnings.some(w => w.includes('شماره‌گذاری فارسی')) && !persianCellXml.includes('w:numPr'));
+  let deepList = { type: 'bulletList', content: [listItem('ژرف‌ترین')] };
+  for (let depth = 0; depth < 9; depth++) deepList = { type: 'bulletList', content: [{ type: 'listItem', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'سطح' + depth }] }, deepList] }] };
+  const deepTable = letterSchema.nodeFromJSON({ type: 'doc', content: [{ type: 'table', content: [{ type: 'tableRow', content: [{ type: 'tableCell', content: [deepList, { type: 'image', attrs: { src: pngUri, alt: 'تصویر جدول بیش‌ازحد عمیق' } }] }] }] }] });
+  deepTable.check();
+  const deepWord = await makeDemoWordBlob(deepTable);
+  const deepZip = unzipSync(new Uint8Array(await deepWord.blob.arrayBuffer()));
+  const deepXml = strFromU8(deepZip['word/document.xml']);
+  assert.ok(deepWord.warnings.some(w => w.includes('جدول پیچیده')) && deepWord.warnings.some(w => w.includes('برخی تصاویر')));
+  assert.ok(!deepXml.includes('<w:tbl>') && deepXml.includes('ژرف‌ترین'));
+  assert.equal(Object.keys(deepZip).filter(name => name.startsWith('word/media/') && !name.endsWith('/')).length, 0);
 
 
 
