@@ -1611,6 +1611,25 @@ function memStore() {
   fontDoc.check();
   assert.equal(fontDoc.child(0).child(0).marks[0].attrs.fontFamily, 'Tahoma');
   assert.ok(letterSchema.marks.textStyle.spec.toDOM(fontDoc.child(0).child(0).marks[0])[1].style.includes('font-family: Tahoma'));
+  const marksDoc = letterSchema.nodeFromJSON(demoLetterDocumentFromText('آزمایش متن'));
+  let marksState = EditorState.create({ doc: marksDoc, selection: TextSelection.create(marksDoc, 1, 7), plugins: [history()] });
+  marksState = marksState.apply(marksState.tr.addMark(1, 7, letterSchema.marks.strike.create()).addMark(1, 7, letterSchema.marks.highlight.create({ color: '#fef08a' })).addMark(1, 7, letterSchema.marks.subscript.create()));
+  const selectedMarks = marksState.doc.child(0).child(0).marks;
+  assert.deepEqual(selectedMarks.map(mark => mark.type.name).sort(), ['highlight', 'strike', 'subscript']);
+  const markRoundtrip = letterSchema.nodeFromJSON(marksState.doc.toJSON()); markRoundtrip.check();
+  assert.equal(markRoundtrip.child(0).child(0).marks.find(mark => mark.type.name === 'highlight').attrs.color, '#fef08a');
+  const highlightDom = letterSchema.marks.highlight.spec.toDOM(markRoundtrip.child(0).child(0).marks.find(mark => mark.type.name === 'highlight'));
+  assert.equal(highlightDom[0], 'mark'); assert.ok(highlightDom[1].style.includes('#fef08a'));
+  marksState = marksState.apply(closeHistory(marksState.tr));
+  marksState = marksState.apply(marksState.tr.addMark(1, 7, letterSchema.marks.superscript.create()));
+  assert.ok(marksState.doc.child(0).child(0).marks.some(mark => mark.type.name === 'superscript'));
+  assert.ok(!marksState.doc.child(0).child(0).marks.some(mark => mark.type.name === 'subscript'));
+  assert.equal(undo(marksState, transaction => { marksState = marksState.apply(transaction); }), true);
+  assert.ok(marksState.doc.child(0).child(0).marks.some(mark => mark.type.name === 'subscript'));
+  assert.ok(!marksState.doc.child(0).child(0).marks.some(mark => mark.type.name === 'superscript'));
+  assert.equal(redo(marksState, transaction => { marksState = marksState.apply(transaction); }), true);
+  assert.ok(marksState.doc.child(0).child(0).marks.some(mark => mark.type.name === 'superscript'));
+
 
 
   const tableCell = (kind, text) => ({ type: kind, content: [{ type: 'paragraph', content: text ? [{ type: 'text', text }] : [] }] });

@@ -13,7 +13,10 @@
   "dependencies": {
     "@fontsource/vazirmatn": "^5.1.1",
     "@tiptap/core": "^3.35.3",
+    "@tiptap/extension-highlight": "^3.35.3",
     "@tiptap/extension-image": "^3.35.3",
+    "@tiptap/extension-subscript": "^3.35.3",
+    "@tiptap/extension-superscript": "^3.35.3",
     "@tiptap/extension-table": "^3.35.3",
     "@tiptap/extension-text-align": "^3.35.3",
     "@tiptap/extension-text-style": "^3.35.3",

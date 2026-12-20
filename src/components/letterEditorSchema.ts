@@ -5,6 +5,9 @@ import TextAlign from '@tiptap/extension-text-align';
 import { TextStyle, FontSize, FontFamily, Color } from '@tiptap/extension-text-style';
 import { TableKit } from '@tiptap/extension-table';
 import { Image } from '@tiptap/extension-image';
+import { Highlight } from '@tiptap/extension-highlight';
+import { Subscript } from '@tiptap/extension-subscript';
+import { Superscript } from '@tiptap/extension-superscript';
 import { demoImageDataUrlAllowed } from '../sim/letterImageDemo';
 
 export const DEMO_LINE_HEIGHTS = ['1', '1.15', '1.5', '2'] as const;
@@ -70,6 +73,7 @@ const DemoLocalImage = Image.extend({
 /** In-memory illustration only; not a security validator or production import format. */
 export const demoLetterExtensions = [
   StarterKit.configure({ link: false }), TextStyle, FontSize, FontFamily, Color,
+  Highlight.configure({ multicolor: true }), Subscript.extend({ excludes: 'superscript' }), Superscript.extend({ excludes: 'subscript' }),
   DemoParagraphFormat, DemoListFormatting, TextAlign.configure({ types: ['heading', 'paragraph'] }),
   TableKit.configure({ table: { resizable: false, renderWrapper: true } }), DemoCellFormatting, DemoLocalImage,
 ];
