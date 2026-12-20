@@ -4,7 +4,7 @@ import type { Editor } from '@tiptap/react';
 import { closeHistory } from '@tiptap/pm/history';
 import { searchDemoInlineLetters, type DemoInlineReference } from '../sim/letterInlineReferenceDemo';
 import type { InboxDemoItem } from '../sim/unifiedInboxDemo';
-import { demoInlineReferenceMatches, detachDemoInlineReference, insertDemoInlineReference } from './letterInlineReference';
+import { demoInlineReferenceMatches, detachDemoInlineReference, insertDemoInlineReference, reattachDemoInlineReference } from './letterInlineReference';
 
 type Candidate = { from: number; to: number; query: string; items: ReturnType<typeof searchDemoInlineLetters>; active: number; left: number; top: number };
 export type InlineReferenceController = { refresh: (editor: Editor) => void; key: (editor: Editor, event: KeyboardEvent) => boolean; close: () => void };
@@ -49,12 +49,21 @@ export function EditorInlineReferences({ editor, controller, container, items, c
     },
   };
   useEffect(() => { const outside = (event: PointerEvent) => { if (!popup.current?.contains(event.target as Node)) set(null); }; document.addEventListener('pointerdown', outside, true); return () => { document.removeEventListener('pointerdown', outside, true); controller.current = null; }; }, [controller]);
+  const reattach = (ref: DemoInlineReference) => {
+    if (!editor || editor.isDestroyed) return;
+    try {
+      editor.view.dispatch(reattachDemoInlineReference(editor.state.tr, ref));
+      editor.view.dispatch(closeHistory(editor.state.tr));
+      setNotice('اتصال همان نامه به شماره انتخاب‌شده بازگردانده شد؛ برای ثبت، فرم را ذخیره کنید.');
+      editor.commands.focus();
+    } catch { setNotice(`ابتدا شماره ${ref.number} را دقیقاً در متن انتخاب کنید؛ شماره نباید به نامه دیگری متصل باشد.`); }
+  };
   const detach = (ref: DemoInlineReference) => {
     if (!editor || !window.confirm('اتصال این شماره برداشته شود؟ متن باقی می‌ماند.')) return;
     editor.view.dispatch(detachDemoInlineReference(editor.state.tr, ref)); editor.view.dispatch(closeHistory(editor.state.tr)); setNotice('اتصال برداشته شد؛ متن حذف نشد.');
   };
   return <>{value && editor && container.current && createPortal(<div ref={popup} role="listbox" aria-label="پیشنهاد نامه فرضی" style={{ left: value.left, top: value.top }} className="absolute z-30 max-h-56 w-[min(25rem,90%)] overflow-y-auto rounded-lg border border-slate-200 bg-white p-1 shadow-lg">{value.items.map(({ item, number }, index) => <button type="button" role="option" aria-selected={index === value.active} tabIndex={-1} key={item.id} className={`block min-h-[44px] w-full rounded px-2 text-right text-sm ${index === value.active ? 'bg-sky-100' : 'hover:bg-slate-50'}`} onMouseDown={event => event.preventDefault()} onMouseEnter={() => set({ ...value, active: index })} onClick={() => choose(editor, index)}><strong>{number} · {item.resource.kind === 'letter' ? item.resource.subject : item.title}</strong><span className="block text-xs text-slate-600">فرستنده: {item.sender} · تاریخ: {item.registrationDate ?? item.date} · شناسه: {item.letterId ?? '—'} · ثبت: {item.registrationNumber ?? '—'}</span></button>)}</div>, container.current)}
     {notice && <p role="status" className="px-4 text-xs text-slate-700">{notice}</p>}
-    {references.length > 0 && <div className="mt-3 rounded-lg border border-slate-200 p-2 text-xs"><p className="font-bold">شماره‌های متصل فرضی</p><ul>{references.map(ref => { const item = items.find(row => row.id === ref.targetId && row.resource.kind === 'letter'); const valid = !!editor && demoInlineReferenceMatches(editor.state.doc, ref); return <li key={ref.occurrenceId} className="mt-1 rounded bg-slate-50 p-2"><span>{ref.number} · {item?.title ?? 'نامه در دسترس نیست'}</span>{!valid && <p role="alert" className="text-amber-900">متن شماره تغییر کرده یا حذف شده است؛ اتصال خودکار تغییر نکرده است. متن را بازگردانید یا اتصال را بردارید.</p>}<div className="flex gap-2">{valid && item && <button type="button" className="min-h-[44px] underline" onClick={() => onOpen(item.id)}>باز کردن نامه فرضی</button>}<button type="button" className="min-h-[44px] underline" onClick={() => detach(ref)}>حذف اتصال، بدون حذف متن</button></div></li>; })}</ul></div>}
+    {references.length > 0 && <div className="mt-3 rounded-lg border border-slate-200 p-2 text-xs"><p className="font-bold">شماره‌های متصل فرضی</p><ul>{references.map(ref => { const item = items.find(row => row.id === ref.targetId && row.resource.kind === 'letter'); const valid = !!editor && demoInlineReferenceMatches(editor.state.doc, ref); return <li key={ref.occurrenceId} className="mt-1 rounded bg-slate-50 p-2"><span>{ref.number} · {item?.title ?? 'نامه در دسترس نیست'}</span>{!valid && <p role="alert" className="text-amber-900">متن شماره تغییر کرده یا حذف شده است؛ اتصال خودکار تغییر نکرده است. شماره اصلی را در متن انتخاب و اتصال را بازگردانید، یا اتصال را بردارید.</p>}<div className="flex flex-wrap gap-2">{!valid && item && <button type="button" className="min-h-[44px] underline" onMouseDown={event => event.preventDefault()} onClick={() => reattach(ref)}>بازگرداندن اتصال به شماره انتخاب‌شده</button>}{valid && item && <button type="button" className="min-h-[44px] underline" onClick={() => onOpen(item.id)}>باز کردن نامه فرضی</button>}<button type="button" className="min-h-[44px] underline" onClick={() => detach(ref)}>حذف اتصال، بدون حذف متن</button></div></li>; })}</ul></div>}
   </>;
 }

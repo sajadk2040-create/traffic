@@ -608,7 +608,7 @@ import { sinkListItem, liftListItem } from '${path.join(ROOT, 'node_modules/@tip
 import { history, undo, redo, closeHistory } from '${path.join(ROOT, 'node_modules/@tiptap/pm/history/index.ts')}';
 import { addRowAfter, addColumnAfter, deleteRow, CellSelection, setCellAttr, toggleHeader, mergeCells } from '${path.join(ROOT, 'node_modules/@tiptap/pm/tables/index.ts')}';
 import { insertDemoInlineRecipient, replaceDemoRecipientQuery, DemoRecipientHistoryStep, applyDemoRecipientHistory } from '${path.join(ROOT, 'src/components/letterInlineRecipient.ts')}';
-import { DemoInlineReferenceStep, applyDemoInlineReferenceHistory, insertDemoInlineReference, detachDemoInlineReference, demoInlineReferenceMatches, demoInlineReferenceRanges } from '${path.join(ROOT, 'src/components/letterInlineReference.ts')}';
+import { DemoInlineReferenceStep, applyDemoInlineReferenceHistory, insertDemoInlineReference, detachDemoInlineReference, reattachDemoInlineReference, demoInlineReferenceMatches, demoInlineReferenceRanges } from '${path.join(ROOT, 'src/components/letterInlineReference.ts')}';
 import { searchDemoInlineLetters, validDemoInlineReferences } from '${path.join(ROOT, 'src/sim/letterInlineReferenceDemo.ts')}';
 import { demoAttachmentFileAllowed, searchDemoAttachmentLetters, addDemoAttachmentLetter, validDemoAttachments, DEMO_ATTACHMENT_MAX_SIZE } from '${path.join(ROOT, 'src/sim/letterAttachmentsDemo.ts')}';
 import { probeDemoLocalMitra } from '${path.join(ROOT, 'src/components/letterLocalFont.ts')}';
@@ -1833,6 +1833,16 @@ function memStore() {
   assert.equal(refs.length, 0); assert.ok(refState.doc.textContent.includes('9999'));
   undo(refState, applyRef); assert.equal(refs.length, 1); assert.equal(demoInlineReferenceMatches(refState.doc, ref), false);
   assert.throws(() => insertDemoInlineReference(refState.tr, start, start + 4, 'bad', ref));
+  assert.throws(() => reattachDemoInlineReference(refState.tr.setSelection(TextSelection.create(refState.doc, start, start + 4)), ref));
+  applyRef(refState.tr.insertText('123456', start, start + 4)); applyRef(closeHistory(refState.tr));
+  const selectedRef = refState.tr.setSelection(TextSelection.create(refState.doc, start, start + 6));
+  applyRef(reattachDemoInlineReference(selectedRef, ref)); applyRef(closeHistory(refState.tr));
+  assert.ok(demoInlineReferenceMatches(refState.doc, ref)); assert.equal(refs[0].targetId, 'letter-1');
+  undo(refState, applyRef); assert.equal(demoInlineReferenceMatches(refState.doc, ref), false); assert.equal(refs.length, 1);
+  redo(refState, applyRef); assert.ok(demoInlineReferenceMatches(refState.doc, ref));
+  const otherRef = { occurrenceId: 'ref-2', targetId: 'letter-image', number: '۱۲۳۴۵۶' };
+  assert.throws(() => reattachDemoInlineReference(refState.tr.setSelection(TextSelection.create(refState.doc, start, start + 6)), otherRef));
+
 
   // DOCX declares the Persian font and complex-script sizes; the font is not embedded.
   const addressDoc = letterSchema.nodeFromJSON({ type: 'doc', content: demoRecipientAddressParagraphs([recordedPerson], '') });

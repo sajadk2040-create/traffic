@@ -80,3 +80,24 @@ export function syncDemoInlineReferenceAccessibility(root: HTMLElement, doc: PMN
     } else element.title = 'اتصال نامعتبر یا تغییرکرده؛ برای بازبینی نامه را ویرایش کنید';
   });
 }
+
+/** Explicitly reattach one orphaned/changed occurrence to the user's selected
+ * matching number. The target ID is unchanged; other references are never
+ * overwritten. A single transaction makes the text mark change undoable. */
+export function reattachDemoInlineReference(tr: Transaction, reference: DemoInlineReference): Transaction {
+  const { selection, doc } = tr;
+  if (selection.empty || !selection.$from.sameParent(selection.$to) || !selection.$from.parent.isTextblock) throw new RangeError('Select one number');
+  const { from, to } = selection;
+  const selected = doc.textBetween(from, to, '\ufffc', '\ufffc');
+  if (normalizeDemoReferenceText(selected) !== normalizeDemoReferenceText(reference.number)) throw new RangeError('Selected number differs');
+  let conflict = false;
+  doc.nodesBetween(from, to, node => {
+    if (!node.isText) return;
+    if (node.marks.some(mark => mark.type.name === 'demoInlineReference' && (mark.attrs.occurrenceId !== reference.occurrenceId || mark.attrs.targetId !== reference.targetId))) conflict = true;
+  });
+  if (conflict) throw new RangeError('Number already linked');
+  const type = doc.type.schema.marks.demoInlineReference;
+  closeHistory(tr);
+  for (const range of demoInlineReferenceRanges(tr.doc, reference)) tr.removeMark(range.from, range.to, type);
+  return tr.addMark(from, to, type.create({ occurrenceId: reference.occurrenceId, targetId: reference.targetId }));
+}
