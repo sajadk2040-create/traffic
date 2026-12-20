@@ -595,6 +595,7 @@ import { initialDemoReferrals, openDemoReferral, markDemoReferralUnread, demoInb
 import { defaultDemoPageLayout, normalizeDemoPageLayout, demoPageDimensions } from '${path.join(ROOT, 'src/sim/letterPageLayoutDemo.ts')}';
 import { demoImageFileAllowed, demoImageDataUrlAllowed, countDemoLetterImages, DEMO_IMAGE_MAX_BYTES } from '${path.join(ROOT, 'src/sim/letterImageDemo.ts')}';
 import { findDemoLetterMatches, replaceDemoLetterMatches, normalizeDemoSearch } from '${path.join(ROOT, 'src/components/letterEditorSearch.ts')}';
+import { demoTextStats, demoDocumentText, demoSelectedText } from '${path.join(ROOT, 'src/components/letterEditorStats.ts')}';
 import { demoLetterSchema, demoLetterDocumentFromText, setDemoBlockAttribute, setDemoBlockStyle, getDemoBlockStyle, DEMO_SYMBOLS } from '${path.join(ROOT, 'src/components/letterEditorSchema.ts')}';
 import { EditorState, TextSelection } from '${path.join(ROOT, 'node_modules/@tiptap/pm/state/index.ts')}';
 import { sinkListItem, liftListItem } from '${path.join(ROOT, 'node_modules/@tiptap/pm/schema-list/index.ts')}';
@@ -1492,6 +1493,21 @@ function memStore() {
   assert.equal(editInboxDemoDraft(draftLetter, { ...fakeEdit, sender: ' ' }), draftLetter);
   assert.equal(editInboxDemoDraft(imageLetter, fakeEdit).resource.body, '');
   const letterSchema = demoLetterSchema();
+  const sampleStatText = 'می' + String.fromCodePoint(0x200c) + 'روم خانه' + String.fromCodePoint(10) + '😀!';
+  const statResult = demoTextStats(sampleStatText);
+  assert.equal(statResult.words, 2);
+  assert.equal(statResult.characters, Array.from(sampleStatText).length);
+  assert.equal(demoTextStats('۱۲۳، ۴۵۶').words, 2);
+  assert.equal(demoTextStats('😀 !').words, 0);
+  assert.equal(demoTextStats('الف' + String.fromCodePoint(0xfffc) + 'ب').words, 2);
+  assert.equal(demoTextStats('الف' + String.fromCodePoint(0xfffc) + 'ب').characters, 4);
+  const statsDoc = letterSchema.nodeFromJSON({ type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'اول' }, { type: 'hardBreak' }, { type: 'text', text: 'دوم' }] }, { type: 'paragraph', content: [{ type: 'text', text: 'سوم' }] }] });
+  assert.equal(demoTextStats(demoDocumentText(statsDoc)).words, 3);
+  assert.equal(demoDocumentText(statsDoc).split(String.fromCodePoint(10)).length, 3);
+  const statsSelection = TextSelection.create(statsDoc, 1, 4);
+  assert.equal(demoSelectedText(statsDoc, statsSelection), 'اول');
+  assert.equal(demoSelectedText(statsDoc, TextSelection.create(statsDoc, 1)), null);
+
   assert.equal(normalizeDemoSearch('كيك ۱۲٣ ABC'), 'کیک 123 abc');
   assert.equal(normalizeDemoSearch('می\u200cروم'), 'می\u200cروم');
   const searchDoc = letterSchema.nodeFromJSON({ type: 'doc', content: [
@@ -1544,6 +1560,8 @@ function memStore() {
   assert.equal(countDemoLetterImages(imageDocument), 1);
   assert.equal(countDemoLetterImages(demoLetterDocumentFromText('نمونه')), 0);
   const imgDoc = letterSchema.nodeFromJSON(imageDocument); imgDoc.check();
+  assert.equal(demoTextStats(demoDocumentText(imgDoc)).words, 0);
+  assert.equal(demoDocumentText(imgDoc).includes('تصویر نمونه'), false);
   const imgNode = imgDoc.child(1);
   assert.equal(imgNode.attrs.alt, 'تصویر نمونه');
   assert.equal(letterSchema.nodes.image.spec.toDOM(imgNode)[1].src, 'data:image/png;base64,aGVsbG8=');
@@ -1683,6 +1701,10 @@ function memStore() {
   checkedDoc.descendants((node, pos) => { if (node.type.name === 'tableHeader' || node.type.name === 'tableCell') tableCells.push(pos); });
   assert.equal(tableCells.length, 4);
   let formatState = EditorState.create({ doc: checkedDoc, selection: CellSelection.create(checkedDoc, tableCells[1], tableCells[3]), plugins: [history()] });
+  const selectedCellStats = demoTextStats(demoSelectedText(checkedDoc, formatState.selection));
+  assert.equal(selectedCellStats.words, 2);
+  assert.equal(demoTextStats(demoDocumentText(checkedDoc)).words, 4);
+
   const cellHeadings = formatState.tr;
   assert.equal(setDemoBlockStyle(cellHeadings, 3), true);
   assert.equal(cellHeadings.doc.nodeAt(tableCells[1]).child(0).type.name, 'heading');

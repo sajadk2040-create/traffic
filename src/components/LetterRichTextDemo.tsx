@@ -1,6 +1,7 @@
 import React, { useRef, useState } from 'react';
 import { EditorContent, useEditor, type Editor } from '@tiptap/react';
 import { LetterSearchDemo } from './LetterSearchDemo';
+import { demoDocumentText, demoSelectedText, demoTextStats } from './letterEditorStats';
 import { LetterImageInsertDemo } from './LetterImageInsertDemo';
 import { demoLetterExtensions, demoLetterDocumentFromText, DEMO_SYMBOLS, DEMO_LINE_HEIGHTS, DEMO_PARAGRAPH_SPACING, setDemoBlockAttribute, setDemoBlockStyle, getDemoBlockStyle, type DemoBlockAttribute } from './letterEditorSchema';
 import type { JSONContent } from '@tiptap/core';
@@ -68,12 +69,23 @@ function RichToolbar({ editor, pasteMode, setPasteMode }: { editor: Editor; past
     <ToolButton label="انجام دوباره" disabled={!editor.can().redo()} action={() => { editor.chain().focus().redo().run(); }}><Redo2 size={17} aria-hidden="true" /></ToolButton>
   </div>;
 }
+function LetterTextStatistics({ editor }: { editor: Editor }) {
+  const total = demoTextStats(demoDocumentText(editor.state.doc));
+  const selectedText = demoSelectedText(editor.state.doc, editor.state.selection);
+  const selected = selectedText === null ? null : demoTextStats(selectedText);
+  const number = (value: number) => new Intl.NumberFormat('fa-IR').format(value);
+  return <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-t bg-slate-50 px-3 py-2 text-xs text-slate-700" role="group" aria-label="آمار متن نامه نمونه">
+    <span>کل متن: {number(total.words)} واژه، {number(total.characters)} نویسه</span>
+    {selected && <span>انتخاب‌شده: {number(selected.words)} واژه، {number(selected.characters)} نویسه</span>}
+    <span>شمارش واژه تقریبی است؛ نویسه‌ها بر پایه کد یونیکد، شامل فاصله و شکست خط‌اند. تصاویر شمرده نمی‌شوند.</span>
+  </div>;
+}
 export function LetterRichTextEditor({ initialText, initialDocument, onChange }: RichProps) {
   const [pasteMode, setPasteModeState] = useState<'rich' | 'plain'>('rich');
   const pasteModeRef = useRef<'rich' | 'plain'>('rich'); const inPlainPaste = useRef(false);
   const setPasteMode = (mode: 'rich' | 'plain') => { pasteModeRef.current = mode; setPasteModeState(mode); };
   const editor = useEditor({ extensions: demoLetterExtensions, content: initialDocument ?? demoLetterDocumentFromText(initialText), shouldRerenderOnTransaction: true, editorProps: { handlePaste: (view, event) => { if (pasteModeRef.current !== 'plain' || inPlainPaste.current) return false; const data = event.clipboardData; if (!data) return true; const text = data.getData('text/plain'); if (!text) return true; try { inPlainPaste.current = true; view.pasteText(text); } finally { inPlainPaste.current = false; } return true; }, attributes: { dir: 'rtl', role: 'textbox', 'aria-label': 'متن پیش‌نویس فرضی', 'aria-multiline': 'true', class: 'letter-rich-content min-h-[180px] p-4 outline-none focus-visible:ring-2 focus-visible:ring-sky-600' } }, onUpdate: ({ editor: instance }) => onChange(instance.getText({ blockSeparator: '\n' }), instance.getJSON()) });
-  return <div className="overflow-hidden rounded-xl border border-slate-300 bg-white">{editor && <RichToolbar editor={editor} pasteMode={pasteMode} setPasteMode={setPasteMode} />}<EditorContent editor={editor} /></div>;
+  return <div className="overflow-hidden rounded-xl border border-slate-300 bg-white">{editor && <RichToolbar editor={editor} pasteMode={pasteMode} setPasteMode={setPasteMode} />}<EditorContent editor={editor} />{editor && <LetterTextStatistics editor={editor} />}</div>;
 }
 export function LetterRichTextView({ document }: { document: JSONContent }) {
   const editor = useEditor({ extensions: demoLetterExtensions, content: document, editable: false, editorProps: { attributes: { dir: 'rtl', class: 'letter-rich-content leading-7 text-slate-700' } } });
