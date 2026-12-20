@@ -597,6 +597,7 @@ import { demoImageFileAllowed, demoImageDataUrlAllowed, countDemoLetterImages, D
 import { findDemoLetterMatches, replaceDemoLetterMatches, normalizeDemoSearch, navigateDemoLetterMatch } from '${path.join(ROOT, 'src/components/letterEditorSearch.ts')}';
 import { demoTextStats, demoDocumentText, demoSelectedText } from '${path.join(ROOT, 'src/components/letterEditorStats.ts')}';
 import { demoSearchHighlightPlugin, demoSearchHighlightKey } from '${path.join(ROOT, 'src/components/letterEditorSearchHighlight.ts')}';
+import { decodeDemoPlainText, exportDemoPlainText, DEMO_TEXT_FILE_MAX_BYTES, DEMO_TEXT_FILE_MAX_LINES } from '${path.join(ROOT, 'src/components/letterPlainTextDemo.ts')}';
 import { demoLetterSchema, demoLetterDocumentFromText, setDemoBlockAttribute, setDemoBlockStyle, getDemoBlockStyle, getDemoCellAttribute, setDemoCellAttribute, DEMO_SYMBOLS } from '${path.join(ROOT, 'src/components/letterEditorSchema.ts')}';
 import { EditorState, TextSelection } from '${path.join(ROOT, 'node_modules/@tiptap/pm/state/index.ts')}';
 import { sinkListItem, liftListItem } from '${path.join(ROOT, 'node_modules/@tiptap/pm/schema-list/index.ts')}';
@@ -1494,6 +1495,22 @@ function memStore() {
   assert.equal(editInboxDemoDraft(draftLetter, { ...fakeEdit, sender: ' ' }), draftLetter);
   assert.equal(editInboxDemoDraft(imageLetter, fakeEdit).resource.body, '');
   const letterSchema = demoLetterSchema();
+  const encoder = new TextEncoder();
+  const plainInput = 'متن فارسی' + String.fromCodePoint(13, 10) + '<img src=x>' + String.fromCodePoint(13) + 'پایان';
+  const decodedPlain = decodeDemoPlainText(encoder.encode(plainInput));
+  assert.equal(decodedPlain, 'متن فارسی' + String.fromCodePoint(10) + '<img src=x>' + String.fromCodePoint(10) + 'پایان');
+  const plainImportDoc = letterSchema.nodeFromJSON(demoLetterDocumentFromText(decodedPlain)); plainImportDoc.check();
+  assert.equal(plainImportDoc.child(1).textContent, '<img src=x>');
+  assert.equal(plainImportDoc.child(1).child(0).type.name, 'text');
+  assert.equal(exportDemoPlainText(plainImportDoc), decodedPlain);
+  assert.equal(decodeDemoPlainText(encoder.encode(String.fromCodePoint(0xfeff) + 'نمونه')), 'نمونه');
+  assert.throws(() => decodeDemoPlainText(new Uint8Array([])));
+  assert.throws(() => decodeDemoPlainText(new Uint8Array([0xff, 0xff])));
+  assert.throws(() => decodeDemoPlainText(encoder.encode('الف' + String.fromCodePoint(0) + 'ب')));
+  assert.throws(() => decodeDemoPlainText(new Uint8Array(DEMO_TEXT_FILE_MAX_BYTES + 1)));
+  assert.throws(() => decodeDemoPlainText(encoder.encode('x' + (String.fromCodePoint(10) + 'x').repeat(DEMO_TEXT_FILE_MAX_LINES))));
+  assert.equal(decodeDemoPlainText(encoder.encode('x' + (String.fromCodePoint(10) + 'x').repeat(DEMO_TEXT_FILE_MAX_LINES - 1))).split(String.fromCodePoint(10)).length, DEMO_TEXT_FILE_MAX_LINES);
+
   const sampleStatText = 'می' + String.fromCodePoint(0x200c) + 'روم خانه' + String.fromCodePoint(10) + '😀!';
   const statResult = demoTextStats(sampleStatText);
   assert.equal(statResult.words, 2);
@@ -1505,6 +1522,7 @@ function memStore() {
   const statsDoc = letterSchema.nodeFromJSON({ type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'اول' }, { type: 'hardBreak' }, { type: 'text', text: 'دوم' }] }, { type: 'paragraph', content: [{ type: 'text', text: 'سوم' }] }] });
   assert.equal(demoTextStats(demoDocumentText(statsDoc)).words, 3);
   assert.equal(demoDocumentText(statsDoc).split(String.fromCodePoint(10)).length, 3);
+  assert.equal(exportDemoPlainText(statsDoc).split(String.fromCodePoint(10)).length, 3);
   const statsSelection = TextSelection.create(statsDoc, 1, 4);
   assert.equal(demoSelectedText(statsDoc, statsSelection), 'اول');
   assert.equal(demoSelectedText(statsDoc, TextSelection.create(statsDoc, 1)), null);
@@ -1591,6 +1609,8 @@ function memStore() {
   const imgDoc = letterSchema.nodeFromJSON(imageDocument); imgDoc.check();
   assert.equal(demoTextStats(demoDocumentText(imgDoc)).words, 0);
   assert.equal(demoDocumentText(imgDoc).includes('تصویر نمونه'), false);
+  assert.equal(exportDemoPlainText(imgDoc).includes('تصویر نمونه'), false);
+  assert.equal(exportDemoPlainText(imgDoc).includes('data:image'), false);
   const imgNode = imgDoc.child(1);
   assert.equal(imgNode.attrs.alt, 'تصویر نمونه');
   assert.equal(letterSchema.nodes.image.spec.toDOM(imgNode)[1].src, 'data:image/png;base64,aGVsbG8=');
@@ -1719,6 +1739,10 @@ function memStore() {
     { type: 'tableRow', content: [tableCell('tableCell', 'کالا'), tableCell('tableCell', '۲')] },
   ] }, { type: 'paragraph' }] };
   const checkedDoc = letterSchema.nodeFromJSON(tableDocument); checkedDoc.check();
+  const tablePlainText = exportDemoPlainText(checkedDoc);
+  assert.ok(tablePlainText.includes('عنوان')); assert.ok(tablePlainText.includes('کالا'));
+  assert.ok(!tablePlainText.includes('<table'));
+
   assert.equal(findDemoLetterMatches(checkedDoc, 'عنوانمقدار').matches.length, 0);
   assert.equal(findDemoLetterMatches(checkedDoc, 'کالا').matches.length, 1);
   assert.equal(findDemoLetterMatches(imgDoc, 'تصویر نمونه').matches.length, 0);
