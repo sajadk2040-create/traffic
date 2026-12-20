@@ -1,5 +1,6 @@
 import { DEMO_FONT_NOTICE, DEMO_LETTER_TEMPLATE } from '../sim/letterTemplateDemo';
 import { demoLetterIdentifier } from '../sim/letterIdentifierDemo';
+import { demoSenderDisplay } from '../sim/letterSenderDemo';
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model';
 import { TableMap } from '@tiptap/pm/tables';
 import { AlignmentType, BorderStyle, Document, Footer, Header, HeadingLevel, ImageRun, LevelFormat, LevelSuffix, LineRuleType, PageNumber, PageOrientation, Packer, Paragraph, Table, TableCell, TableRow, TextRun, VerticalAlignTable, WidthType, type IRunOptions, type ISpacingProperties, type NumberingDefinition } from 'docx';
@@ -191,7 +192,7 @@ function fallbackListPrefix(list: ProseMirrorNode, index: number): string {
   return `${index}. `;
 }
 /** Local, deliberately partial conversion. Unsupported lists/tables are reported. */
-export function createDemoWordDocument(doc: ProseMirrorNode, pageLayout?: unknown, identifier?: { id: string; preparedAt: string }, cc = ''): { document: Document; warnings: string[] } {
+export function createDemoWordDocument(doc: ProseMirrorNode, pageLayout?: unknown, identifier?: { id: string; preparedAt: string }, cc = '', sender = ''): { document: Document; warnings: string[] } {
   const layout = normalizeDemoPageLayout(pageLayout);
   const warnings = new Set<string>([layout.showPageNumber ? DEMO_WORD_PAGE_FIELD_WARNING : DEMO_WORD_BASE_WARNING]);
   const paragraphs: (Paragraph | Table)[] = [];
@@ -286,6 +287,15 @@ export function createDemoWordDocument(doc: ProseMirrorNode, pageLayout?: unknow
   doc.forEach(node => visit(node));
   if (exportedImages < totalImages) warnings.add('برخی تصاویر در فایل Word وارد نمی‌شوند.');
   if (!paragraphs.length) paragraphs.push(new Paragraph(''));
+  if (sender.trim()) {
+    const senderText = safeXmlText(demoSenderDisplay(sender), warnings).replace(/\r\n?/g, '\n');
+    senderText.split('\n').forEach((line, index) => paragraphs.push(new Paragraph({
+      bidirectional: true, alignment: AlignmentType.LEFT, spacing: { before: index === 0 ? 240 : 0, after: 0 },
+      children: [new TextRun({ text: line, rightToLeft: true, bold: true, boldComplexScript: true, font: DEMO_LETTER_TEMPLATE.font, size: DEMO_LETTER_TEMPLATE.addressPt * 2, sizeComplexScript: DEMO_LETTER_TEMPLATE.addressPt * 2 })],
+    })));
+    const senderName = senderText.split('\n')[0].trim();
+    if (senderName && doc.textBetween(0, doc.content.size, '\n').includes(senderName)) warnings.add('نام فرستنده در متن نامه نیز دیده شد؛ هر دو بدون حذف خودکار منتقل شدند. احتمال تکرار را بررسی کنید.');
+  }
   if (cc.trim()) {
     // Preserve manually written copy lines, including unusual or repeated headings.
     // Only split an initial heading to give it its own paragraph; do not edit the source.
@@ -337,7 +347,7 @@ export function createDemoWordDocument(doc: ProseMirrorNode, pageLayout?: unknow
     } } }, headers, footers, children: paragraphs,
   }] }), warnings: [...warnings] };
 }
-export async function makeDemoWordBlob(doc: ProseMirrorNode, pageLayout?: unknown, identifier?: { id: string; preparedAt: string }, cc = ''): Promise<{ blob: Blob; warnings: string[] }> {
-  const { document, warnings } = createDemoWordDocument(doc, pageLayout, identifier, cc);
+export async function makeDemoWordBlob(doc: ProseMirrorNode, pageLayout?: unknown, identifier?: { id: string; preparedAt: string }, cc = '', sender = ''): Promise<{ blob: Blob; warnings: string[] }> {
+  const { document, warnings } = createDemoWordDocument(doc, pageLayout, identifier, cc, sender);
   return { blob: await Packer.toBlob(document), warnings };
 }

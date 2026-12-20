@@ -2083,6 +2083,17 @@ function memStore() {
   assert.ok(idXml.includes('شناسه نامه فرضی: ۱۲۳۴۵۷') && idXml.includes('فاقد امضای معتبر') && idXml.includes('2026-12-15T12:34:00.000Z'));
   assert.ok(idXml.indexOf('شناسه نامه فرضی: ۱۲۳۴۵۷') > idXml.indexOf('نامه &lt;آزمایشی&gt;'));
   assert.ok(idWord.warnings.some(w => w.includes('زمان تهیه فایل') && w.includes('نه چاپ')));
+  const senderWord = await makeDemoWordBlob(wordSample, undefined, undefined, 'گیرنده رونوشت', 'فرستنده <الف> · مدیر نمونه');
+  const senderXml = strFromU8(unzipSync(new Uint8Array(await senderWord.blob.arrayBuffer()))['word/document.xml']);
+  assert.ok(senderXml.indexOf('نامه &lt;آزمایشی&gt;') < senderXml.indexOf('فرستنده &lt;الف&gt;'));
+  assert.ok(senderXml.indexOf('فرستنده &lt;الف&gt;') < senderXml.indexOf('مدیر نمونه') && senderXml.indexOf('مدیر نمونه') < senderXml.indexOf('رونوشت:'));
+  const nameBlock = senderXml.slice(senderXml.lastIndexOf('<w:p>', senderXml.indexOf('فرستنده &lt;الف&gt;')), senderXml.indexOf('</w:p>', senderXml.indexOf('فرستنده &lt;الف&gt;')));
+  const roleBlock = senderXml.slice(senderXml.lastIndexOf('<w:p>', senderXml.indexOf('مدیر نمونه')), senderXml.indexOf('</w:p>', senderXml.indexOf('مدیر نمونه')));
+  assert.ok(nameBlock.includes('w:sz w:val="28"') && nameBlock.includes('w:szCs w:val="28"') && nameBlock.includes('B Mitra') && nameBlock.includes('<w:b') && nameBlock.includes('<w:bCs'));
+  assert.ok(roleBlock.includes('w:sz w:val="28"') && roleBlock.includes('w:szCs w:val="28"') && roleBlock.includes('<w:b') && roleBlock.includes('<w:bCs'));
+  assert.ok(roleBlock.includes('w:before="0"') && nameBlock.includes('w:after="0"'));
+  const duplicateSender = await makeDemoWordBlob(wordSample, undefined, undefined, '', 'نامه <آزمایشی> · سمت');
+  assert.ok(duplicateSender.warnings.some(w => w.includes('احتمال تکرار')));
   const ccWord = await makeDemoWordBlob(wordSample, undefined, undefined, 'رونوشت: گیرنده <اول> — جهت استحضار\\nگیرنده دوم — جهت اقدام');
   const ccXml = strFromU8(unzipSync(new Uint8Array(await ccWord.blob.arrayBuffer()))['word/document.xml']);
   assert.equal((ccXml.match(/رونوشت:/g) || []).length, 1);

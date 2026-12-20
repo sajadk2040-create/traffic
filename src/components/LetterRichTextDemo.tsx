@@ -6,7 +6,6 @@ import { DemoRecipientHistoryStep } from './letterInlineRecipient';
 import { EditorRecipientSuggestions, type EditorSuggestionsController } from './EditorRecipientSuggestions';
 import { Extension } from '@tiptap/core';
 import { Plugin } from '@tiptap/pm/state';
-import type { DemoInlineGuideRole } from '../sim/letterInlineGuideDemo';
 import { demoRecipientAddressParagraphs, type DemoRecipient } from '../sim/letterRecipientsDemo';
 import { LetterPageSetupDemo } from './LetterPageLayoutDemo';
 import { LetterPlainTextDemo } from './LetterPlainTextDemo';
@@ -20,7 +19,7 @@ import { AlignCenter, AlignJustify, AlignLeft, AlignRight, Bold, Italic, Underli
 
 const buttonStyle = 'inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-1 rounded-lg border border-slate-200 px-2 text-sm font-bold hover:bg-sky-50 disabled:opacity-40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-700';
 
-type RichProps = { cc: string; copyEditor: React.ReactNode; attachmentHeader: React.ReactNode; validateRecipientHistory: (steps: DemoRecipientHistoryStep[]) => boolean; applyRecipientHistory: (steps: DemoRecipientHistoryStep[]) => void; onHistoryConflict: () => void; guideVisibility: Record<DemoInlineGuideRole, boolean>; onGuideActivate: (role: DemoInlineGuideRole) => void; letterId: string | null; recipients: DemoRecipient[]; fallbackSalutation: string; initialText: string; initialDocument?: JSONContent; pageLayout: DemoPageLayout; onPageLayoutChange: (layout: DemoPageLayout) => void; onChange: (plain: string, document: JSONContent) => void };
+type RichProps = { cc: string; sender: string; copyEditor: React.ReactNode; senderEditor: React.ReactNode; attachmentHeader: React.ReactNode; validateRecipientHistory: (steps: DemoRecipientHistoryStep[]) => boolean; applyRecipientHistory: (steps: DemoRecipientHistoryStep[]) => void; onHistoryConflict: () => void; letterId: string | null; recipients: DemoRecipient[]; fallbackSalutation: string; initialText: string; initialDocument?: JSONContent; pageLayout: DemoPageLayout; onPageLayoutChange: (layout: DemoPageLayout) => void; onChange: (plain: string, document: JSONContent) => void };
 function ToolButton({ label, active, disabled, action, children }: { label: string; active?: boolean; disabled?: boolean; action: () => void; children: React.ReactNode }) {
   return <button type="button" title={label} aria-label={label} aria-pressed={active === undefined ? undefined : active} disabled={disabled} onMouseDown={event => event.preventDefault()} onClick={action} className={`${buttonStyle} ${active ? 'bg-sky-100 text-sky-900' : 'bg-white text-slate-700'}`}>{children}</button>;
 }
@@ -32,7 +31,7 @@ function ToolbarGroup({ title, children }: { title: string; children: React.Reac
     <div role="group" aria-label={`ابزار ${title}`} className="flex min-w-0 flex-wrap items-start gap-2 border-t border-slate-200 p-2">{children}</div>
   </details>;
 }
-function RichToolbar({ cc, letterId, editor, pageLayout, onPageLayoutChange, pasteMode, setPasteMode, recipients, fallbackSalutation }: { cc: string; letterId: string | null; recipients: DemoRecipient[]; fallbackSalutation: string; editor: Editor; pageLayout: DemoPageLayout; onPageLayoutChange: (layout: DemoPageLayout) => void; pasteMode: 'rich' | 'plain'; setPasteMode: (mode: 'rich' | 'plain') => void }) {
+function RichToolbar({ cc, sender, letterId, editor, pageLayout, onPageLayoutChange, pasteMode, setPasteMode, recipients, fallbackSalutation }: { cc: string; sender: string; letterId: string | null; recipients: DemoRecipient[]; fallbackSalutation: string; editor: Editor; pageLayout: DemoPageLayout; onPageLayoutChange: (layout: DemoPageLayout) => void; pasteMode: 'rich' | 'plain'; setPasteMode: (mode: 'rich' | 'plain') => void }) {
   const [selectedTab, setSelectedTab] = useState('home');
   const tabId = React.useId();
   const filesRef = useRef<HTMLDivElement>(null);
@@ -125,7 +124,7 @@ function RichToolbar({ cc, letterId, editor, pageLayout, onPageLayoutChange, pas
     <label className="flex min-h-[44px] items-center gap-1 rounded-lg border bg-white px-2 text-xs font-bold">چسباندن<select aria-label="شیوه چسباندن متن" value={pasteMode} className="min-h-[40px] bg-white" onChange={event => setPasteMode(event.currentTarget.value === 'plain' ? 'plain' : 'rich')}><option value="rich">قالب پشتیبانی‌شده</option><option value="plain">فقط متن</option></select></label>
     <LetterSearchDemo editor={editor} />
     <LetterPlainTextDemo editor={editor} />
-    <LetterWordExportDemo cc={cc} editor={editor} pageLayout={pageLayout} letterId={letterId} />
+    <LetterWordExportDemo sender={sender} cc={cc} editor={editor} pageLayout={pageLayout} letterId={letterId} />
       </div></div>
     {inTable && <div role="tabpanel" id={`${tabId}-table-panel`} aria-labelledby={`${tabId}-table`} hidden={activeTab !== 'table'}><div role="group" aria-label="ابزار سریع جدول جاری" className="flex min-w-0 flex-wrap items-center gap-1 rounded-lg border border-teal-200 bg-teal-50 p-2">
       <span className="px-1 text-xs font-bold text-teal-900">جدول جاری</span>
@@ -148,11 +147,7 @@ function LetterTextStatistics({ editor }: { editor: Editor }) {
     <span>شمارش واژه تقریبی است؛ نویسه‌ها بر پایه کد یونیکد، شامل فاصله و شکست خط‌اند. تصاویر شمرده نمی‌شوند.</span>
   </div>;
 }
-function InlineLetterGuide({ role, onActivate }: { role: DemoInlineGuideRole; onActivate: (role: DemoInlineGuideRole) => void }) {
-  const text = role === 'recipient' ? 'برای افزودن گیرنده کلیک کنید' : role === 'sender' ? 'برای افزودن فرستنده کلیک کنید' : 'برای افزودن رونوشت کلیک کنید';
-  return <div className={`px-4 py-1 ${role === 'sender' ? 'text-left' : 'text-right'}`}><button type="button" className="min-h-[44px] bg-transparent text-sm text-slate-500 underline decoration-dotted underline-offset-4 hover:text-sky-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-700" aria-label={`${text}؛ جست‌وجو در فرم نامه`} title="جست‌وجو در فرم نامه باز می‌شود؛ این راهنما در متن یا فایل ذخیره نمی‌شود" onClick={() => onActivate(role)}>{text}</button></div>;
-}
-export function LetterRichTextEditor({ cc, copyEditor, attachmentHeader, validateRecipientHistory, applyRecipientHistory, onHistoryConflict, guideVisibility, onGuideActivate, letterId, recipients, fallbackSalutation, initialText, initialDocument, pageLayout, onPageLayoutChange, onChange }: RichProps) {
+export function LetterRichTextEditor({ cc, sender, copyEditor, senderEditor, attachmentHeader, validateRecipientHistory, applyRecipientHistory, onHistoryConflict, letterId, recipients, fallbackSalutation, initialText, initialDocument, pageLayout, onPageLayoutChange, onChange }: RichProps) {
   const suggestionController = useRef<EditorSuggestionsController | null>(null), editorRef = useRef<Editor | null>(null), sheetRef = useRef<HTMLDivElement>(null);
   const historyCallbacks = useRef({ validateRecipientHistory, applyRecipientHistory, onHistoryConflict });
   historyCallbacks.current = { validateRecipientHistory, applyRecipientHistory, onHistoryConflict };
@@ -168,7 +163,7 @@ export function LetterRichTextEditor({ cc, copyEditor, attachmentHeader, validat
   editorRef.current = editor;
   const paper = demoPageDimensions(pageLayout);
   const pagePadding = (mm: number) => `${mm / paper.width * 100}%`;
-  return <div className="overflow-visible rounded-xl border border-slate-300 bg-white">{editor && <RichToolbar cc={cc} letterId={letterId} recipients={recipients} fallbackSalutation={fallbackSalutation} editor={editor} pageLayout={pageLayout} onPageLayoutChange={onPageLayoutChange} pasteMode={pasteMode} setPasteMode={setPasteMode} />}<div className="bg-slate-100 px-2 py-3 sm:px-4"><p className="mx-auto mb-2 max-w-[650px] text-xs leading-5 text-slate-600">نمای برگه شماتیک است؛ شکست صفحه و چاپ واقعی را نشان نمی‌دهد. نام یا سمت را در یک خط تایپ کنید؛ انتخاب پیشنهاد با Enter انجام می‌شود و متن دستی قابل ویرایش می‌ماند.</p><div ref={sheetRef} className="relative mx-auto w-full max-w-[650px] border border-slate-300 bg-white shadow-sm" style={{ aspectRatio: `${paper.width} / ${paper.height}`, paddingTop: pagePadding(pageLayout.margins.top), paddingRight: pagePadding(pageLayout.margins.right), paddingBottom: pagePadding(pageLayout.margins.bottom), paddingLeft: pagePadding(pageLayout.margins.left) }}>{attachmentHeader}<EditorContent editor={editor} /><EditorRecipientSuggestions controller={suggestionController} editor={editor} container={sheetRef} fallback={fallbackSalutation} canApply={validateRecipientHistory} />{editor && guideVisibility.sender && <InlineLetterGuide role="sender" onActivate={onGuideActivate} />}{copyEditor}</div></div>{editor && <LetterTextStatistics editor={editor} />}</div>;
+  return <div className="overflow-visible rounded-xl border border-slate-300 bg-white">{editor && <RichToolbar sender={sender} cc={cc} letterId={letterId} recipients={recipients} fallbackSalutation={fallbackSalutation} editor={editor} pageLayout={pageLayout} onPageLayoutChange={onPageLayoutChange} pasteMode={pasteMode} setPasteMode={setPasteMode} />}<div className="bg-slate-100 px-2 py-3 sm:px-4"><p className="mx-auto mb-2 max-w-[650px] text-xs leading-5 text-slate-600">نمای برگه شماتیک است؛ شکست صفحه و چاپ واقعی را نشان نمی‌دهد. نام یا سمت را در یک خط تایپ کنید؛ انتخاب پیشنهاد با Enter انجام می‌شود و متن دستی قابل ویرایش می‌ماند.</p><div ref={sheetRef} className="relative mx-auto w-full max-w-[650px] border border-slate-300 bg-white shadow-sm" style={{ aspectRatio: `${paper.width} / ${paper.height}`, paddingTop: pagePadding(pageLayout.margins.top), paddingRight: pagePadding(pageLayout.margins.right), paddingBottom: pagePadding(pageLayout.margins.bottom), paddingLeft: pagePadding(pageLayout.margins.left) }}>{attachmentHeader}<EditorContent editor={editor} /><EditorRecipientSuggestions controller={suggestionController} editor={editor} container={sheetRef} fallback={fallbackSalutation} canApply={validateRecipientHistory} />{senderEditor}{copyEditor}</div></div>{editor && <LetterTextStatistics editor={editor} />}</div>;
 }
 export function LetterRichTextView({ document }: { document: JSONContent }) {
   const editor = useEditor({ extensions: demoLetterExtensions, content: document, editable: false, editorProps: { attributes: { dir: 'rtl', class: 'letter-rich-content leading-7 text-slate-700' } } });
