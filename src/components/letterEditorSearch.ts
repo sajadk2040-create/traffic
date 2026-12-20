@@ -64,3 +64,13 @@ export function replaceDemoLetterMatches(tr: Transaction, matches: DemoTextMatch
   }
   return true;
 }
+
+/** Find next/previous hit from the current selection, wrapping at the ends. */
+export function navigateDemoLetterMatch(matches: DemoTextMatch[], from: number, to: number, direction: 1 | -1): number {
+  if (!matches.length) return -1;
+  const selected = matches.findIndex(match => match.from === from && match.to === to);
+  if (selected >= 0) return (selected + direction + matches.length) % matches.length;
+  if (direction === 1) { const index = matches.findIndex(match => match.from >= to); return index >= 0 ? index : 0; }
+  for (let index = matches.length - 1; index >= 0; index--) if (matches[index].to <= from) return index;
+  return matches.length - 1;
+}

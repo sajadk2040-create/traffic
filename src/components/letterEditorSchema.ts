@@ -10,6 +10,7 @@ import { Highlight } from '@tiptap/extension-highlight';
 import { Subscript } from '@tiptap/extension-subscript';
 import { Superscript } from '@tiptap/extension-superscript';
 import { demoImageDataUrlAllowed } from '../sim/letterImageDemo';
+import { demoSearchHighlightPlugin } from './letterEditorSearchHighlight';
 
 export const DEMO_LINE_HEIGHTS = ['1', '1.15', '1.5', '2'] as const;
 export const DEMO_PARAGRAPH_SPACING = ['0px', '4px', '8px', '12px', '16px', '24px'] as const;
@@ -120,6 +121,7 @@ const DemoLocalImage = Image.extend({
 export const demoLetterExtensions = [
   StarterKit.configure({ link: false }), TextStyle, FontSize, FontFamily, Color,
   Highlight.configure({ multicolor: true }), Subscript.extend({ excludes: 'superscript' }), Superscript.extend({ excludes: 'subscript' }),
+  Extension.create({ name: 'demoSearchHighlight', addProseMirrorPlugins: () => [demoSearchHighlightPlugin()] }),
   DemoParagraphFormat, DemoListFormatting, TextAlign.configure({ types: ['heading', 'paragraph'] }),
   TableKit.configure({ table: { resizable: false, renderWrapper: true } }), DemoCellFormatting, DemoLocalImage,
 ];
