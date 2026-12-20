@@ -45,3 +45,21 @@ export function demoDirectorySelectionValid(selection: DemoDirectorySelection, s
   }
   return true;
 }
+/** Preview only, based on partial rectangle overlap and movement direction. */
+export function previewDemoPinMove(pins: string[], from: string, ghost: { left: number; right: number; top: number; bottom: number }, targets: { id: string; left: number; right: number; top: number; bottom: number }[], direction: -1 | 1): string[] {
+  const current = normalizeDemoPins(pins), index = current.indexOf(from);
+  if (index < 0 || ghost.bottom <= ghost.top || ghost.right <= ghost.left) return current;
+  const candidates = targets.filter(target => {
+    const targetIndex = current.indexOf(target.id);
+    if (targetIndex < 0 || (targetIndex - index) * direction <= 0 || target.bottom <= target.top) return false;
+    const width = Math.min(ghost.right, target.right) - Math.max(ghost.left, target.left);
+    const height = Math.min(ghost.bottom, target.bottom) - Math.max(ghost.top, target.top);
+    return width > 0 && height >= Math.min(ghost.bottom - ghost.top, target.bottom - target.top) * 0.25;
+  });
+  if (!candidates.length) return current;
+  candidates.sort((a, b) => {
+    const overlap = (r: typeof a) => Math.min(ghost.bottom, r.bottom) - Math.max(ghost.top, r.top);
+    return overlap(b) - overlap(a);
+  });
+  return moveDemoPin(current, from, candidates[0].id);
+}

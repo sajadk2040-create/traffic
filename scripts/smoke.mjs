@@ -607,7 +607,7 @@ import { EditorState, TextSelection } from '${path.join(ROOT, 'node_modules/@tip
 import { sinkListItem, liftListItem } from '${path.join(ROOT, 'node_modules/@tiptap/pm/schema-list/index.ts')}';
 import { history, undo, redo, closeHistory } from '${path.join(ROOT, 'node_modules/@tiptap/pm/history/index.ts')}';
 import { addRowAfter, addColumnAfter, deleteRow, CellSelection, setCellAttr, toggleHeader, mergeCells } from '${path.join(ROOT, 'node_modules/@tiptap/pm/tables/index.ts')}';
-import { DEMO_LETTER_CONTACTS, DEMO_CC_MAX, demoLetterContactSearch, appendDemoCopyRecipient, normalizeDemoPins, moveDemoPin, demoDirectorySelectionValid, emptyDemoDirectorySelection } from '${path.join(ROOT, 'src/sim/letterDirectoryDemo.ts')}';
+import { DEMO_LETTER_CONTACTS, DEMO_CC_MAX, demoLetterContactSearch, appendDemoCopyRecipient, normalizeDemoPins, moveDemoPin, previewDemoPinMove, demoDirectorySelectionValid, emptyDemoDirectorySelection } from '${path.join(ROOT, 'src/sim/letterDirectoryDemo.ts')}';
 import { normalizeDemoLetterStructure } from '${path.join(ROOT, 'src/sim/letterStructureDemo.ts')}';
 import { inboxDemoItems, filterInboxDemo, inboxDemoDate, inboxDemoDateError, editInboxDemoDraft, editSignedInboxDemo, resignInboxDemo, DEMO_SIGNER_ID, inboxDemoIndicators, inboxDemoCanOpenAttachments, inboxDemoImageZoom } from '${path.join(ROOT, 'src/sim/unifiedInboxDemo.ts')}';
 import { searchDemoDirectory } from '${path.join(ROOT, 'src/sim/workflowDirectoryDemo.ts')}';
@@ -1510,6 +1510,15 @@ function memStore() {
   assert.deepEqual(normalizeDemoPins('bad'), []);
   assert.deepEqual(moveDemoPin(['person-a', 'person-b'], 'person-a', 'person-b'), ['person-b', 'person-a']);
   assert.deepEqual(moveDemoPin(['person-a', 'person-b'], 'invalid', 'person-b'), ['person-a', 'person-b']);
+  const pinRows = [{ id: 'person-a', left: 0, right: 100, top: 0, bottom: 40 }, { id: 'person-b', left: 0, right: 100, top: 40, bottom: 80 }, { id: 'role-c', left: 0, right: 100, top: 80, bottom: 120 }];
+  const basePins = ['person-a', 'person-b', 'role-c'];
+  assert.deepEqual(previewDemoPinMove(basePins, 'person-a', { left: 0, right: 100, top: 8, bottom: 48 }, pinRows, 1), basePins);
+  assert.deepEqual(previewDemoPinMove(basePins, 'person-a', { left: 0, right: 100, top: 12, bottom: 52 }, pinRows, 1), ['person-b', 'person-a', 'role-c']);
+  assert.deepEqual(previewDemoPinMove(basePins, 'person-a', { left: 110, right: 210, top: 12, bottom: 52 }, pinRows, 1), basePins);
+  assert.deepEqual(previewDemoPinMove(basePins, 'person-a', { left: 0, right: 100, top: 12, bottom: 52 }, pinRows, -1), basePins);
+  assert.deepEqual(previewDemoPinMove(basePins, 'role-c', { left: 0, right: 100, top: 70, bottom: 110 }, pinRows, -1), ['person-a', 'role-c', 'person-b']);
+  assert.deepEqual(previewDemoPinMove(basePins, 'unknown', { left: 0, right: 100, top: 12, bottom: 52 }, pinRows, 1), basePins);
+
   const selectedActors = { senderId: 'person-a', recipientId: 'person-b', copies: [] };
   const senderLabel = DEMO_LETTER_CONTACTS[0].name + ' · ' + DEMO_LETTER_CONTACTS[0].role;
   assert.equal(demoDirectorySelectionValid(selectedActors, senderLabel, DEMO_LETTER_CONTACTS[1].name, ''), true);
