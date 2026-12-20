@@ -10,3 +10,10 @@ export function openDemoReferral(referrals: DemoReferral[], id: string, now: str
 export function markDemoReferralUnread(referrals: DemoReferral[], id: string): DemoReferral[] {
   return referrals.map(ref => ref.id === id ? { ...ref, unread: true } : ref);
 }
+/** Unread is determined only by the active referral; selection remains distinct. */
+export function demoInboxRowTone(referrals: DemoReferral[], itemId: string, kind: 'letter' | 'task', selected: boolean, index: number): 'selected-unread' | 'selected' | 'unread' | 'stripe' | 'plain' {
+  const unread = kind === 'letter' && referrals.some(ref => ref.itemId === itemId && ref.current && ref.unread);
+  if (selected) return unread ? 'selected-unread' : 'selected';
+  if (unread) return 'unread';
+  return index % 2 ? 'stripe' : 'plain';
+}
