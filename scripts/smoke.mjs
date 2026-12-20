@@ -589,7 +589,7 @@ import { PROCUREMENT_STAGES, PROCUREMENT_BRANCHES, procurementCounts } from '${p
 import { newCollaborationDemo, addCollaborationStage, renameCollaborationStage, removeCollaborationStage, markCollaborationReady, proposeDemoBoundary, approveDemoBoundary, rejectDemoBoundary } from '${path.join(ROOT, 'src/sim/workflowCollaborationDemo.ts')}';
 import { previewTemplateScope } from '${path.join(ROOT, 'src/sim/workflowTemplateScopeDemo.ts')}';
 import { samplePurchaseSteps, moveSamplePurchase, sampleQuantity, samplePurchaseItemError, reduceSampleItems } from '${path.join(ROOT, 'src/sim/purchaseDeliveryDemo.ts')}';
-import { normalizeInboxLayout, defaultInboxLayout, moveInboxColumn, previewInboxColumn, sortInboxItems } from '${path.join(ROOT, 'src/sim/inboxTableLayout.ts')}';
+import { normalizeInboxLayout, defaultInboxLayout, moveInboxColumn, previewInboxColumn, sortInboxItems, clampInboxWidth, INBOX_COLUMN_MIN_WIDTH, INBOX_COLUMN_MAX_WIDTH, INBOX_COLUMN_DEFAULT_WIDTH, INBOX_CHECKBOX_WIDTH, INBOX_ROW_NUMBER_WIDTH } from '${path.join(ROOT, 'src/sim/inboxTableLayout.ts')}';
 import { PROCESS_CATALOG_Z_INDEX, INBOX_DRAG_MARKER_Z_INDEX, INBOX_DRAG_GHOST_Z_INDEX } from '${path.join(ROOT, 'src/utils/inboxLayers.ts')}';
 import { initialDemoReferrals, openDemoReferral, markDemoReferralUnread, demoInboxRowTone } from '${path.join(ROOT, 'src/sim/inboxReferralDemo.ts')}';
 import { inboxDemoItems, filterInboxDemo, inboxDemoDate, inboxDemoDateError, editInboxDemoDraft } from '${path.join(ROOT, 'src/sim/unifiedInboxDemo.ts')}';
@@ -1396,6 +1396,18 @@ function memStore() {
   assert.equal(initialDemoReferrals[1].firstObservedAt, null);
   assert.ok(INBOX_DRAG_GHOST_Z_INDEX > INBOX_DRAG_MARKER_Z_INDEX);
   assert.ok(INBOX_DRAG_MARKER_Z_INDEX > PROCESS_CATALOG_Z_INDEX);
+  assert.equal(clampInboxWidth(-5), INBOX_COLUMN_MIN_WIDTH);
+  assert.equal(clampInboxWidth(9999), INBOX_COLUMN_MAX_WIDTH);
+  assert.equal(clampInboxWidth(NaN), INBOX_COLUMN_DEFAULT_WIDTH);
+  assert.equal(INBOX_CHECKBOX_WIDTH + INBOX_ROW_NUMBER_WIDTH, 88);
+  const oldLayout = normalizeInboxLayout({ order: ['title'], hidden: [] });
+  assert.equal(oldLayout.widths.title, INBOX_COLUMN_DEFAULT_WIDTH);
+  const sizedLayout = normalizeInboxLayout({ widths: { title: 250, sender: 2, recipient: 9999, letterId: '200', unknown: 50 } });
+  assert.equal(sizedLayout.widths.title, 250);
+  assert.equal(sizedLayout.widths.sender, INBOX_COLUMN_MIN_WIDTH);
+  assert.equal(sizedLayout.widths.recipient, INBOX_COLUMN_MAX_WIDTH);
+  assert.equal(sizedLayout.widths.letterId, INBOX_COLUMN_DEFAULT_WIDTH);
+  assert.equal(moveInboxColumn(sizedLayout, 'title', 'sender').widths.title, 250);
   const inboxLayout = normalizeInboxLayout({ order: ['sender', 'unknown', 'sender'], hidden: ['title', 'status', 'status'] });
   assert.equal(inboxLayout.order[0], 'sender');
   assert.equal(inboxLayout.order.length, defaultInboxLayout().order.length);

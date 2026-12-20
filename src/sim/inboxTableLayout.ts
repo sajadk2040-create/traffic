@@ -3,15 +3,23 @@ export const INBOX_COLUMNS = [
   { id: 'title', label: 'نوع و موضوع' }, { id: 'letterId', label: 'شناسه نامه' }, { id: 'sender', label: 'فرستنده و سمت' }, { id: 'recipient', label: 'گیرنده و سمت' }, { id: 'registrationNumber', label: 'شماره ثبت' }, { id: 'registrationDate', label: 'تاریخ ثبت' }, { id: 'referralDate', label: 'تاریخ ارجاع' }, { id: 'status', label: 'وضعیت' },
 ] as const;
 export type InboxColumn = typeof INBOX_COLUMNS[number]['id'];
-export type InboxLayout = { order: InboxColumn[]; hidden: InboxColumn[] };
-export const defaultInboxLayout = (): InboxLayout => ({ order: INBOX_COLUMNS.map(c => c.id), hidden: [] });
+export const INBOX_COLUMN_MIN_WIDTH = 96;
+export const INBOX_COLUMN_MAX_WIDTH = 480;
+export const INBOX_COLUMN_DEFAULT_WIDTH = 176;
+export const INBOX_CHECKBOX_WIDTH = 48;
+export const INBOX_ROW_NUMBER_WIDTH = 40;
+export const clampInboxWidth = (value: number) => Number.isFinite(value) ? Math.round(Math.min(INBOX_COLUMN_MAX_WIDTH, Math.max(INBOX_COLUMN_MIN_WIDTH, value))) : INBOX_COLUMN_DEFAULT_WIDTH;
+export type InboxLayout = { order: InboxColumn[]; hidden: InboxColumn[]; widths: Record<InboxColumn, number> };
+export const defaultInboxLayout = (): InboxLayout => ({ order: INBOX_COLUMNS.map(c => c.id), hidden: [], widths: Object.fromEntries(INBOX_COLUMNS.map(c => [c.id, INBOX_COLUMN_DEFAULT_WIDTH])) as Record<InboxColumn, number> });
 /** Discard unknown/duplicate columns and append new defaults; title stays visible. */
 export function normalizeInboxLayout(raw: unknown): InboxLayout {
   const valid = new Set<string>(INBOX_COLUMNS.map(c => c.id));
-  const obj = raw && typeof raw === 'object' ? raw as { order?: unknown; hidden?: unknown } : {};
+  const obj = raw && typeof raw === 'object' ? raw as { order?: unknown; hidden?: unknown; widths?: unknown } : {};
   const order = Array.isArray(obj.order) ? obj.order.filter((x): x is InboxColumn => typeof x === 'string' && valid.has(x)) : [];
   const hidden = Array.isArray(obj.hidden) ? obj.hidden.filter((x): x is InboxColumn => typeof x === 'string' && valid.has(x) && x !== 'title') : [];
-  return { order: [...new Set([...order, ...INBOX_COLUMNS.map(c => c.id)])], hidden: [...new Set(hidden)] };
+  const rawWidths = obj.widths && typeof obj.widths === 'object' && !Array.isArray(obj.widths) ? obj.widths as Record<string, unknown> : {};
+  const widths = Object.fromEntries(INBOX_COLUMNS.map(c => [c.id, typeof rawWidths[c.id] === 'number' ? clampInboxWidth(rawWidths[c.id] as number) : INBOX_COLUMN_DEFAULT_WIDTH])) as Record<InboxColumn, number>;
+  return { order: [...new Set([...order, ...INBOX_COLUMNS.map(c => c.id)])], hidden: [...new Set(hidden)], widths };
 }
 export function moveInboxColumn(layout: InboxLayout, from: InboxColumn, to: InboxColumn): InboxLayout {
   if (from === to || !layout.order.includes(from) || !layout.order.includes(to)) return layout;
