@@ -50,6 +50,7 @@ function runsFor(block: ProseMirrorNode, warnings: Set<string>, prefix = '', hea
           else if (font) warnings.add('بعضی قلم‌ها قابل تبدیل نیستند.');
           break;
         }
+        case 'demoInlineReference': warnings.add('اتصال شماره نامه در Word منتقل نمی‌شود؛ شماره فقط به‌صورت متن است.'); break;
         case 'highlight': warnings.add('رنگ برجسته‌سازی در خروجی حفظ نمی‌شود.'); break;
         default: warnings.add('بعضی قالب‌های متن در خروجی حفظ نمی‌شوند.');
       }

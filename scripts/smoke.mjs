@@ -608,6 +608,8 @@ import { sinkListItem, liftListItem } from '${path.join(ROOT, 'node_modules/@tip
 import { history, undo, redo, closeHistory } from '${path.join(ROOT, 'node_modules/@tiptap/pm/history/index.ts')}';
 import { addRowAfter, addColumnAfter, deleteRow, CellSelection, setCellAttr, toggleHeader, mergeCells } from '${path.join(ROOT, 'node_modules/@tiptap/pm/tables/index.ts')}';
 import { insertDemoInlineRecipient, replaceDemoRecipientQuery, DemoRecipientHistoryStep, applyDemoRecipientHistory } from '${path.join(ROOT, 'src/components/letterInlineRecipient.ts')}';
+import { DemoInlineReferenceStep, applyDemoInlineReferenceHistory, insertDemoInlineReference, detachDemoInlineReference, demoInlineReferenceMatches, demoInlineReferenceRanges } from '${path.join(ROOT, 'src/components/letterInlineReference.ts')}';
+import { searchDemoInlineLetters, validDemoInlineReferences } from '${path.join(ROOT, 'src/sim/letterInlineReferenceDemo.ts')}';
 import { demoAttachmentFileAllowed, searchDemoAttachmentLetters, addDemoAttachmentLetter, validDemoAttachments, DEMO_ATTACHMENT_MAX_SIZE } from '${path.join(ROOT, 'src/sim/letterAttachmentsDemo.ts')}';
 import { probeDemoLocalMitra } from '${path.join(ROOT, 'src/components/letterLocalFont.ts')}';
 import { DEMO_LETTER_TEMPLATE, demoCopyHasHeading } from '${path.join(ROOT, 'src/sim/letterTemplateDemo.ts')}';
@@ -1798,6 +1800,39 @@ function memStore() {
   assert.throws(() => replaceDemoRecipientQuery(EditorState.create({ doc: queryDoc }).tr, 0, queryEnd, 'متن دیگر', recordedPerson, ''));
   const roleInline = insertDemoInlineRecipient(EditorState.create({ doc: initialInlineDoc }).tr, demoRecipientFromContact(DEMO_LETTER_CONTACTS[2]), '');
   assert.equal(roleInline.doc.child(0).textContent, DEMO_LETTER_CONTACTS[2].name);
+
+  // References use real IDs from this in-memory inbox, never access control or real links.
+  assert.equal(searchDemoInlineLetters(inboxDemoItems, 'letter-draft', '123456')[0].item.id, 'letter-1');
+  assert.equal(searchDemoInlineLetters(inboxDemoItems, 'letter-1', '۱۲۳۴۵۶').length, 0);
+  assert.equal(searchDemoInlineLetters(inboxDemoItems, 'letter-draft', '۱۴۰۴/۵۶۵')[0].number, '۱۴۰۴/۵۶۵۴۶۷');
+  const sameNumber = { ...inboxDemoItems[0], id: 'another-letter', title: 'دیگر', sender: 'فرستنده دیگر' };
+  assert.deepEqual(searchDemoInlineLetters([...inboxDemoItems, sameNumber], 'letter-draft', '۱۲۳۴۵۶').map(result => result.item.id), ['letter-1', 'another-letter']);
+  const ref = { occurrenceId: 'ref-1', targetId: 'letter-1', number: '۱۲۳۴۵۶' };
+  assert.equal(validDemoInlineReferences([ref], 'letter-draft'), true);
+  assert.equal(validDemoInlineReferences([ref, ref], 'letter-draft'), false);
+  assert.equal(validDemoInlineReferences([ref], 'letter-1'), false);
+  const refDoc = letterSchema.nodeFromJSON(demoLetterDocumentFromText('شماره 123'));
+  let refState = EditorState.create({ doc: refDoc, plugins: [history()] }), refs = [];
+  const applyRef = tr => { const steps = tr.steps.filter(step => step instanceof DemoInlineReferenceStep); const result = refState.applyTransaction(tr); if (result.transactions.includes(tr) && steps.length) refs = applyDemoInlineReferenceHistory(refs, steps); refState = result.state; };
+  const start = 'شماره '.length + 1;
+  applyRef(insertDemoInlineReference(refState.tr, start, start + 3, '123', ref));
+  applyRef(closeHistory(refState.tr));
+  assert.equal(refs[0], ref); assert.ok(demoInlineReferenceMatches(refState.doc, ref));
+  assert.equal(refState.doc.textContent, 'شماره ۱۲۳۴۵۶');
+  assert.equal(demoInlineReferenceRanges(refState.doc, ref).length, 1);
+  const refWord = await makeDemoWordBlob(refState.doc);
+  const refXml = strFromU8(unzipSync(new Uint8Array(await refWord.blob.arrayBuffer()))['word/document.xml']);
+  assert.ok(refXml.includes('۱۲۳۴۵۶') && !refXml.includes('targetId'));
+  assert.ok(refWord.warnings.some(w => w.includes('فقط به‌صورت متن')));
+  undo(refState, applyRef); assert.equal(refs.length, 0); assert.ok(refState.doc.eq(refDoc));
+  redo(refState, applyRef); assert.equal(refs.length, 1); assert.ok(demoInlineReferenceMatches(refState.doc, ref));
+  const range = demoInlineReferenceRanges(refState.doc, ref)[0];
+  applyRef(refState.tr.insertText('9999', range.from, range.to));
+  assert.equal(refs.length, 1); assert.equal(demoInlineReferenceMatches(refState.doc, ref), false);
+  applyRef(detachDemoInlineReference(refState.tr, ref)); applyRef(closeHistory(refState.tr));
+  assert.equal(refs.length, 0); assert.ok(refState.doc.textContent.includes('9999'));
+  undo(refState, applyRef); assert.equal(refs.length, 1); assert.equal(demoInlineReferenceMatches(refState.doc, ref), false);
+  assert.throws(() => insertDemoInlineReference(refState.tr, start, start + 4, 'bad', ref));
 
   // DOCX declares the Persian font and complex-script sizes; the font is not embedded.
   const addressDoc = letterSchema.nodeFromJSON({ type: 'doc', content: demoRecipientAddressParagraphs([recordedPerson], '') });

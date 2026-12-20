@@ -166,3 +166,6 @@ input[type='range'].studio-range::-moz-range-thumb {
 /* Search decorations are ephemeral and do not change the letter document. */
 .letter-rich-content .letter-search-match { background-color: #fde68a; color: #1e293b; }
 .letter-rich-content .letter-search-match-active { background-color: #fbbf24; text-decoration: underline 2px #92400e; text-underline-offset: 2px; }
+
+/* Local sample references: styled text, never a public URL or proof of authorization. */
+.letter-rich-content .demo-inline-reference { color: #0369a1; text-decoration: underline; text-decoration-style: dotted; text-underline-offset: 3px; }
