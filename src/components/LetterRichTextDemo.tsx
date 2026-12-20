@@ -2,9 +2,10 @@ import React, { useRef, useState } from 'react';
 import { EditorContent, useEditor, type Editor } from '@tiptap/react';
 import { LetterSearchDemo } from './LetterSearchDemo';
 import { closeHistory } from '@tiptap/pm/history';
-import { insertDemoInlineRecipient } from './letterInlineRecipient';
-import type { DemoLetterContact } from '../sim/letterDirectoryDemo';
-import { demoRecipientFromContact } from '../sim/letterRecipientsDemo';
+import { insertDemoInlineRecipient, DemoRecipientHistoryStep } from './letterInlineRecipient';
+import { InlineRecipientAutocomplete } from './InlineRecipientAutocomplete';
+import { Extension } from '@tiptap/core';
+import { Plugin } from '@tiptap/pm/state';
 import type { DemoInlineGuideRole } from '../sim/letterInlineGuideDemo';
 import { demoRecipientAddressParagraphs, type DemoRecipient } from '../sim/letterRecipientsDemo';
 import { LetterPageSetupDemo } from './LetterPageLayoutDemo';
@@ -19,7 +20,7 @@ import { AlignCenter, AlignJustify, AlignLeft, AlignRight, Bold, Italic, Underli
 
 const buttonStyle = 'inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-1 rounded-lg border border-slate-200 px-2 text-sm font-bold hover:bg-sky-50 disabled:opacity-40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-700';
 
-type RichProps = { renderRecipientPicker: (before: (person: DemoLetterContact) => boolean) => React.ReactNode; guideVisibility: Record<DemoInlineGuideRole, boolean>; onGuideActivate: (role: DemoInlineGuideRole) => void; letterId: string | null; recipients: DemoRecipient[]; fallbackSalutation: string; initialText: string; initialDocument?: JSONContent; pageLayout: DemoPageLayout; onPageLayoutChange: (layout: DemoPageLayout) => void; onChange: (plain: string, document: JSONContent) => void };
+type RichProps = { onInlinePendingChange: (pending: boolean) => void; validateRecipientHistory: (steps: DemoRecipientHistoryStep[]) => boolean; applyRecipientHistory: (steps: DemoRecipientHistoryStep[]) => void; onHistoryConflict: () => void; guideVisibility: Record<DemoInlineGuideRole, boolean>; onGuideActivate: (role: DemoInlineGuideRole) => void; letterId: string | null; recipients: DemoRecipient[]; fallbackSalutation: string; initialText: string; initialDocument?: JSONContent; pageLayout: DemoPageLayout; onPageLayoutChange: (layout: DemoPageLayout) => void; onChange: (plain: string, document: JSONContent) => void };
 function ToolButton({ label, active, disabled, action, children }: { label: string; active?: boolean; disabled?: boolean; action: () => void; children: React.ReactNode }) {
   return <button type="button" title={label} aria-label={label} aria-pressed={active === undefined ? undefined : active} disabled={disabled} onMouseDown={event => event.preventDefault()} onClick={action} className={`${buttonStyle} ${active ? 'bg-sky-100 text-sky-900' : 'bg-white text-slate-700'}`}>{children}</button>;
 }
@@ -151,29 +152,28 @@ function InlineLetterGuide({ role, onActivate }: { role: DemoInlineGuideRole; on
   const text = role === 'recipient' ? 'برای افزودن گیرنده کلیک کنید' : role === 'sender' ? 'برای افزودن فرستنده کلیک کنید' : 'برای افزودن رونوشت کلیک کنید';
   return <div className={`px-4 py-1 ${role === 'sender' ? 'text-left' : 'text-right'}`}><button type="button" className="min-h-[44px] bg-transparent text-sm text-slate-500 underline decoration-dotted underline-offset-4 hover:text-sky-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-700" aria-label={`${text}؛ جست‌وجو در فرم نامه`} title="جست‌وجو در فرم نامه باز می‌شود؛ این راهنما در متن یا فایل ذخیره نمی‌شود" onClick={() => onActivate(role)}>{text}</button></div>;
 }
-export function LetterRichTextEditor({ renderRecipientPicker, guideVisibility, onGuideActivate, letterId, recipients, fallbackSalutation, initialText, initialDocument, pageLayout, onPageLayoutChange, onChange }: RichProps) {
-  const [recipientPickerOpen, setRecipientPickerOpen] = useState(false);
-  const recipientPickerBox = useRef<HTMLDivElement>(null);
-  const recipientGuideButton = useRef<HTMLButtonElement>(null);
-  React.useEffect(() => {
-    if (!recipientPickerOpen) return;
-    const outside = (event: PointerEvent) => { if (!recipientPickerBox.current?.contains(event.target as Node)) setRecipientPickerOpen(false); };
-    document.addEventListener('pointerdown', outside, true); return () => document.removeEventListener('pointerdown', outside, true);
-  }, [recipientPickerOpen]);
+export function LetterRichTextEditor({ onInlinePendingChange, validateRecipientHistory, applyRecipientHistory, onHistoryConflict, guideVisibility, onGuideActivate, letterId, recipients, fallbackSalutation, initialText, initialDocument, pageLayout, onPageLayoutChange, onChange }: RichProps) {
+  const historyCallbacks = useRef({ validateRecipientHistory, applyRecipientHistory, onHistoryConflict });
+  historyCallbacks.current = { validateRecipientHistory, applyRecipientHistory, onHistoryConflict };
+  const historyExtension = useRef(Extension.create({ name: 'demoRecipientHistoryGuard', addProseMirrorPlugins() { return [new Plugin({ filterTransaction(tr) {
+    const steps = tr.steps.filter((step): step is DemoRecipientHistoryStep => step instanceof DemoRecipientHistoryStep);
+    if (!steps.length || historyCallbacks.current.validateRecipientHistory(steps)) return true;
+    queueMicrotask(() => historyCallbacks.current.onHistoryConflict()); return false;
+  } })]; } }));
   const [pasteMode, setPasteModeState] = useState<'rich' | 'plain'>('rich');
   const pasteModeRef = useRef<'rich' | 'plain'>('rich'); const inPlainPaste = useRef(false);
   const setPasteMode = (mode: 'rich' | 'plain') => { pasteModeRef.current = mode; setPasteModeState(mode); };
-  const editor = useEditor({ extensions: demoLetterExtensions, content: initialDocument ?? demoLetterDocumentFromText(initialText), autofocus: 'end', shouldRerenderOnTransaction: true, editorProps: { handlePaste: (view, event) => { if (pasteModeRef.current !== 'plain' || inPlainPaste.current) return false; const data = event.clipboardData; if (!data) return true; const text = data.getData('text/plain'); if (!text) return true; try { inPlainPaste.current = true; view.pasteText(text); } finally { inPlainPaste.current = false; } return true; }, attributes: { dir: 'rtl', role: 'textbox', 'aria-label': 'متن پیش‌نویس فرضی', 'aria-multiline': 'true', class: 'letter-rich-content min-h-[180px] p-4 outline-none focus-visible:ring-2 focus-visible:ring-sky-600' } }, onUpdate: ({ editor: instance }) => onChange(instance.getText({ blockSeparator: '\n' }), instance.getJSON()) });
+  const editor = useEditor({ extensions: [...demoLetterExtensions, historyExtension.current], content: initialDocument ?? demoLetterDocumentFromText(initialText), autofocus: 'end', shouldRerenderOnTransaction: true, editorProps: { handlePaste: (view, event) => { if (pasteModeRef.current !== 'plain' || inPlainPaste.current) return false; const data = event.clipboardData; if (!data) return true; const text = data.getData('text/plain'); if (!text) return true; try { inPlainPaste.current = true; view.pasteText(text); } finally { inPlainPaste.current = false; } return true; }, attributes: { dir: 'rtl', role: 'textbox', 'aria-label': 'متن پیش‌نویس فرضی', 'aria-multiline': 'true', class: 'letter-rich-content min-h-[180px] p-4 outline-none focus-visible:ring-2 focus-visible:ring-sky-600' } }, onTransaction: ({ transaction }) => { const steps = transaction.steps.filter((step): step is DemoRecipientHistoryStep => step instanceof DemoRecipientHistoryStep); if (steps.length) historyCallbacks.current.applyRecipientHistory(steps); }, onUpdate: ({ editor: instance }) => onChange(instance.getText({ blockSeparator: '\n' }), instance.getJSON()) });
   const paper = demoPageDimensions(pageLayout);
   const pagePadding = (mm: number) => `${mm / paper.width * 100}%`;
-  return <div className="overflow-hidden rounded-xl border border-slate-300 bg-white">{editor && <RichToolbar letterId={letterId} recipients={recipients} fallbackSalutation={fallbackSalutation} editor={editor} pageLayout={pageLayout} onPageLayoutChange={onPageLayoutChange} pasteMode={pasteMode} setPasteMode={setPasteMode} />}<div className="bg-slate-100 px-2 py-3 sm:px-4"><p className="mx-auto mb-2 max-w-[650px] text-xs leading-5 text-slate-600">نمای برگه شماتیک است؛ شکست صفحه و چاپ واقعی را نشان نمی‌دهد.</p><div className="mx-auto w-full max-w-[650px] border border-slate-300 bg-white shadow-sm" style={{ aspectRatio: `${paper.width} / ${paper.height}`, paddingTop: pagePadding(pageLayout.margins.top), paddingRight: pagePadding(pageLayout.margins.right), paddingBottom: pagePadding(pageLayout.margins.bottom), paddingLeft: pagePadding(pageLayout.margins.left) }}>{editor && guideVisibility.recipient && <div ref={recipientPickerBox} onKeyDown={event => { if (event.key === 'Escape' && recipientPickerOpen) { event.preventDefault(); event.stopPropagation(); setRecipientPickerOpen(false); requestAnimationFrame(() => recipientGuideButton.current?.focus()); } }}>
-    {!recipientPickerOpen ? <div className="px-4 py-1"><button ref={recipientGuideButton} type="button" className="min-h-[44px] bg-transparent text-sm text-slate-500 underline decoration-dotted underline-offset-4 hover:text-sky-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-700" onClick={() => setRecipientPickerOpen(true)}>برای افزودن گیرنده کلیک کنید</button></div> : <div className="mx-4 my-1 max-w-md rounded-lg border border-slate-200 bg-white p-2"><p className="text-xs leading-6 text-slate-600">انتخاب فرضی، خطاب قابل ویرایش را ابتدای متن درج می‌کند؛ با بازگردانی متن، گیرنده از اطلاعات نامه حذف نمی‌شود.</p>{renderRecipientPicker(person => {
+  return <div className="overflow-hidden rounded-xl border border-slate-300 bg-white">{editor && <RichToolbar letterId={letterId} recipients={recipients} fallbackSalutation={fallbackSalutation} editor={editor} pageLayout={pageLayout} onPageLayoutChange={onPageLayoutChange} pasteMode={pasteMode} setPasteMode={setPasteMode} />}<div className="bg-slate-100 px-2 py-3 sm:px-4"><p className="mx-auto mb-2 max-w-[650px] text-xs leading-5 text-slate-600">نمای برگه شماتیک است؛ شکست صفحه و چاپ واقعی را نشان نمی‌دهد.</p><div className="mx-auto w-full max-w-[650px] border border-slate-300 bg-white shadow-sm" style={{ aspectRatio: `${paper.width} / ${paper.height}`, paddingTop: pagePadding(pageLayout.margins.top), paddingRight: pagePadding(pageLayout.margins.right), paddingBottom: pagePadding(pageLayout.margins.bottom), paddingLeft: pagePadding(pageLayout.margins.left) }}>{editor && <InlineRecipientAutocomplete onPendingChange={onInlinePendingChange} onChoose={person => {
       if (editor.isDestroyed) return false;
-      try { const tr = insertDemoInlineRecipient(editor.state.tr, demoRecipientFromContact(person), fallbackSalutation); editor.view.dispatch(tr); } catch { return false; }
-      try { editor.view.dispatch(closeHistory(editor.state.tr)); editor.commands.focus(); } catch { /* Text is already inserted; preserve the corresponding recipient. */ }
-      setRecipientPickerOpen(false); return true;
-    })}</div>}
-  </div>}<EditorContent editor={editor} />{editor && guideVisibility.sender && <InlineLetterGuide role="sender" onActivate={onGuideActivate} />}{editor && guideVisibility.copy && <InlineLetterGuide role="copy" onActivate={onGuideActivate} />}</div></div>{editor && <LetterTextStatistics editor={editor} />}</div>;
+      const step = new DemoRecipientHistoryStep(person, 'add');
+      if (!historyCallbacks.current.validateRecipientHistory([step])) return false;
+      try { editor.view.dispatch(insertDemoInlineRecipient(editor.state.tr, person, fallbackSalutation).step(step)); } catch { return false; }
+      try { editor.view.dispatch(closeHistory(editor.state.tr)); } catch { /* The insertion has already succeeded. */ }
+      return true;
+    }} />}<EditorContent editor={editor} />{editor && guideVisibility.sender && <InlineLetterGuide role="sender" onActivate={onGuideActivate} />}{editor && guideVisibility.copy && <InlineLetterGuide role="copy" onActivate={onGuideActivate} />}</div></div>{editor && <LetterTextStatistics editor={editor} />}</div>;
 }
 export function LetterRichTextView({ document }: { document: JSONContent }) {
   const editor = useEditor({ extensions: demoLetterExtensions, content: document, editable: false, editorProps: { attributes: { dir: 'rtl', class: 'letter-rich-content leading-7 text-slate-700' } } });

@@ -603,11 +603,11 @@ import { demoWordRaster, demoWordImageSize } from '${path.join(ROOT, 'src/compon
 import { demoWordSnapshotCurrent } from '${path.join(ROOT, 'src/components/letterWordExportFreshness.ts')}';
 import { unzipSync, strFromU8 } from '${path.join(ROOT, 'node_modules/fflate/esm/index.mjs')}';
 import { demoLetterSchema, demoLetterDocumentFromText, setDemoBlockAttribute, setDemoBlockStyle, getDemoBlockStyle, getDemoCellAttribute, setDemoCellAttribute, DEMO_SYMBOLS } from '${path.join(ROOT, 'src/components/letterEditorSchema.ts')}';
-import { EditorState, TextSelection } from '${path.join(ROOT, 'node_modules/@tiptap/pm/state/index.ts')}';
+import { EditorState, TextSelection, Plugin } from '${path.join(ROOT, 'node_modules/@tiptap/pm/state/index.ts')}';
 import { sinkListItem, liftListItem } from '${path.join(ROOT, 'node_modules/@tiptap/pm/schema-list/index.ts')}';
 import { history, undo, redo, closeHistory } from '${path.join(ROOT, 'node_modules/@tiptap/pm/history/index.ts')}';
 import { addRowAfter, addColumnAfter, deleteRow, CellSelection, setCellAttr, toggleHeader, mergeCells } from '${path.join(ROOT, 'node_modules/@tiptap/pm/tables/index.ts')}';
-import { insertDemoInlineRecipient } from '${path.join(ROOT, 'src/components/letterInlineRecipient.ts')}';
+import { insertDemoInlineRecipient, DemoRecipientHistoryStep, applyDemoRecipientHistory } from '${path.join(ROOT, 'src/components/letterInlineRecipient.ts')}';
 import { demoInlineGuideVisibility } from '${path.join(ROOT, 'src/sim/letterInlineGuideDemo.ts')}';
 import { demoLetterIdentifier } from '${path.join(ROOT, 'src/sim/letterIdentifierDemo.ts')}';
 import { DEMO_REFERENCE_DOCUMENTS, detectDemoReferences, searchDemoReferences, validDemoReferenceIds } from '${path.join(ROOT, 'src/sim/letterReferencesDemo.ts')}';
@@ -1674,6 +1674,41 @@ function memStore() {
   assert.ok(inlineState.doc.eq(initialInlineDoc));
   assert.equal(redo(inlineState, transaction => { inlineState = inlineState.apply(transaction); }), true);
   assert.equal(inlineState.doc.child(0).textContent, 'سرکار خانم ' + DEMO_LETTER_CONTACTS[0].name);
+  // The metadata step must follow the document through both history directions.
+  let historyWithRecipient = EditorState.create({ doc: initialInlineDoc, plugins: [history()] });
+  const recordedPerson = demoRecipientFromContact(DEMO_LETTER_CONTACTS[0]);
+  const withRecipient = insertDemoInlineRecipient(historyWithRecipient.tr, recordedPerson, '').step(new DemoRecipientHistoryStep(recordedPerson, 'add'));
+  historyWithRecipient = historyWithRecipient.apply(withRecipient);
+  historyWithRecipient = historyWithRecipient.apply(closeHistory(historyWithRecipient.tr));
+  let historyActions = [];
+  assert.equal(undo(historyWithRecipient, tr => { historyActions = tr.steps.filter(step => step instanceof DemoRecipientHistoryStep).map(step => step.action); historyWithRecipient = historyWithRecipient.apply(tr); }), true);
+  assert.deepEqual(historyActions, ['remove']);
+  assert.ok(historyWithRecipient.doc.eq(initialInlineDoc));
+  assert.equal(redo(historyWithRecipient, tr => { historyActions = tr.steps.filter(step => step instanceof DemoRecipientHistoryStep).map(step => step.action); historyWithRecipient = historyWithRecipient.apply(tr); }), true);
+  assert.deepEqual(historyActions, ['add']);
+  const allowedAdd = (person, current) => !current.some(entry => entry.key === person.key);
+  assert.deepEqual(applyDemoRecipientHistory([], [new DemoRecipientHistoryStep(recordedPerson, 'add')], allowedAdd), [recordedPerson]);
+  assert.equal(applyDemoRecipientHistory([{ ...recordedPerson }], [new DemoRecipientHistoryStep(recordedPerson, 'remove')], allowedAdd), null);
+  assert.equal(applyDemoRecipientHistory([recordedPerson], [new DemoRecipientHistoryStep(recordedPerson, 'add')], allowedAdd), null);
+  let guardPeople = [];
+  let guardedState = EditorState.create({ doc: initialInlineDoc, plugins: [history(), new Plugin({ filterTransaction(tr) {
+    const actions = tr.steps.filter(step => step instanceof DemoRecipientHistoryStep);
+    return applyDemoRecipientHistory(guardPeople, actions, allowedAdd) !== null;
+  } })] });
+  const guardedApply = tr => { const actions = tr.steps.filter(step => step instanceof DemoRecipientHistoryStep); const result = guardedState.applyTransaction(tr); if (result.transactions.includes(tr)) guardPeople = applyDemoRecipientHistory(guardPeople, actions, allowedAdd); guardedState = result.state; };
+  guardedApply(insertDemoInlineRecipient(guardedState.tr, recordedPerson, '').step(new DemoRecipientHistoryStep(recordedPerson, 'add')));
+  guardedApply(closeHistory(guardedState.tr));
+  assert.equal(guardPeople.length, 1);
+  undo(guardedState, guardedApply); assert.equal(guardPeople.length, 0); assert.ok(guardedState.doc.eq(initialInlineDoc));
+  // A conflicting recipient must block the entire redo, including document text.
+  guardPeople = [{ ...recordedPerson }];
+  redo(guardedState, guardedApply); assert.ok(guardedState.doc.eq(initialInlineDoc)); assert.equal(guardPeople.length, 1);
+  guardPeople = [];
+  redo(guardedState, guardedApply); assert.equal(guardPeople[0], recordedPerson); assert.equal(guardedState.doc.child(0).textContent, 'سرکار خانم ' + recordedPerson.name);
+  // An independently replaced entry must never be removed by undo.
+  guardPeople = [{ ...recordedPerson }];
+  const beforeBlockedUndo = guardedState.doc;
+  undo(guardedState, guardedApply); assert.ok(guardedState.doc.eq(beforeBlockedUndo)); assert.equal(guardPeople.length, 1);
   const roleInline = insertDemoInlineRecipient(EditorState.create({ doc: initialInlineDoc }).tr, demoRecipientFromContact(DEMO_LETTER_CONTACTS[2]), '');
   assert.equal(roleInline.doc.child(0).textContent, DEMO_LETTER_CONTACTS[2].name);
 
