@@ -67,7 +67,7 @@ function SortableInboxHeader({ id, label, sort, setSort, preview, finishPreview,
       const headerRect = header.getBoundingClientRect(), bounds = box.getBoundingClientRect();
       offsetX = session.startX - headerRect.left; offsetY = session.startY - headerRect.top;
       ghost = document.createElement('div'); ghost.setAttribute('aria-hidden', 'true'); ghost.setAttribute('inert', ''); ghost.dir = 'rtl';
-      Object.assign(ghost.style, { position: 'fixed', pointerEvents: 'none', zIndex: String(INBOX_DRAG_GHOST_Z_INDEX), width: `${headerRect.width}px`, height: `${Math.max(headerRect.height, bounds.bottom - headerRect.top)}px`, overflow: 'hidden', boxShadow: '0 10px 25px rgba(15,23,42,.25)', opacity: '0.85', border: '2px solid #0284c7', borderRadius: '6px', boxSizing: 'border-box', background: '#f8fafc' });
+      Object.assign(ghost.style, { position: 'fixed', pointerEvents: 'none', zIndex: String(INBOX_DRAG_GHOST_Z_INDEX), width: `${headerRect.width}px`, height: `${Math.max(headerRect.height, bounds.bottom - headerRect.top)}px`, overflow: 'hidden', boxShadow: '0 10px 25px rgba(15,23,42,.25)', opacity: '0.65', border: '2px solid #0284c7', borderRadius: '6px', boxSizing: 'border-box', background: '#f8fafc' });
       const appendClone = (source: HTMLElement, top: number, height: number) => {
         const clone = source.cloneNode(true) as HTMLElement;
         clone.removeAttribute('id'); clone.querySelectorAll('[id]').forEach(node => node.removeAttribute('id'));
@@ -100,7 +100,7 @@ function SortableInboxHeader({ id, label, sort, setSort, preview, finishPreview,
         else requestAnimationFrame(() => {
           const destination = el.closest('th')?.getBoundingClientRect(), origin = departing.getBoundingClientRect();
           if (!destination || !el.isConnected) { departing.remove(); return; }
-          const animation = departing.animate([{ transform: 'translate(0, 0)', opacity: 0.85 }, { transform: `translate(${destination.left - origin.left}px, ${destination.top - origin.top}px)`, opacity: 0 }], { duration: 180, easing: 'ease-out' });
+          const animation = departing.animate([{ transform: 'translate(0, 0)', opacity: 0.65 }, { transform: `translate(${destination.left - origin.left}px, ${destination.top - origin.top}px)`, opacity: 0 }], { duration: 180, easing: 'ease-out' });
           animation.onfinish = () => departing.remove(); animation.oncancel = () => departing.remove();
         });
       }
