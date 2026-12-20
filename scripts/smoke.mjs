@@ -616,7 +616,7 @@ import { DEMO_LETTER_TEMPLATE, demoCopyHasHeading } from '${path.join(ROOT, 'src
 import { demoInlineGuideVisibility } from '${path.join(ROOT, 'src/sim/letterInlineGuideDemo.ts')}';
 import { demoLetterIdentifier } from '${path.join(ROOT, 'src/sim/letterIdentifierDemo.ts')}';
 import { DEMO_REFERENCE_DOCUMENTS, detectDemoReferences, searchDemoReferences, validDemoReferenceIds } from '${path.join(ROOT, 'src/sim/letterReferencesDemo.ts')}';
-import { demoLegacyRecipients, demoRecipientFromContact, demoDefaultSalutation, demoRecipientAddressParagraphs, demoRecipientSummary, demoRecipientsValid, moveDemoRecipientKeys } from '${path.join(ROOT, 'src/sim/letterRecipientsDemo.ts')}';
+import { demoLegacyRecipients, demoRecipientFromContact, demoDefaultSalutation, demoRecipientAddressParagraphs, demoRecipientSummary, demoRecipientsValid, demoRecipientTextIssues, moveDemoRecipientKeys } from '${path.join(ROOT, 'src/sim/letterRecipientsDemo.ts')}';
 import { DEMO_LETTER_CONTACTS, DEMO_CC_MAX, demoLetterContactSearch, appendDemoCopyRecipient, normalizeDemoPins, moveDemoPin, previewDemoPinMove, demoDirectorySelectionValid, emptyDemoDirectorySelection } from '${path.join(ROOT, 'src/sim/letterDirectoryDemo.ts')}';
 import { normalizeDemoLetterStructure } from '${path.join(ROOT, 'src/sim/letterStructureDemo.ts')}';
 import { inboxDemoItems, filterInboxDemo, inboxDemoDate, inboxDemoDateError, editInboxDemoDraft, editSignedInboxDemo, resignInboxDemo, DEMO_SIGNER_ID, inboxDemoIndicators, inboxDemoCanOpenAttachments, inboxDemoImageZoom } from '${path.join(ROOT, 'src/sim/unifiedInboxDemo.ts')}';
@@ -1557,6 +1557,17 @@ function memStore() {
   assert.deepEqual(previewDemoPinMove(basePins, 'role-c', { left: 0, right: 100, top: 70, bottom: 110 }, pinRows, -1), ['person-a', 'role-c', 'person-b']);
   assert.deepEqual(previewDemoPinMove(basePins, 'unknown', { left: 0, right: 100, top: 12, bottom: 52 }, pinRows, 1), basePins);
 
+  const checkedRecipient = demoRecipientFromContact(DEMO_LETTER_CONTACTS[0]);
+  const otherCheckedRecipient = demoRecipientFromContact(DEMO_LETTER_CONTACTS[1]);
+  const correctAddress = 'سرکار خانم ' + checkedRecipient.name + String.fromCharCode(10) + checkedRecipient.role;
+  assert.deepEqual(demoRecipientTextIssues(correctAddress, [checkedRecipient]), []);
+  assert.equal(demoRecipientTextIssues('متن بدون نام', [checkedRecipient])[0].kind, 'name_missing');
+  assert.equal(demoRecipientTextIssues('سرکار خانم ' + checkedRecipient.name + String.fromCharCode(10) + 'سمت تغییرکرده', [checkedRecipient])[0].kind, 'role_not_next_line');
+  assert.equal(demoRecipientTextIssues('سرکار خانم ' + checkedRecipient.name + String.fromCharCode(10) + String.fromCharCode(10) + checkedRecipient.role, [checkedRecipient])[0].kind, 'role_not_next_line');
+  assert.equal(demoRecipientTextIssues('سرکار خانم ' + checkedRecipient.name + String.fromCharCode(10) + 'سمت دیگر' + String.fromCharCode(10) + checkedRecipient.role, [checkedRecipient])[0].kind, 'role_not_next_line');
+  assert.equal(demoRecipientTextIssues(correctAddress, [checkedRecipient, otherCheckedRecipient])[0].recipient.key, otherCheckedRecipient.key);
+  assert.deepEqual(demoRecipientTextIssues('کارمند نمونه الف' + String.fromCharCode(10) + 'مدير واحد نمونه', [checkedRecipient]), []);
+  assert.equal(checkedRecipient.contactId, 'person-a');
   const selectedActors = { senderId: 'person-a', recipientId: 'person-b', copies: [] };
   const senderLabel = DEMO_LETTER_CONTACTS[0].name + ' · ' + DEMO_LETTER_CONTACTS[0].role;
   assert.equal(demoDirectorySelectionValid(selectedActors, senderLabel, DEMO_LETTER_CONTACTS[1].name, ''), true);

@@ -36,3 +36,19 @@ export function demoRecipientAddressParagraphs(recipients: DemoRecipient[], fall
     [person.salutation ?? fallback, person.name].filter(Boolean).join(' '), person.role,
   ].filter(Boolean).map(text => ({ type: 'paragraph' as const, attrs: { demoSpaceBefore: '0px', demoSpaceAfter: '0px' }, content: [{ type: 'text' as const, text, marks: [{ type: 'bold' as const }, { type: 'textStyle' as const, attrs: { fontFamily: DEMO_LETTER_TEMPLATE.font, fontSize: `${DEMO_LETTER_TEMPLATE.addressPt}pt` } }] }] })));
 }
+
+export type DemoRecipientTextIssue = { recipient: DemoRecipient; kind: 'name_missing' | 'role_not_next_line' };
+/** Approximate display check only; never updates recipient identities or letter text.
+ * A role is expected on the immediately following line, not somewhere else in the body. */
+export function demoRecipientTextIssues(body: string, recipients: DemoRecipient[]): DemoRecipientTextIssue[] {
+  const normalize = (text: string) => text.normalize('NFC').replace(/[يى]/g, 'ی').replace(/ك/g, 'ک').replace(/[\u200c\u200f]/g, ' ').replace(/\s+/g, ' ').trim();
+  const lines = body.split(/\r\n?|\n/).map(normalize);
+  return recipients.flatMap<DemoRecipientTextIssue>(recipient => {
+    const name = normalize(recipient.name), role = normalize(recipient.role);
+    if (!name) return [];
+    const matches = lines.flatMap((line, index) => line.includes(name) ? [index] : []);
+    if (!matches.length) return [{ recipient, kind: 'name_missing' as const }];
+    if (role && !matches.some(index => lines[index + 1] === role)) return [{ recipient, kind: 'role_not_next_line' as const }];
+    return [];
+  });
+}
