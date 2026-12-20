@@ -1709,6 +1709,27 @@ function memStore() {
   guardPeople = [{ ...recordedPerson }];
   const beforeBlockedUndo = guardedState.doc;
   undo(guardedState, guardedApply); assert.ok(guardedState.doc.eq(beforeBlockedUndo)); assert.equal(guardPeople.length, 1);
+  // Repeated insertions preserve selection order before the pre-existing body.
+  const personB = demoRecipientFromContact(DEMO_LETTER_CONTACTS[1]);
+  let orderedState = EditorState.create({ doc: initialInlineDoc, plugins: [history()] });
+  let addA = insertDemoInlineRecipient(orderedState.tr, recordedPerson, '', 0);
+  let nextPosition = addA.mapping.map(0, 1);
+  orderedState = orderedState.apply(addA); orderedState = orderedState.apply(closeHistory(orderedState.tr));
+  let addB = insertDemoInlineRecipient(orderedState.tr, personB, '', nextPosition);
+  orderedState = orderedState.apply(addB);
+  assert.equal(orderedState.doc.child(0).textContent, 'سرکار خانم ' + recordedPerson.name);
+  assert.equal(orderedState.doc.child(2).textContent, 'جناب آقای ' + personB.name);
+  assert.equal(orderedState.doc.lastChild.textContent, 'متن اصلی');
+  undo(orderedState, tr => { orderedState = orderedState.apply(tr); });
+  assert.equal(orderedState.doc.child(0).textContent, 'سرکار خانم ' + recordedPerson.name);
+  assert.equal(orderedState.doc.lastChild.textContent, 'متن اصلی');
+  // Inserting inside a paragraph must split it, not delete the user's text.
+  const positioned = insertDemoInlineRecipient(EditorState.create({ doc: initialInlineDoc }).tr, personB, '', 4);
+  positioned.doc.check();
+  assert.ok(positioned.doc.textContent.includes('متن'));
+  assert.ok(positioned.doc.textContent.includes(' اصلی'));
+  assert.ok(positioned.doc.textContent.includes(personB.name));
+  assert.throws(() => insertDemoInlineRecipient(EditorState.create({ doc: initialInlineDoc }).tr, personB, '', -1));
   const roleInline = insertDemoInlineRecipient(EditorState.create({ doc: initialInlineDoc }).tr, demoRecipientFromContact(DEMO_LETTER_CONTACTS[2]), '');
   assert.equal(roleInline.doc.child(0).textContent, DEMO_LETTER_CONTACTS[2].name);
 
