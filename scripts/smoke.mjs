@@ -2053,9 +2053,50 @@ function memStore() {
   nestedWordTable.check();
   const nestedWord = await makeDemoWordBlob(nestedWordTable);
   const nestedXml = strFromU8(unzipSync(new Uint8Array(await nestedWord.blob.arrayBuffer()))['word/document.xml']);
-  assert.ok(nestedWord.warnings.some(w => w.includes('جدول پیچیده')));
+  assert.ok(!nestedWord.warnings.some(w => w.includes('جدول پیچیده')));
   assert.ok(nestedXml.includes('فهرست داخل خانه'));
-  assert.ok(!nestedXml.includes('<w:tbl>'));
+  assert.ok(nestedXml.includes('<w:tbl>') && nestedXml.includes('w:numPr'));
+  const inCellListDoc = letterSchema.nodeFromJSON({ type: 'doc', content: [
+    { type: 'bulletList', content: [listItem('پیش از جدول')] },
+    { type: 'table', content: [{ type: 'tableRow', content: [
+      { type: 'tableHeader', attrs: { colspan: 2, demoCellBackground: 'sky' }, content: [
+        { type: 'paragraph', content: [{ type: 'text', text: 'عنوان خانه' }] },
+        { type: 'bulletList', attrs: { demoListStyle: 'circle' }, content: [listItem('خانه یک'), listItem('خانه دو')] },
+        { type: 'orderedList', attrs: { start: 4, demoListStyle: 'decimal' }, content: [listItem('عدد چهار')] },
+        { type: 'image', attrs: { src: pngUri, alt: 'تصویر همراه فهرست', width: 160 } },
+      ] },
+      { type: 'tableCell', content: [{ type: 'bulletList', content: [listItem('فهرست دوم')] }] },
+    ] }] },
+    { type: 'bulletList', content: [listItem('پس از جدول')] },
+  ] }); inCellListDoc.check();
+  const inCellResult = await makeDemoWordBlob(inCellListDoc);
+  const inCellZip = unzipSync(new Uint8Array(await inCellResult.blob.arrayBuffer()));
+  const inCellXml = strFromU8(inCellZip['word/document.xml']);
+  const inCellNumberingXml = strFromU8(inCellZip['word/numbering.xml']);
+  assert.ok(!inCellResult.warnings.some(w => w.includes('جدول پیچیده') || w.includes('برخی تصاویر')));
+  assert.ok(inCellXml.includes('w:gridSpan w:val="2"') && inCellXml.includes('e0f2fe'));
+  const cellIds = Array.from(inCellXml.matchAll(new RegExp('<w:numId w:val="([0-9]+)"', 'g')), match => match[1]);
+  assert.equal(cellIds.length, 6);
+  assert.equal(cellIds[1], cellIds[2]);
+  assert.equal(new Set([cellIds[0], cellIds[1], cellIds[3], cellIds[4], cellIds[5]]).size, 5);
+  assert.ok(inCellNumberingXml.includes('○') && inCellNumberingXml.includes('w:val="4"'));
+  const firstCellXml = inCellXml.slice(inCellXml.indexOf('<w:tc>'), inCellXml.indexOf('</w:tc>'));
+  assert.ok(firstCellXml.includes('خانه یک') && firstCellXml.includes('عدد چهار') && firstCellXml.includes('تصویر همراه فهرست'));
+  assert.ok(firstCellXml.includes('w:bCs') && firstCellXml.includes('w:numPr'));
+  assert.ok(firstCellXml.indexOf('خانه دو') < firstCellXml.indexOf('عدد چهار') && firstCellXml.indexOf('عدد چهار') < firstCellXml.indexOf('تصویر همراه فهرست'));
+  assert.equal(Object.keys(inCellZip).filter(name => name.startsWith('word/media/') && !name.endsWith('/')).length, 1);
+  const complexCellList = letterSchema.nodeFromJSON({ type: 'doc', content: [{ type: 'table', content: [{ type: 'tableRow', content: [{ type: 'tableCell', content: [
+    { type: 'paragraph', content: [{ type: 'text', text: 'متن خانه پیچیده' }] },
+    { type: 'bulletList', content: [{ type: 'listItem', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'والد خانه' }] }, { type: 'bulletList', content: [listItem('فرزند خانه')] }] }] },
+    { type: 'image', attrs: { src: pngUri, alt: 'تصویر خانه پیچیده' } },
+  ] }] }] }] }); complexCellList.check();
+  const complexCellWord = await makeDemoWordBlob(complexCellList);
+  const complexCellZip = unzipSync(new Uint8Array(await complexCellWord.blob.arrayBuffer()));
+  const complexCellXml = strFromU8(complexCellZip['word/document.xml']);
+  assert.ok(complexCellWord.warnings.some(w => w.includes('جدول پیچیده')) && complexCellWord.warnings.some(w => w.includes('برخی تصاویر')));
+  assert.ok(!complexCellXml.includes('<w:tbl>') && complexCellXml.includes('والد خانه') && complexCellXml.includes('فرزند خانه'));
+  assert.equal(Object.keys(complexCellZip).filter(name => name.startsWith('word/media/') && !name.endsWith('/')).length, 0);
+
 
 
   const invalidXmlDoc = letterSchema.nodeFromJSON(demoLetterDocumentFromText('الف' + String.fromCodePoint(1) + 'ب'));

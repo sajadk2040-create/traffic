@@ -94,7 +94,11 @@ function isExportableTable(table: ProseMirrorNode): boolean {
       const { colspan, rowspan } = cell.attrs;
       if (!['tableCell', 'tableHeader'].includes(cell.type.name) || !Number.isSafeInteger(colspan) || colspan < 1 || colspan > 100 || !Number.isSafeInteger(rowspan) || rowspan < 1 || rowspan > 100 || rowIndex + rowspan > table.childCount) valid = false;
       else for (let target = rowIndex; target < rowIndex + rowspan; target++) { coverage[target] += colspan; if (coverage[target] > 100) valid = false; }
-      cell.forEach(block => { if (!['paragraph', 'heading', 'image'].includes(block.type.name)) valid = false; });
+      cell.forEach(block => {
+        if (['paragraph', 'heading', 'image'].includes(block.type.name)) return;
+        if ((block.type.name === 'bulletList' || block.type.name === 'orderedList') && simpleListStyle(block)) return;
+        valid = false;
+      });
     });
   });
   if (!valid || totalCells > 10000) return false;
@@ -103,7 +107,7 @@ function isExportableTable(table: ProseMirrorNode): boolean {
     return map.width > 0 && map.width <= 100 && map.height === table.childCount && !map.problems?.length && map.map.every(position => position > 0);
   } catch { return false; }
 }
-function makeWordTable(table: ProseMirrorNode, warnings: Set<string>, usablePageWidth: number, imageParagraph: (image: ProseMirrorNode, maxWidth: number) => Paragraph | null): Table {
+function makeWordTable(table: ProseMirrorNode, warnings: Set<string>, usablePageWidth: number, imageParagraph: (image: ProseMirrorNode, maxWidth: number) => Paragraph | null, listParagraphs: (list: ProseMirrorNode, header: boolean) => Paragraph[]): Table {
   const gridColumns = TableMap.get(table).width;
   warnings.add('عرض ستون‌های جدول و نقش عنوان خانه‌ها ممکن است در Word دقیقاً حفظ نشود.');
   const rows: TableRow[] = [];
@@ -126,7 +130,8 @@ function makeWordTable(table: ProseMirrorNode, warnings: Set<string>, usablePage
           const maxWidth = Math.max(1, Math.floor(usablePageWidth * cell.attrs.colspan / gridColumns - 12));
           const rendered = imageParagraph(block, maxWidth);
           if (rendered) children.push(rendered);
-        } else children.push(paragraphFor(block, warnings, '', isHeader));
+        } else if (block.type.name === 'bulletList' || block.type.name === 'orderedList') listParagraphs(block, isHeader).forEach(paragraph => children.push(paragraph));
+        else children.push(paragraphFor(block, warnings, '', isHeader));
       });
       if (!children.length) children.push(new Paragraph(''));
       cells.push(new TableCell({ children, columnSpan: cell.attrs.colspan, rowSpan: cell.attrs.rowspan, ...(fill ? { shading: { fill } } : {}), verticalAlign, ...(border ? { borders: { top: border, bottom: border, left: border, right: border } } : {}) }));
@@ -186,6 +191,16 @@ export function createDemoWordDocument(doc: ProseMirrorNode, pageLayout?: unknow
     warnings.add('فراداده تصویر اصلی، از جمله اطلاعات احتمالی مکان، در فایل Word باقی می‌ماند.');
     return new Paragraph({ bidirectional: true, alignment: AlignmentType.RIGHT, children: [new ImageRun({ type: image.type, data: image.data, transformation: demoWordImageSize(image, node.attrs.width, maxWidth), altText: { name: 'تصویر نامه نمونه', description: alt } })] });
   };
+  const listParagraphs = (list: ProseMirrorNode, header = false): Paragraph[] => {
+    const listStyle = simpleListStyle(list);
+    if (!listStyle) throw new Error('unsupported list');
+    warnings.add('ظاهر نشانه و تورفتگی فهرست در Word ممکن است با ویرایشگر متفاوت باشد.');
+    const reference = `demo-list-${numbering.length + 1}`;
+    numbering.push({ reference, levels: [{ level: 0, ...listStyle, alignment: AlignmentType.RIGHT, suffix: LevelSuffix.SPACE, style: { paragraph: { indent: { start: 720, hanging: 360 } } } }] });
+    const result: Paragraph[] = [];
+    list.forEach(item => result.push(paragraphFor(item.child(0), warnings, '', header, { reference, level: 0 })));
+    return result;
+  };
   const visit = (node: ProseMirrorNode, prefix = '') => {
     if (node.type.name === 'paragraph' || node.type.name === 'heading') { paragraphs.push(paragraphFor(node, warnings, prefix)); return; }
     if (node.type.name === 'image') {
@@ -194,14 +209,7 @@ export function createDemoWordDocument(doc: ProseMirrorNode, pageLayout?: unknow
       return;
     }
     if (node.type.name === 'bulletList' || node.type.name === 'orderedList') {
-      const listStyle = simpleListStyle(node);
-      if (listStyle) {
-        warnings.add('ظاهر نشانه و تورفتگی فهرست در Word ممکن است با ویرایشگر متفاوت باشد.');
-        const reference = `demo-list-${numbering.length + 1}`;
-        numbering.push({ reference, levels: [{ level: 0, ...listStyle, alignment: AlignmentType.RIGHT, suffix: LevelSuffix.SPACE, style: { paragraph: { indent: { start: 720, hanging: 360 } } } }] });
-        node.forEach(item => paragraphs.push(paragraphFor(item.child(0), warnings, '', false, { reference, level: 0 })));
-        return;
-      }
+      if (simpleListStyle(node)) { listParagraphs(node).forEach(paragraph => paragraphs.push(paragraph)); return; }
       warnings.add('بخش‌هایی از فهرست پیچیده یا سبک پشتیبانی‌نشده (از جمله شماره‌گذاری فارسی) به متن تبدیل می‌شوند؛ سطح‌بندی و شماره‌گذاری خودکار ممکن است حفظ نشوند.');
       let index = Number.isSafeInteger(node.attrs.start) && node.attrs.start >= 0 ? node.attrs.start : 1;
       node.forEach(item => {
@@ -213,14 +221,15 @@ export function createDemoWordDocument(doc: ProseMirrorNode, pageLayout?: unknow
     }
     if (node.type.name === 'table') {
       if (isExportableTable(node)) {
+        const numberingCheckpoint = numbering.length;
         try {
           let tableImages = 0;
           const widthMm = demoPageDimensions(layout).width - layout.margins.left - layout.margins.right;
           const table = makeWordTable(node, warnings, widthMm * 96 / 25.4, (image, maxWidth) => {
             const rendered = imageParagraph(image, maxWidth); if (rendered) tableImages++; return rendered;
-          });
+          }, listParagraphs);
           paragraphs.push(table); exportedImages += tableImages; return;
-        } catch { /* Fall back without losing cell text or under-reporting omitted images. */ }
+        } catch { numbering.length = numberingCheckpoint; /* Fall back without losing text or under-reporting images. */ }
       }
       warnings.add('جدول پیچیده به متن ردیفی تبدیل می‌شود؛ ساختار، ادغام و قالب خانه‌ها حفظ نمی‌شوند.');
       node.forEach(row => {
