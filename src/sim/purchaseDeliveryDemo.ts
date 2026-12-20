@@ -50,3 +50,35 @@ export function reduceSampleItems(state: SampleItemsState, action: SampleItemsAc
   }
   return { items: next, nextId: state.nextId + (action.type === 'add' ? 1 : 0), past: [...state.past, state.items].slice(-30) };
 }
+
+/** Inline table remains a local illustration, not a submitted order. */
+export type InlineItemsState = { items: SamplePurchaseItem[]; nextId: number; deleted: { item: SamplePurchaseItem; index: number }[] };
+export const createInlineItems = (): InlineItemsState => ({ items: Array.from({ length: 10 }, (_, i) => ({ id: i + 1, name: '', quantity: '', unit: '', note: '' })), nextId: 11, deleted: [] });
+export const inlineItemBlank = (item: SamplePurchaseItem) => ![item.name, item.quantity, item.unit, item.note].some(value => value.trim());
+export function validateInlineItems(items: SamplePurchaseItem[]): { items: SamplePurchaseItem[]; errors: Record<number, string>; empty: boolean } {
+  const filled = items.filter(item => !inlineItemBlank(item)).map(item => ({ ...item, name: item.name.trim(), quantity: item.quantity.trim(), unit: item.unit.trim(), note: item.note.trim() }));
+  const errors: Record<number, string> = {};
+  for (const item of filled) { const error = samplePurchaseItemError(item); if (error) errors[item.id] = error; }
+  return { items: filled, errors, empty: filled.length === 0 };
+}
+type InlineAction = { type: 'edit'; id: number; field: 'name' | 'quantity' | 'unit' | 'note'; value: string } | { type: 'add' } | { type: 'delete'; id: number } | { type: 'undoDelete' } | { type: 'submit' };
+export function reduceInlineItems(state: InlineItemsState, action: InlineAction): InlineItemsState {
+  switch (action.type) {
+    case 'edit': return { ...state, items: state.items.map(item => item.id === action.id ? { ...item, [action.field]: action.value } : item) };
+    case 'add': return { ...state, items: [...state.items, { id: state.nextId, name: '', quantity: '', unit: '', note: '' }], nextId: state.nextId + 1 };
+    case 'delete': {
+      const index = state.items.findIndex(item => item.id === action.id);
+      if (index < 0) return state;
+      return { ...state, items: state.items.filter(item => item.id !== action.id), deleted: [...state.deleted, { item: state.items[index], index }].slice(-30) };
+    }
+    case 'undoDelete': {
+      const deleted = state.deleted[state.deleted.length - 1]; if (!deleted) return state;
+      const items = [...state.items]; items.splice(Math.min(deleted.index, items.length), 0, deleted.item);
+      return { ...state, items, deleted: state.deleted.slice(0, -1) };
+    }
+    case 'submit': {
+      const result = validateInlineItems(state.items);
+      return result.empty || Object.keys(result.errors).length ? state : { ...state, items: result.items, deleted: [] };
+    }
+  }
+}
