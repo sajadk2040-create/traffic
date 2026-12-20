@@ -607,7 +607,8 @@ import { EditorState, TextSelection } from '${path.join(ROOT, 'node_modules/@tip
 import { sinkListItem, liftListItem } from '${path.join(ROOT, 'node_modules/@tiptap/pm/schema-list/index.ts')}';
 import { history, undo, redo, closeHistory } from '${path.join(ROOT, 'node_modules/@tiptap/pm/history/index.ts')}';
 import { addRowAfter, addColumnAfter, deleteRow, CellSelection, setCellAttr, toggleHeader, mergeCells } from '${path.join(ROOT, 'node_modules/@tiptap/pm/tables/index.ts')}';
-import { demoLegacyRecipients, demoRecipientFromContact, demoDefaultSalutation, demoRecipientSummary, demoRecipientsValid, moveDemoRecipientKeys } from '${path.join(ROOT, 'src/sim/letterRecipientsDemo.ts')}';
+import { DEMO_REFERENCE_DOCUMENTS, detectDemoReferences, searchDemoReferences, validDemoReferenceIds } from '${path.join(ROOT, 'src/sim/letterReferencesDemo.ts')}';
+import { demoLegacyRecipients, demoRecipientFromContact, demoDefaultSalutation, demoRecipientAddressParagraphs, demoRecipientSummary, demoRecipientsValid, moveDemoRecipientKeys } from '${path.join(ROOT, 'src/sim/letterRecipientsDemo.ts')}';
 import { DEMO_LETTER_CONTACTS, DEMO_CC_MAX, demoLetterContactSearch, appendDemoCopyRecipient, normalizeDemoPins, moveDemoPin, previewDemoPinMove, demoDirectorySelectionValid, emptyDemoDirectorySelection } from '${path.join(ROOT, 'src/sim/letterDirectoryDemo.ts')}';
 import { normalizeDemoLetterStructure } from '${path.join(ROOT, 'src/sim/letterStructureDemo.ts')}';
 import { inboxDemoItems, filterInboxDemo, inboxDemoDate, inboxDemoDateError, editInboxDemoDraft, editSignedInboxDemo, resignInboxDemo, DEMO_SIGNER_ID, inboxDemoIndicators, inboxDemoCanOpenAttachments, inboxDemoImageZoom } from '${path.join(ROOT, 'src/sim/unifiedInboxDemo.ts')}';
@@ -1499,6 +1500,15 @@ function memStore() {
   assert.equal(invalidPage.header.length, 120);
   assert.deepEqual(demoPageDimensions(invalidPage), { width: 210, height: 297 });
   const fakeEdit = { sender: 'سمت اصلاح‌شده فرضی', recipient: 'گیرنده فرضی', subject: 'موضوع جدید', body: 'متن جدید فرضی', cc: 'رونوشت نمونه' };
+  assert.deepEqual(detectDemoReferences('پیرو نامه شماره ۵۶۷۸ و صورتجلسه ٨٧٩٠'), ['sample-letter-5678', 'sample-letter-5678-other', 'sample-minutes-8790']);
+  assert.deepEqual(detectDemoReferences('شماره ۵۶۷۸ بدون نوع'), []);
+  assert.deepEqual(detectDemoReferences('نامه شماره ۵۶۷۸۹'), []);
+  assert.equal(searchDemoReferences('٥٦٧٨').length, 2);
+  assert.equal(searchDemoReferences('').length, 0);
+  assert.equal(validDemoReferenceIds(['sample-letter-5678']), true);
+  assert.equal(validDemoReferenceIds(['sample-letter-5678', 'sample-letter-5678']), false);
+  assert.equal(validDemoReferenceIds(['invalid']), false);
+  assert.equal(DEMO_REFERENCE_DOCUMENTS.length, 3);
   const signedLetter = inboxDemoItems.find(i => i.id === 'letter-1');
   const draftLetter = inboxDemoItems.find(i => i.id === 'letter-draft');
   const imageLetter = inboxDemoItems.find(i => i.id === 'letter-image');
@@ -1527,6 +1537,7 @@ function memStore() {
   assert.equal(demoDirectorySelectionValid(selectedActors, 'متن دستی', DEMO_LETTER_CONTACTS[1].name, ''), false);
   assert.equal(demoDirectorySelectionValid({ ...emptyDemoDirectorySelection(), copies: [{ id: 'person-a', line: senderLabel }, { id: 'person-a', line: senderLabel }] }, '', '', senderLabel), false);
   assert.equal(demoDirectorySelectionValid({ ...selectedActors, copies: [{ id: 'person-a', line: senderLabel }] }, senderLabel, DEMO_LETTER_CONTACTS[1].name, senderLabel), false);
+  assert.equal(demoDirectorySelectionValid({ ...emptyDemoDirectorySelection(), copies: [{ id: 'person-a', line: senderLabel + ' — جهت ' }] }, '', '', senderLabel + ' — جهت '), true);
   const ccAddition = appendDemoCopyRecipient('رونوشت دستی', DEMO_LETTER_CONTACTS[0], 'جهت اطلاع');
   assert.equal(ccAddition.status, 'added');
   const customPurposeCopy = appendDemoCopyRecipient('', DEMO_LETTER_CONTACTS[1], 'جهت استحضار و اقدام دلخواه');
@@ -1549,6 +1560,12 @@ function memStore() {
   const recB = demoRecipientFromContact(DEMO_LETTER_CONTACTS[1]);
   const external = { key: 'external:1', kind: 'external', name: 'سازمان بیرونی نمونه', role: 'واحد فرضی' };
   const multiRecipients = [recA, recB, external];
+  const address = demoRecipientAddressParagraphs(multiRecipients, '');
+  assert.equal(address[0].content[0].text, 'سرکار خانم ' + recA.name);
+  assert.ok(address.some(block => block.content[0].text === 'جناب آقای ' + recB.name));
+  assert.ok(address.some(block => block.content[0].text === external.name));
+  assert.equal(demoRecipientAddressParagraphs([{ ...recA, salutation: 'مخاطب گرامی' }], '')[0].content[0].text, 'مخاطب گرامی ' + recA.name);
+
   assert.equal(demoRecipientsValid(multiRecipients, multiSelection), true);
   assert.equal(demoRecipientsValid([recA, recA], multiSelection), false);
   assert.equal(recA.salutation, 'سرکار خانم');
@@ -1591,6 +1608,14 @@ function memStore() {
   const reorderedSigned = editSignedInboxDemo(resignedMulti, { ...multiEdit, recipients: reordered, recipient: demoRecipientSummary(reordered) }, '', auditAt);
   assert.equal(reorderedSigned.signatureDemo.state, 'awaiting-resign');
   assert.equal(editSignedInboxDemo(signedLetter, { ...unchangedSigned, directorySelection: multiSelection, recipients: demoLegacyRecipients(signedLetter.recipient, null) }, '', auditAt), signedLetter);
+  const refEdited = editSignedInboxDemo(signedLetter, { ...unchangedSigned, linkedReferences: ['sample-letter-5678'] }, 'ارجاع نمونه', auditAt);
+  assert.equal(refEdited.signatureDemo.state, 'awaiting-resign');
+  assert.deepEqual(refEdited.resource.linkedReferences, ['sample-letter-5678']);
+  assert.equal(editSignedInboxDemo(signedLetter, { ...unchangedSigned, linkedReferences: ['invalid'] }, '', auditAt), signedLetter);
+  assert.equal(editSignedInboxDemo(signedLetter, { ...unchangedSigned, linkedReferences: [] }, '', auditAt), signedLetter);
+  const refDraft = editInboxDemoDraft(draftLetter, { ...fakeEdit, linkedReferences: ['sample-minutes-8790'] });
+  assert.deepEqual(refDraft.resource.linkedReferences, ['sample-minutes-8790']);
+  assert.equal(editInboxDemoDraft(draftLetter, { ...fakeEdit, linkedReferences: ['invalid'] }), draftLetter);
   const structuredSigned = editSignedInboxDemo(signedLetter, { ...unchangedSigned, structure }, '', auditAt);
   assert.deepEqual(structuredSigned.resource.structure, structure);
   assert.equal(structuredSigned.signatureDemo.state, 'awaiting-resign');

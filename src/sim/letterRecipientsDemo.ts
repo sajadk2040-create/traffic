@@ -28,3 +28,10 @@ export function moveDemoRecipientKeys(keys: string[], from: string, to: string):
   if (a < 0 || b < 0 || a === b) return copy;
   copy.splice(a, 1); copy.splice(b, 0, from); return copy;
 }
+
+/** Produces editable paragraphs; later recipient changes do not rewrite text. */
+export function demoRecipientAddressParagraphs(recipients: DemoRecipient[], fallback: string) {
+  return recipients.flatMap(person => [
+    [person.salutation ?? fallback, person.name].filter(Boolean).join(' '), person.role,
+  ].filter(Boolean).map(text => ({ type: 'paragraph' as const, content: [{ type: 'text' as const, text }] })));
+}

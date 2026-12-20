@@ -40,7 +40,7 @@ export function demoDirectorySelectionValid(selection: DemoDirectorySelection, s
   const lines = cc.split('\n').map(line => line.trim());
   for (const entry of selection.copies) {
     const person = lookup(entry.id);
-    if (!person || ids.has(entry.id) || entry.id === selection.senderId || entry.id === selection.recipientId || !lines.includes(entry.line) || !(entry.line === `${person.name} · ${person.role}` || entry.line.startsWith(`${person.name} · ${person.role} — `))) return false;
+    if (!person || ids.has(entry.id) || entry.id === selection.senderId || entry.id === selection.recipientId || !lines.includes(entry.line.trim()) || !(entry.line === `${person.name} · ${person.role}` || entry.line.startsWith(`${person.name} · ${person.role} — `))) return false;
     ids.add(entry.id);
   }
   return true;
