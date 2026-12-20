@@ -6,7 +6,7 @@ export type InboxColumn = typeof INBOX_COLUMNS[number]['id'];
 export const INBOX_COLUMN_MIN_WIDTH = 96;
 export const INBOX_COLUMN_MAX_WIDTH = 480;
 export const INBOX_COLUMN_DEFAULT_WIDTH = 176;
-export const INBOX_CHECKBOX_WIDTH = 44;
+export const INBOX_CHECKBOX_WIDTH = 28;
 export const INBOX_ROW_NUMBER_WIDTH = 32;
 export const clampInboxWidth = (value: number) => Number.isFinite(value) ? Math.round(Math.min(INBOX_COLUMN_MAX_WIDTH, Math.max(INBOX_COLUMN_MIN_WIDTH, value))) : INBOX_COLUMN_DEFAULT_WIDTH;
 export type InboxLayout = { order: InboxColumn[]; hidden: InboxColumn[]; widths: Record<InboxColumn, number> };
