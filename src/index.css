@@ -150,6 +150,9 @@ input[type='range'].studio-range::-moz-range-thumb {
 .letter-rich-content ul { list-style: disc; padding-inline-start: 1.5em; margin-block: 0.5em; }
 .letter-rich-content ol { list-style: decimal; padding-inline-start: 1.5em; margin-block: 0.5em; }
 .letter-rich-content h1, .letter-rich-content h2, .letter-rich-content h3 { font-weight: 700; margin-block: 0.6em; }
+.letter-rich-content h1 { font-size: 1.6em; }
+.letter-rich-content h2 { font-size: 1.35em; }
+.letter-rich-content h3 { font-size: 1.15em; }
 
 .letter-rich-content .tableWrapper { overflow-x: auto; margin-block: 0.8em; }
 .letter-rich-content table { border-collapse: collapse; table-layout: fixed; width: 100%; min-width: 300px; }

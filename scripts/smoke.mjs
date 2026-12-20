@@ -595,7 +595,7 @@ import { initialDemoReferrals, openDemoReferral, markDemoReferralUnread, demoInb
 import { defaultDemoPageLayout, normalizeDemoPageLayout, demoPageDimensions } from '${path.join(ROOT, 'src/sim/letterPageLayoutDemo.ts')}';
 import { demoImageFileAllowed, demoImageDataUrlAllowed, countDemoLetterImages, DEMO_IMAGE_MAX_BYTES } from '${path.join(ROOT, 'src/sim/letterImageDemo.ts')}';
 import { findDemoLetterMatches, replaceDemoLetterMatches, normalizeDemoSearch } from '${path.join(ROOT, 'src/components/letterEditorSearch.ts')}';
-import { demoLetterSchema, demoLetterDocumentFromText, setDemoBlockAttribute, DEMO_SYMBOLS } from '${path.join(ROOT, 'src/components/letterEditorSchema.ts')}';
+import { demoLetterSchema, demoLetterDocumentFromText, setDemoBlockAttribute, setDemoBlockStyle, getDemoBlockStyle, DEMO_SYMBOLS } from '${path.join(ROOT, 'src/components/letterEditorSchema.ts')}';
 import { EditorState, TextSelection } from '${path.join(ROOT, 'node_modules/@tiptap/pm/state/index.ts')}';
 import { sinkListItem, liftListItem } from '${path.join(ROOT, 'node_modules/@tiptap/pm/schema-list/index.ts')}';
 import { history, undo, redo, closeHistory } from '${path.join(ROOT, 'node_modules/@tiptap/pm/history/index.ts')}';
@@ -1575,6 +1575,33 @@ function memStore() {
   assert.equal(setDemoBlockAttribute(blockTransaction, 'demoDirection', 'ltr'), true);
   blockState = blockState.apply(blockTransaction);
   assert.equal(letterSchema.nodeFromJSON(blockState.doc.toJSON()).child(0).attrs.demoDirection, 'ltr');
+  assert.equal(getDemoBlockStyle(blockState.tr), '0');
+  let styleTransaction = closeHistory(blockState.tr);
+  assert.equal(setDemoBlockStyle(styleTransaction, 2), true);
+  blockState = blockState.apply(styleTransaction);
+  assert.equal(getDemoBlockStyle(blockState.tr), '2');
+  assert.equal(blockState.doc.child(0).attrs.demoDirection, 'ltr');
+  assert.equal(blockState.doc.child(1).attrs.demoSpaceAfter, '16px');
+  assert.equal(blockState.doc.child(0).attrs.demoLineHeight, '1.5');
+  blockState.doc.check();
+  assert.equal(letterSchema.nodeFromJSON(blockState.doc.toJSON()).child(0).attrs.level, 2);
+  const mixedDoc = letterSchema.nodeFromJSON({ type: 'doc', content: [{ type: 'heading', attrs: { level: 1 }, content: [{ type: 'text', text: 'عنوان' }] }, { type: 'paragraph', content: [{ type: 'text', text: 'متن' }] }] });
+  const mixedState = EditorState.create({ doc: mixedDoc, selection: TextSelection.create(mixedDoc, 1, mixedDoc.content.size - 1) });
+  assert.equal(getDemoBlockStyle(mixedState.tr), 'mixed');
+  const mixedTransaction = mixedState.tr;
+  assert.equal(setDemoBlockStyle(mixedTransaction, 0), true);
+  assert.equal(mixedTransaction.doc.child(0).type.name, 'paragraph');
+  mixedTransaction.doc.check();
+
+  assert.equal(undo(blockState, transaction => { blockState = blockState.apply(transaction); }), true);
+  assert.equal(blockState.doc.child(0).type.name, 'paragraph');
+  assert.equal(redo(blockState, transaction => { blockState = blockState.apply(transaction); }), true);
+  assert.equal(blockState.doc.child(1).type.name, 'heading');
+  styleTransaction = blockState.tr;
+  assert.equal(setDemoBlockStyle(styleTransaction, 0), true);
+  blockState = blockState.apply(styleTransaction);
+  assert.equal(blockState.doc.child(0).attrs.demoDirection, 'ltr');
+
   assert.equal(setDemoBlockAttribute(blockState.tr, 'demoLineHeight', 'unsafe-value'), false);
   assert.equal(undo(blockState, transaction => { blockState = blockState.apply(transaction); }), true);
   blockState.doc.check();
@@ -1588,6 +1615,10 @@ function memStore() {
     { type: 'listItem', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'یک' }] }] },
     { type: 'listItem', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'دو' }] }] },
   ] }] });
+  const listBlockState = EditorState.create({ doc: listDoc, selection: TextSelection.create(listDoc, 3) });
+  const unsupportedListHeading = listBlockState.tr;
+  assert.equal(setDemoBlockStyle(unsupportedListHeading, 1), false);
+  listBlockState.doc.check();
   let secondListPos = -1, listItemsSeen = 0;
   listDoc.descendants((node, pos) => { if (node.type.name === 'listItem' && ++listItemsSeen === 2) secondListPos = pos; });
   let listState = EditorState.create({ doc: listDoc, selection: TextSelection.create(listDoc, secondListPos + 2) });
@@ -1614,6 +1645,9 @@ function memStore() {
   const marksDoc = letterSchema.nodeFromJSON(demoLetterDocumentFromText('آزمایش متن'));
   let marksState = EditorState.create({ doc: marksDoc, selection: TextSelection.create(marksDoc, 1, 7), plugins: [history()] });
   marksState = marksState.apply(marksState.tr.addMark(1, 7, letterSchema.marks.strike.create()).addMark(1, 7, letterSchema.marks.highlight.create({ color: '#fef08a' })).addMark(1, 7, letterSchema.marks.subscript.create()));
+  const clearedMarks = marksState.apply(marksState.tr.removeMark(1, 7));
+  assert.equal(clearedMarks.doc.child(0).child(0).marks.length, 0);
+  assert.equal(clearedMarks.doc.textContent, marksState.doc.textContent);
   const selectedMarks = marksState.doc.child(0).child(0).marks;
   assert.deepEqual(selectedMarks.map(mark => mark.type.name).sort(), ['highlight', 'strike', 'subscript']);
   const markRoundtrip = letterSchema.nodeFromJSON(marksState.doc.toJSON()); markRoundtrip.check();
@@ -1649,6 +1683,13 @@ function memStore() {
   checkedDoc.descendants((node, pos) => { if (node.type.name === 'tableHeader' || node.type.name === 'tableCell') tableCells.push(pos); });
   assert.equal(tableCells.length, 4);
   let formatState = EditorState.create({ doc: checkedDoc, selection: CellSelection.create(checkedDoc, tableCells[1], tableCells[3]), plugins: [history()] });
+  const cellHeadings = formatState.tr;
+  assert.equal(setDemoBlockStyle(cellHeadings, 3), true);
+  assert.equal(cellHeadings.doc.nodeAt(tableCells[1]).child(0).type.name, 'heading');
+  assert.equal(cellHeadings.doc.nodeAt(tableCells[3]).child(0).attrs.level, 3);
+  assert.equal(cellHeadings.doc.nodeAt(tableCells[0]).child(0).type.name, 'paragraph');
+  cellHeadings.doc.check();
+
   assert.equal(setCellAttr('demoCellBackground', 'teal')(formatState, transaction => { formatState = formatState.apply(transaction); }), true);
   assert.equal(formatState.doc.nodeAt(tableCells[0]).attrs.demoCellBackground, null);
   assert.equal(formatState.doc.nodeAt(tableCells[1]).attrs.demoCellBackground, 'teal');

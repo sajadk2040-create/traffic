@@ -50,15 +50,38 @@ const DemoParagraphFormat = Extension.create({
     demoDirection: { default: null, parseHTML: element => allowedBlockValue('demoDirection', element.getAttribute('dir')) ? element.getAttribute('dir') : null, renderHTML: attrs => attrs.demoDirection && allowedBlockValue('demoDirection', attrs.demoDirection) ? { dir: attrs.demoDirection } : {} },
   } }]; },
 });
-/** Updates selected text blocks in one undoable transaction, within the sample schema. */
-export function setDemoBlockAttribute(tr: Transaction, key: DemoBlockAttribute, value: string | null): boolean {
-  if (!allowedBlockValue(key, value)) return false;
+/** Text blocks intersecting the current selection, including table cell selections. */
+function selectedDemoBlocks(tr: Transaction): Set<number> {
   const { $from, empty, ranges } = tr.selection;
   const positions = new Set<number>();
   ranges.forEach(range => tr.doc.nodesBetween(range.$from.pos, range.$to.pos, (node, pos) => { if (node.type.name === 'paragraph' || node.type.name === 'heading') positions.add(pos); }));
   if (empty) for (let depth = $from.depth; depth > 0; depth--) { const node = $from.node(depth); if (node.type.name === 'paragraph' || node.type.name === 'heading') { positions.add($from.before(depth)); break; } }
+  return positions;
+}
+/** Updates selected text blocks in one undoable transaction, within the sample schema. */
+export function setDemoBlockAttribute(tr: Transaction, key: DemoBlockAttribute, value: string | null): boolean {
+  if (!allowedBlockValue(key, value)) return false;
   let changed = false;
-  positions.forEach(pos => { const node = tr.doc.nodeAt(pos); if (node && node.attrs[key] !== value) { tr.setNodeMarkup(pos, undefined, { ...node.attrs, [key]: value }); changed = true; } });
+  selectedDemoBlocks(tr).forEach(pos => { const node = tr.doc.nodeAt(pos); if (node && node.attrs[key] !== value) { tr.setNodeMarkup(pos, undefined, { ...node.attrs, [key]: value }); changed = true; } });
+  return changed;
+}
+/** Returns a mixed value when the selection spans differing styles. */
+export function getDemoBlockStyle(tr: Transaction): string {
+  const styles = new Set<string>();
+  selectedDemoBlocks(tr).forEach(pos => { const node = tr.doc.nodeAt(pos); if (node) styles.add(node.type.name === 'paragraph' ? '0' : [1, 2, 3].includes(node.attrs.level) ? String(node.attrs.level) : 'other'); });
+  return styles.size === 1 ? [...styles][0] : 'mixed';
+}
+/** Change paragraph/heading without dropping supported direction, spacing and alignment. */
+export function setDemoBlockStyle(tr: Transaction, level: 0 | 1 | 2 | 3): boolean {
+  if (![0, 1, 2, 3].includes(level)) return false;
+  const type = tr.doc.type.schema.nodes[level === 0 ? 'paragraph' : 'heading'];
+  let changed = false;
+  selectedDemoBlocks(tr).forEach(pos => {
+    const node = tr.doc.nodeAt(pos); if (!node || (node.type === type && (level === 0 || node.attrs.level === level))) return;
+    const parent = tr.doc.resolve(pos); const index = parent.index();
+    if (!parent.parent.canReplaceWith(index, index + 1, type)) return;
+    tr.setNodeMarkup(pos, type, { ...node.attrs, ...(level ? { level } : {}) }); changed = true;
+  });
   return changed;
 }
 

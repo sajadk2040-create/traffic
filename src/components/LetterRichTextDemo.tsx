@@ -2,9 +2,9 @@ import React, { useRef, useState } from 'react';
 import { EditorContent, useEditor, type Editor } from '@tiptap/react';
 import { LetterSearchDemo } from './LetterSearchDemo';
 import { LetterImageInsertDemo } from './LetterImageInsertDemo';
-import { demoLetterExtensions, demoLetterDocumentFromText, DEMO_SYMBOLS, DEMO_LINE_HEIGHTS, DEMO_PARAGRAPH_SPACING, setDemoBlockAttribute, type DemoBlockAttribute } from './letterEditorSchema';
+import { demoLetterExtensions, demoLetterDocumentFromText, DEMO_SYMBOLS, DEMO_LINE_HEIGHTS, DEMO_PARAGRAPH_SPACING, setDemoBlockAttribute, setDemoBlockStyle, getDemoBlockStyle, type DemoBlockAttribute } from './letterEditorSchema';
 import type { JSONContent } from '@tiptap/core';
-import { AlignCenter, AlignJustify, AlignLeft, AlignRight, Bold, Italic, Underline as UnderlineIcon, Strikethrough, Superscript as SuperscriptIcon, Subscript as SubscriptIcon, List, ListOrdered, Redo2, Undo2, Table2, IndentIncrease, IndentDecrease, Languages } from 'lucide-react';
+import { AlignCenter, AlignJustify, AlignLeft, AlignRight, Bold, Italic, Underline as UnderlineIcon, Strikethrough, RemoveFormatting, Superscript as SuperscriptIcon, Subscript as SubscriptIcon, List, ListOrdered, Redo2, Undo2, Table2, IndentIncrease, IndentDecrease, Languages } from 'lucide-react';
 
 const buttonStyle = 'inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-1 rounded-lg border border-slate-200 px-2 text-sm font-bold hover:bg-sky-50 disabled:opacity-40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-700';
 
@@ -21,6 +21,9 @@ function RichToolbar({ editor, pasteMode, setPasteMode }: { editor: Editor; past
   for (let depth = $from.depth; depth > 0; depth--) { const name = $from.node(depth).type.name; if (name === 'bulletList' || name === 'orderedList') { listType = name; break; } }
   const listStyle = listType ? editor.getAttributes(listType).demoListStyle ?? '' : '';
   return <div className="flex flex-wrap items-center gap-1 border-b bg-slate-50 p-2" role="group" aria-label="ابزار نگارش پیش‌نویس نمونه">
+    <label className="flex min-h-[44px] items-center gap-1 rounded-lg border bg-white px-2 text-xs font-bold">سبک بند<select title="در بند نخست هر مورد فهرست، سبک عنوان قابل اعمال نیست" aria-label="سبک بند جاری یا بندهای انتخاب‌شده" className="min-h-[40px] bg-white" value={getDemoBlockStyle(editor.state.tr)} onChange={event => { const level = Number(event.currentTarget.value) as 0 | 1 | 2 | 3; editor.chain().focus().command(({ tr }) => setDemoBlockStyle(tr, level)).run(); }}><option value="mixed" disabled>سبک‌های متفاوت</option><option value="other" disabled>عنوان دیگر</option><option value="0">متن عادی</option><option value="1">عنوان ۱</option><option value="2">عنوان ۲</option><option value="3">عنوان ۳</option></select></label>
+    <span className="text-xs text-slate-600">عنوان برای بند نخست هر مورد فهرست اعمال نمی‌شود.</span>
+    <ToolButton label="پاک‌کردن قالب متن انتخاب‌شده یا متن بعدی" action={() => { editor.chain().focus().unsetAllMarks().run(); }}><RemoveFormatting size={17} aria-hidden="true" /></ToolButton>
     <ToolButton label="درشت" active={editor.isActive('bold')} action={() => { editor.chain().focus().toggleBold().run(); }}><Bold size={17} aria-hidden="true" /></ToolButton>
     <ToolButton label="مورب" active={editor.isActive('italic')} action={() => { editor.chain().focus().toggleItalic().run(); }}><Italic size={17} aria-hidden="true" /></ToolButton>
     <ToolButton label="زیرخط" active={editor.isActive('underline')} action={() => { editor.chain().focus().toggleUnderline().run(); }}><UnderlineIcon size={17} aria-hidden="true" /></ToolButton>
