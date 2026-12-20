@@ -1,4 +1,5 @@
 import type { JSONContent } from '@tiptap/core';
+import { countDemoLetterImages } from './letterImageDemo';
 import { jalaliMonthLength } from './scheduledEvents';
 import { PROCUREMENT_STAGES } from './procurementCaseDemo';
 /** Synthetic display model only. Neither visibility nor actor information authorizes access. */
@@ -54,7 +55,7 @@ export function editInboxDemoDraft(item: InboxDemoItem, change: { sender: string
 export function inboxDemoIndicators(item: InboxDemoItem): { hasAttachments: boolean; hasImage: boolean; attachmentCount: number } {
   if (item.resource.kind !== 'letter') return { hasAttachments: false, hasImage: false, attachmentCount: 0 };
   const attachments = item.resource.attachments ?? [];
-  return { hasAttachments: attachments.length > 0, hasImage: item.resource.format === 'image' || attachments.some(file => file.kind === 'image'), attachmentCount: attachments.length };
+  return { hasAttachments: attachments.length > 0, hasImage: item.resource.format === 'image' || attachments.some(file => file.kind === 'image') || countDemoLetterImages(item.resource.richBody) > 0, attachmentCount: attachments.length };
 }
 export function inboxDemoCanOpenAttachments(items: InboxDemoItem[], selectedIds: string[]): boolean {
   if (selectedIds.length !== 1) return false;

@@ -592,6 +592,7 @@ import { samplePurchaseSteps, moveSamplePurchase, sampleQuantity, samplePurchase
 import { normalizeInboxLayout, defaultInboxLayout, moveInboxColumn, previewInboxColumn, sortInboxItems, clampInboxWidth, INBOX_COLUMN_MIN_WIDTH, INBOX_COLUMN_MAX_WIDTH, INBOX_COLUMN_DEFAULT_WIDTH, INBOX_CHECKBOX_WIDTH, INBOX_ROW_NUMBER_WIDTH } from '${path.join(ROOT, 'src/sim/inboxTableLayout.ts')}';
 import { PROCESS_CATALOG_Z_INDEX, INBOX_DRAG_GHOST_Z_INDEX } from '${path.join(ROOT, 'src/utils/inboxLayers.ts')}';
 import { initialDemoReferrals, openDemoReferral, markDemoReferralUnread, demoInboxRowTone } from '${path.join(ROOT, 'src/sim/inboxReferralDemo.ts')}';
+import { demoImageFileAllowed, demoImageDataUrlAllowed, countDemoLetterImages, DEMO_IMAGE_MAX_BYTES } from '${path.join(ROOT, 'src/sim/letterImageDemo.ts')}';
 import { demoLetterSchema, demoLetterDocumentFromText, setDemoBlockAttribute, DEMO_SYMBOLS } from '${path.join(ROOT, 'src/components/letterEditorSchema.ts')}';
 import { EditorState, TextSelection } from '${path.join(ROOT, 'node_modules/@tiptap/pm/state/index.ts')}';
 import { sinkListItem, liftListItem } from '${path.join(ROOT, 'node_modules/@tiptap/pm/schema-list/index.ts')}';
@@ -1473,6 +1474,25 @@ function memStore() {
   assert.equal(editInboxDemoDraft(draftLetter, { ...fakeEdit, sender: ' ' }), draftLetter);
   assert.equal(editInboxDemoDraft(imageLetter, fakeEdit).resource.body, '');
   const letterSchema = demoLetterSchema();
+  assert.equal(demoImageFileAllowed('image/jpeg', DEMO_IMAGE_MAX_BYTES), true);
+  assert.equal(demoImageFileAllowed('image/jpeg', DEMO_IMAGE_MAX_BYTES + 1), false);
+  assert.equal(demoImageFileAllowed('image/svg+xml', 10), false);
+  assert.equal(demoImageFileAllowed('image/png', 0), false);
+  assert.equal(demoImageDataUrlAllowed('data:image/png;base64,aGVsbG8='), true);
+  assert.equal(demoImageDataUrlAllowed('https://example.test/image.png'), false);
+  assert.equal(demoImageDataUrlAllowed('data:image/svg+xml;base64,aGVsbG8='), false);
+  assert.equal(demoImageDataUrlAllowed('data:image/png;base64,@@@@'), false);
+  const imageDocument = { type: 'doc', content: [{ type: 'paragraph' }, { type: 'image', attrs: { src: 'data:image/png;base64,aGVsbG8=', alt: 'تصویر نمونه', width: 320 } }] };
+  assert.equal(countDemoLetterImages(imageDocument), 1);
+  assert.equal(countDemoLetterImages(demoLetterDocumentFromText('نمونه')), 0);
+  const imgDoc = letterSchema.nodeFromJSON(imageDocument); imgDoc.check();
+  const imgNode = imgDoc.child(1);
+  assert.equal(imgNode.attrs.alt, 'تصویر نمونه');
+  assert.equal(letterSchema.nodes.image.spec.toDOM(imgNode)[1].src, 'data:image/png;base64,aGVsbG8=');
+  const unsafeImage = letterSchema.nodeFromJSON({ type: 'image', attrs: { src: 'https://example.test/pixel.png' } });
+  assert.equal(letterSchema.nodes.image.spec.toDOM(unsafeImage)[1].src, undefined);
+  assert.equal((letterSchema.nodes.image.spec.parseDOM ?? []).length, 0);
+
   assert.equal(DEMO_SYMBOLS.find(symbol => symbol.label === 'نیم‌فاصله').text, '\u200c');
   assert.equal(DEMO_SYMBOLS.find(symbol => symbol.label === 'فاصله نشکن').text, '\u00a0');
   const blockDoc = letterSchema.nodeFromJSON(demoLetterDocumentFromText('اول\\nدوم'));
@@ -1563,6 +1583,11 @@ function memStore() {
   assert.equal(richEdited.resource.body, fakeEdit.body);
   assert.equal(editInboxDemoDraft(signedLetter, { ...fakeEdit, richBody: richSample }), signedLetter);
   assert.equal(editInboxDemoDraft(imageLetter, { ...fakeEdit, richBody: richSample }).resource.richBody, undefined);
+  const draftWithImage = editInboxDemoDraft(draftLetter, { ...fakeEdit, richBody: imageDocument });
+  assert.equal(inboxDemoIndicators(draftWithImage).hasImage, true);
+  assert.equal(inboxDemoIndicators(draftWithImage).hasAttachments, false);
+  assert.equal(editInboxDemoDraft(signedLetter, { ...fakeEdit, richBody: imageDocument }), signedLetter);
+
 
   const sampleRows = { items: [{ id: 1, name: 'قلم', quantity: '۲', unit: 'عدد', note: '' }], past: [], nextId: 2 };
   const newRows = reduceSampleItems(sampleRows, { type: 'add', value: { name: 'قلم دوم', quantity: '۳', unit: 'عدد', note: '' } });

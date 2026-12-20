@@ -1,5 +1,6 @@
 import React, { useRef, useState } from 'react';
 import { EditorContent, useEditor, type Editor } from '@tiptap/react';
+import { LetterImageInsertDemo } from './LetterImageInsertDemo';
 import { demoLetterExtensions, demoLetterDocumentFromText, DEMO_SYMBOLS, DEMO_LINE_HEIGHTS, setDemoBlockAttribute } from './letterEditorSchema';
 import type { JSONContent } from '@tiptap/core';
 import { AlignCenter, AlignJustify, AlignLeft, AlignRight, Bold, Italic, Underline as UnderlineIcon, List, ListOrdered, Redo2, Undo2, Table2, IndentIncrease, IndentDecrease, Languages } from 'lucide-react';
@@ -31,6 +32,7 @@ function RichToolbar({ editor, pasteMode, setPasteMode }: { editor: Editor; past
     <ToolButton label="فهرست شماره‌دار" active={editor.isActive('orderedList')} action={() => { editor.chain().focus().toggleOrderedList().run(); }}><ListOrdered size={17} aria-hidden="true" /></ToolButton>
     <ToolButton label="افزایش سطح فهرست" disabled={!editor.can().sinkListItem('listItem')} action={() => { editor.chain().focus().sinkListItem('listItem').run(); }}><IndentIncrease size={17} aria-hidden="true" /></ToolButton>
     <ToolButton label="کاهش سطح فهرست" disabled={!editor.can().liftListItem('listItem')} action={() => { editor.chain().focus().liftListItem('listItem').run(); }}><IndentDecrease size={17} aria-hidden="true" /></ToolButton>
+    <LetterImageInsertDemo editor={editor} />
     <details className="rounded-lg border border-slate-200 bg-white p-1"><summary className="flex min-h-[44px] cursor-pointer items-center gap-1 px-2 text-sm font-bold text-slate-700"><Table2 size={17} aria-hidden="true" />جدول</summary><div role="group" aria-label="عملیات جدول" className="flex max-w-xl flex-wrap gap-1 border-t pt-2">
       <ToolButton label="درج جدول سه در سه" disabled={editor.isActive('table')} action={() => { editor.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run(); }}>درج جدول ۳×۳</ToolButton>
       <ToolButton label="افزودن ردیف پیش از ردیف جاری" disabled={!editor.isActive('table')} action={() => { editor.chain().focus().addRowBefore().run(); }}>ردیف قبل</ToolButton>

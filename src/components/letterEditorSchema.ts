@@ -4,6 +4,8 @@ import StarterKit from '@tiptap/starter-kit';
 import TextAlign from '@tiptap/extension-text-align';
 import { TextStyle, FontSize, Color } from '@tiptap/extension-text-style';
 import { TableKit } from '@tiptap/extension-table';
+import { Image } from '@tiptap/extension-image';
+import { demoImageDataUrlAllowed } from '../sim/letterImageDemo';
 
 export const DEMO_LINE_HEIGHTS = ['1', '1.15', '1.5', '2'] as const;
 export const DEMO_SYMBOLS = [
@@ -43,11 +45,19 @@ export function setDemoBlockAttribute(tr: Transaction, key: 'demoLineHeight' | '
   return changed;
 }
 
+// The picker is the only supported image insertion path in this local demo.
+// This is not a security boundary or a production HTML ingestion pipeline.
+const DemoLocalImage = Image.extend({
+  parseHTML() { return []; },
+  addInputRules() { return []; },
+  addAttributes() { return { ...this.parent?.(), src: { default: null, renderHTML: attrs => demoImageDataUrlAllowed(attrs.src) ? { src: attrs.src } : {} } }; },
+}).configure({ allowBase64: true, resize: false });
+
 /** In-memory illustration only; not a security validator or production import format. */
 export const demoLetterExtensions = [
   StarterKit.configure({ link: false }), TextStyle, FontSize, Color,
   DemoParagraphFormat, TextAlign.configure({ types: ['heading', 'paragraph'] }),
-  TableKit.configure({ table: { resizable: false, renderWrapper: true } }), DemoCellFormatting,
+  TableKit.configure({ table: { resizable: false, renderWrapper: true } }), DemoCellFormatting, DemoLocalImage,
 ];
 export const demoLetterSchema = () => getSchema(demoLetterExtensions);
 export const demoLetterDocumentFromText = (text: string): JSONContent => ({ type: 'doc', content: text.split('\n').map(line => ({ type: 'paragraph', ...(line ? { content: [{ type: 'text', text: line }] } : {}) })) });
