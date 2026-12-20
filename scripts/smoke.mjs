@@ -596,7 +596,7 @@ import { demoLetterSchema, demoLetterDocumentFromText, setDemoBlockAttribute, DE
 import { EditorState, TextSelection } from '${path.join(ROOT, 'node_modules/@tiptap/pm/state/index.ts')}';
 import { sinkListItem, liftListItem } from '${path.join(ROOT, 'node_modules/@tiptap/pm/schema-list/index.ts')}';
 import { history, undo, redo } from '${path.join(ROOT, 'node_modules/@tiptap/pm/history/index.ts')}';
-import { addRowAfter, addColumnAfter, deleteRow } from '${path.join(ROOT, 'node_modules/@tiptap/pm/tables/index.ts')}';
+import { addRowAfter, addColumnAfter, deleteRow, CellSelection, setCellAttr } from '${path.join(ROOT, 'node_modules/@tiptap/pm/tables/index.ts')}';
 import { inboxDemoItems, filterInboxDemo, inboxDemoDate, inboxDemoDateError, editInboxDemoDraft, inboxDemoIndicators, inboxDemoCanOpenAttachments, inboxDemoImageZoom } from '${path.join(ROOT, 'src/sim/unifiedInboxDemo.ts')}';
 import { searchDemoDirectory } from '${path.join(ROOT, 'src/sim/workflowDirectoryDemo.ts')}';
 import { assignDemoGroup, removeDemoGroup, moveDemoGroup } from '${path.join(ROOT, 'src/sim/workflowGroupsDemo.ts')}';
@@ -1513,6 +1513,29 @@ function memStore() {
     { type: 'tableRow', content: [tableCell('tableCell', 'کالا'), tableCell('tableCell', '۲')] },
   ] }, { type: 'paragraph' }] };
   const checkedDoc = letterSchema.nodeFromJSON(tableDocument); checkedDoc.check();
+  const tableCells = [];
+  checkedDoc.descendants((node, pos) => { if (node.type.name === 'tableHeader' || node.type.name === 'tableCell') tableCells.push(pos); });
+  assert.equal(tableCells.length, 4);
+  let formatState = EditorState.create({ doc: checkedDoc, selection: CellSelection.create(checkedDoc, tableCells[1], tableCells[3]), plugins: [history()] });
+  assert.equal(setCellAttr('demoCellBackground', 'teal')(formatState, transaction => { formatState = formatState.apply(transaction); }), true);
+  assert.equal(formatState.doc.nodeAt(tableCells[0]).attrs.demoCellBackground, null);
+  assert.equal(formatState.doc.nodeAt(tableCells[1]).attrs.demoCellBackground, 'teal');
+  assert.equal(formatState.doc.nodeAt(tableCells[2]).attrs.demoCellBackground, null);
+  assert.equal(formatState.doc.nodeAt(tableCells[3]).attrs.demoCellBackground, 'teal');
+  assert.equal(setCellAttr('demoCellBorder', 'thick')(formatState, transaction => { formatState = formatState.apply(transaction); }), true);
+  assert.equal(formatState.doc.nodeAt(tableCells[1]).attrs.demoCellBorder, 'thick');
+  const blockCellFormat = formatState.tr;
+  assert.equal(setDemoBlockAttribute(blockCellFormat, 'demoLineHeight', '1.5'), true);
+  formatState = formatState.apply(blockCellFormat);
+  assert.equal(formatState.doc.nodeAt(tableCells[0]).child(0).attrs.demoLineHeight, null);
+  assert.equal(formatState.doc.nodeAt(tableCells[1]).child(0).attrs.demoLineHeight, '1.5');
+  assert.equal(formatState.doc.nodeAt(tableCells[2]).child(0).attrs.demoLineHeight, null);
+  assert.equal(formatState.doc.nodeAt(tableCells[3]).child(0).attrs.demoLineHeight, '1.5');
+  const formatRoundtrip = letterSchema.nodeFromJSON(formatState.doc.toJSON()); formatRoundtrip.check();
+  assert.equal(formatRoundtrip.nodeAt(tableCells[3]).attrs.demoCellBackground, 'teal');
+  assert.equal(undo(formatState, transaction => { formatState = formatState.apply(transaction); }), true);
+  formatState.doc.check();
+
   assert.equal(checkedDoc.child(1).childCount, 2);
   let cellPosition = -1;
   checkedDoc.descendants((node, pos) => { if (cellPosition < 0 && node.type.name === 'tableCell') cellPosition = pos; });

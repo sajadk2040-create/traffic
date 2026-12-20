@@ -12,6 +12,7 @@ function ToolButton({ label, active, disabled, action, children }: { label: stri
 }
 function RichToolbar({ editor, pasteMode, setPasteMode }: { editor: Editor; pasteMode: 'rich' | 'plain'; setPasteMode: (mode: 'rich' | 'plain') => void }) {
   const blockAttrs = editor.isActive('heading') ? editor.getAttributes('heading') : editor.getAttributes('paragraph');
+  const cellAttrs = editor.isActive('tableHeader') ? editor.getAttributes('tableHeader') : editor.getAttributes('tableCell');
   const formatBlock = (key: 'demoLineHeight' | 'demoDirection', value: string | null) => { editor.chain().focus().command(({ tr }) => setDemoBlockAttribute(tr, key, value)).run(); };
   return <div className="flex flex-wrap items-center gap-1 border-b bg-slate-50 p-2" role="group" aria-label="ابزار نگارش پیش‌نویس نمونه">
     <ToolButton label="درشت" active={editor.isActive('bold')} action={() => { editor.chain().focus().toggleBold().run(); }}><Bold size={17} aria-hidden="true" /></ToolButton>
@@ -38,6 +39,9 @@ function RichToolbar({ editor, pasteMode, setPasteMode }: { editor: Editor; past
       <ToolButton label="افزودن ستون پیش از ستون جاری" disabled={!editor.isActive('table')} action={() => { editor.chain().focus().addColumnBefore().run(); }}>ستون قبل</ToolButton>
       <ToolButton label="افزودن ستون پس از ستون جاری" disabled={!editor.isActive('table')} action={() => { editor.chain().focus().addColumnAfter().run(); }}>ستون بعد</ToolButton>
       <ToolButton label="حذف ستون جاری" disabled={!editor.isActive('table')} action={() => { editor.chain().focus().deleteColumn().run(); }}>حذف ستون</ToolButton>
+      <ToolButton label="تغییر وضعیت ردیف عنوان جدول" disabled={!editor.isActive('table')} action={() => { editor.chain().focus().toggleHeaderRow().run(); }}>ردیف عنوان</ToolButton>
+      <label className="flex min-h-[44px] items-center gap-1 rounded-lg border bg-white px-2 text-xs font-bold">رنگ خانه<select aria-label="رنگ پس‌زمینه خانه‌های انتخاب‌شده" disabled={!editor.isActive('table')} value={cellAttrs.demoCellBackground ?? ''} className="min-h-[40px] bg-white disabled:opacity-40" onChange={event => { editor.chain().focus().setCellAttribute('demoCellBackground', event.currentTarget.value || null).run(); }}><option value="">پیش‌فرض</option><option value="white">سفید</option><option value="sky">آبی روشن</option><option value="teal">سبزآبی روشن</option><option value="amber">کرم روشن</option></select></label>
+      <label className="flex min-h-[44px] items-center gap-1 rounded-lg border bg-white px-2 text-xs font-bold">حاشیه خانه<select aria-label="ضخامت حاشیه خانه‌های انتخاب‌شده" disabled={!editor.isActive('table')} value={cellAttrs.demoCellBorder ?? ''} className="min-h-[40px] bg-white disabled:opacity-40" onChange={event => { editor.chain().focus().setCellAttribute('demoCellBorder', event.currentTarget.value || null).run(); }}><option value="">پیش‌فرض</option><option value="thin">نازک</option><option value="medium">متوسط</option><option value="thick">ضخیم</option></select></label>
       <ToolButton label="ادغام خانه‌های انتخاب‌شده" disabled={!editor.can().mergeCells()} action={() => { editor.chain().focus().mergeCells().run(); }}>ادغام خانه‌ها</ToolButton>
       <ToolButton label="تقسیم خانه ادغام‌شده" disabled={!editor.can().splitCell()} action={() => { editor.chain().focus().splitCell().run(); }}>تقسیم خانه</ToolButton>
       <ToolButton label="حذف جدول جاری" disabled={!editor.isActive('table')} action={() => { editor.chain().focus().deleteTable().run(); }}>حذف جدول</ToolButton>
