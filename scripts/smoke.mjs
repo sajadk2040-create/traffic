@@ -607,6 +607,7 @@ import { EditorState, TextSelection } from '${path.join(ROOT, 'node_modules/@tip
 import { sinkListItem, liftListItem } from '${path.join(ROOT, 'node_modules/@tiptap/pm/schema-list/index.ts')}';
 import { history, undo, redo, closeHistory } from '${path.join(ROOT, 'node_modules/@tiptap/pm/history/index.ts')}';
 import { addRowAfter, addColumnAfter, deleteRow, CellSelection, setCellAttr, toggleHeader, mergeCells } from '${path.join(ROOT, 'node_modules/@tiptap/pm/tables/index.ts')}';
+import { demoInlineGuideVisibility } from '${path.join(ROOT, 'src/sim/letterInlineGuideDemo.ts')}';
 import { demoLetterIdentifier } from '${path.join(ROOT, 'src/sim/letterIdentifierDemo.ts')}';
 import { DEMO_REFERENCE_DOCUMENTS, detectDemoReferences, searchDemoReferences, validDemoReferenceIds } from '${path.join(ROOT, 'src/sim/letterReferencesDemo.ts')}';
 import { demoLegacyRecipients, demoRecipientFromContact, demoDefaultSalutation, demoRecipientAddressParagraphs, demoRecipientSummary, demoRecipientsValid, moveDemoRecipientKeys } from '${path.join(ROOT, 'src/sim/letterRecipientsDemo.ts')}';
@@ -1917,6 +1918,9 @@ function memStore() {
     ...listDoc.toJSON().content, ...tableDocument.content, ...imageDocument.content,
   ] });
   wordSample.check();
+  assert.deepEqual(demoInlineGuideVisibility('', 0, ''), { recipient: true, sender: true, copy: true });
+  assert.deepEqual(demoInlineGuideVisibility(' فرستنده ', 2, ' رونوشت '), { recipient: false, sender: false, copy: false });
+  assert.deepEqual(demoInlineGuideVisibility('  ', 1, ' '), { recipient: false, sender: true, copy: true });
   assert.equal(demoLetterIdentifier('۱۲۳۴۵۷'), '۱۲۳۴۵۷');
   assert.equal(demoLetterIdentifier('123457'), '123457');
   assert.equal(demoLetterIdentifier('۱۲۳/۴'), null);
@@ -1945,6 +1949,7 @@ function memStore() {
   const portraitWordXml = strFromU8(wordZip['word/document.xml']);
   assert.ok(portraitWordXml.includes('w:w="11906"') && portraitWordXml.includes('w:h="16838"'));
   assert.ok(portraitWordXml.includes('w:orient="portrait"'));
+  assert.ok(!portraitWordXml.includes('برای افزودن گیرنده کلیک کنید') && !portraitWordXml.includes('برای افزودن رونوشت کلیک کنید'));
   assert.ok(portraitWordXml.includes('w:top="1134"') && portraitWordXml.includes('w:left="1134"'));
   assert.ok(!portraitWordXml.includes('w:headerReference') && !portraitWordXml.includes('w:footerReference'));
   const wordPageLayout = { ...customizedPage, header: 'سربرگ <نمونه> & آزمایش' + String.fromCodePoint(1), footer: 'پایان & نمونه' };

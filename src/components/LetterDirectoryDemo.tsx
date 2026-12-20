@@ -3,8 +3,8 @@ import { useDemoPinDrag } from './useDemoPinDrag';
 import type { DemoRecipient } from '../sim/letterRecipientsDemo';
 import { appendDemoCopyRecipient, demoLetterContactSearch, DEMO_LETTER_CONTACTS, DEMO_PIN_STORAGE_KEY, normalizeDemoPins, moveDemoPin, type DemoDirectorySelection, type DemoLetterContact } from '../sim/letterDirectoryDemo';
 
-type Props = { sender: string; onSenderText: (value: string) => void; initialRole: 'sender' | 'recipient' | 'copy'; onSender: (person: DemoLetterContact) => void; onRecipient: (person: DemoLetterContact) => void; selection: DemoDirectorySelection; recipients: DemoRecipient[]; cc: string; onRemoveCopy: (entry: { id: string; line: string }) => void; onUpdateCopy: (entry: { id: string; line: string }, purpose: string) => void; onCc: (value: string, entry: { id: string; line: string }) => void };
-export function LetterDirectoryDemo({ sender, onSenderText, initialRole, onSender, onRecipient, selection, recipients, cc, onCc, onRemoveCopy, onUpdateCopy }: Props) {
+type Props = { inputRef?: React.MutableRefObject<HTMLInputElement | null>; sender: string; onSenderText: (value: string) => void; initialRole: 'sender' | 'recipient' | 'copy'; onSender: (person: DemoLetterContact) => void; onRecipient: (person: DemoLetterContact) => void; selection: DemoDirectorySelection; recipients: DemoRecipient[]; cc: string; onRemoveCopy: (entry: { id: string; line: string }) => void; onUpdateCopy: (entry: { id: string; line: string }, purpose: string) => void; onCc: (value: string, entry: { id: string; line: string }) => void };
+export function LetterDirectoryDemo({ inputRef, sender, onSenderText, initialRole, onSender, onRecipient, selection, recipients, cc, onCc, onRemoveCopy, onUpdateCopy }: Props) {
   const [localQuery, setLocalQuery] = useState('');
   const role = initialRole;
   const query = role === 'sender' ? sender : localQuery;
@@ -12,7 +12,7 @@ export function LetterDirectoryDemo({ sender, onSenderText, initialRole, onSende
   const [resultsOpen, setResultsOpen] = useState(false);
   const resultsId = useId();
   const searchContainer = useRef<HTMLDivElement>(null);
-  const searchInput = useRef<HTMLInputElement>(null);
+  const searchInput = useRef<HTMLInputElement | null>(null);
   const suppressFocusOpen = useRef(false);
   const [notice, setNotice] = useState('');
   const [storageError, setStorageError] = useState(false);
@@ -59,7 +59,7 @@ export function LetterDirectoryDemo({ sender, onSenderText, initialRole, onSende
   return <div className="min-w-0">
     <div className="mt-1">
       <div ref={searchContainer} onKeyDown={event => { if (event.key !== 'Escape' || !resultsOpen) return; event.preventDefault(); event.stopPropagation(); pinDrag.cancel(); setResultsOpen(false); suppressFocusOpen.current = true; searchInput.current?.focus(); suppressFocusOpen.current = false; }}>
-        <label className="block text-sm font-bold">{role === 'sender' ? 'فرستنده و سمت فرضی' : role === 'recipient' ? 'جست‌وجوی گیرنده فرضی' : 'جست‌وجوی رونوشت فرضی'}<input ref={searchInput} className="mt-1 block min-h-[44px] w-full rounded-lg border bg-white p-2 font-normal" value={query} maxLength={100} aria-expanded={resultsOpen} aria-controls={resultsId} onFocus={() => { if (!suppressFocusOpen.current) setResultsOpen(true); }} onClick={() => setResultsOpen(true)} onChange={event => { if (role === 'sender') onSenderText(event.currentTarget.value); else setLocalQuery(event.currentTarget.value); setResultsOpen(true); }} /></label>
+        <label className="block text-sm font-bold">{role === 'sender' ? 'فرستنده و سمت فرضی' : role === 'recipient' ? 'جست‌وجوی گیرنده فرضی' : 'جست‌وجوی رونوشت فرضی'}<input ref={node => { searchInput.current = node; if (inputRef) inputRef.current = node; }} className="mt-1 block min-h-[44px] w-full rounded-lg border bg-white p-2 font-normal" value={query} maxLength={100} aria-expanded={resultsOpen} aria-controls={resultsId} onFocus={() => { if (!suppressFocusOpen.current) setResultsOpen(true); }} onClick={() => setResultsOpen(true)} onChange={event => { if (role === 'sender') onSenderText(event.currentTarget.value); else setLocalQuery(event.currentTarget.value); setResultsOpen(true); }} /></label>
         <div id={resultsId} hidden={!resultsOpen} data-pin-scroll className="mt-1 max-h-72 overflow-y-auto rounded-lg border border-teal-200 bg-white p-2 shadow-sm" role="region" aria-label="پین‌ها و نتایج جست‌وجوی ساختگی">
           {pinned.length > 0 && <div><p className="text-xs font-bold">پین‌شده‌ها</p><ul ref={pinDrag.listRef} className="mt-1 space-y-1">{pinned.map((person, index) => row(person, true, index))}</ul></div>}
           {query.trim() && <div className="mt-2"><p className="text-xs font-bold">نتایج جست‌وجو</p>{matches.length ? <ul className="mt-1 space-y-1">{matches.map(person => row(person, false))}</ul> : <p className="mt-1 text-xs">مورد دیگری یافت نشد؛ پین‌شده‌ها در بخش بالا هستند.</p>}</div>}
