@@ -4,7 +4,8 @@ import type { Editor } from '@tiptap/react';
 import { closeHistory } from '@tiptap/pm/history';
 import { demoInlineNumberAtCursor, searchDemoInlineLetters, type DemoInlineReference } from '../sim/letterInlineReferenceDemo';
 import type { InboxDemoItem } from '../sim/unifiedInboxDemo';
-import { demoInlineReferenceMatches, detachDemoInlineReference, insertDemoInlineReference, reattachDemoInlineReference } from './letterInlineReference';
+import { normalizeDemoRegistrationDate, planDemoReferenceDate } from '../sim/letterReferenceDateDemo';
+import { demoInlineReferenceMatches, demoInlineReferenceDateStatus, detachDemoInlineReference, insertDemoInlineReference, reattachDemoInlineReference } from './letterInlineReference';
 
 type Candidate = { from: number; to: number; query: string; items: ReturnType<typeof searchDemoInlineLetters>; active: number; left: number; top: number };
 export type InlineReferenceController = { refresh: (editor: Editor) => void; key: (editor: Editor, event: KeyboardEvent) => boolean; close: () => void };
@@ -17,10 +18,17 @@ export function EditorInlineReferences({ editor, controller, container, items, c
     const chosen = current.current, result = chosen?.items[index];
     if (!chosen || !result || instance.isDestroyed) return;
     if (references.length >= 100) { setNotice('حداکثر ۱۰۰ اتصال شماره در نمونه مجاز است.'); return; }
-    const reference = { occurrenceId: `ref-${Date.now().toString(36)}-${(++sequence).toString(36)}`, targetId: result.item.id, number: result.number };
+    const registrationDate = normalizeDemoRegistrationDate(result.item.registrationDate) ? result.item.registrationDate!.trim() : null;
+    const reference = { occurrenceId: `ref-${Date.now().toString(36)}-${(++sequence).toString(36)}`, targetId: result.item.id, number: result.number, registrationDate };
+    const end = instance.state.doc.resolve(chosen.to);
+    const suffix = end.parent.textBetween(end.parentOffset, end.parent.content.size, '\ufffc', '\ufffc');
+    const plan = planDemoReferenceDate(suffix, registrationDate);
+    let replacement: string | null = plan.kind === 'insert' || plan.kind === 'fill' ? plan.text : null;
+    if (plan.kind === 'conflict' && window.confirm(`تاریخ موجود «${plan.existing}» با تاریخ ثبت «${registrationDate}» متفاوت است. جایگزین شود؟ با انصراف، تاریخ موجود حفظ می‌شود.`)) replacement = plan.text;
+    if (plan.kind === 'ambiguous' && !window.confirm('متن پس از «مورخ» به‌صورت تاریخ عددی قابل تشخیص نیست. بدون تغییر حفظ و فقط شماره متصل شود؟')) return;
     try {
-      const tr = insertDemoInlineReference(instance.state.tr, chosen.from, chosen.to, chosen.query, reference);
-      instance.view.dispatch(tr); instance.view.dispatch(closeHistory(instance.state.tr)); set(null); setNotice('نامه فرضی متصل شد؛ برای ثبت، فرم را ذخیره کنید.'); instance.commands.focus();
+      const tr = insertDemoInlineReference(instance.state.tr, chosen.from, chosen.to, chosen.query, reference, { suffix, start: plan.start, end: plan.end, replacement });
+      instance.view.dispatch(tr); instance.view.dispatch(closeHistory(instance.state.tr)); set(null); setNotice(registrationDate ? 'نامه فرضی متصل شد؛ تاریخ را بازبینی و برای ثبت، فرم را ذخیره کنید.' : 'نامه فرضی متصل شد؛ تاریخ ثبت معتبر موجود نیست و تاریخی درج نشد.'); instance.commands.focus();
     } catch { set(null); setNotice('متن تغییر کرده است؛ دوباره شماره را انتخاب کنید.'); }
   };
   controller.current = {
@@ -65,6 +73,6 @@ export function EditorInlineReferences({ editor, controller, container, items, c
   };
   return <>{value && editor && container.current && createPortal(<div ref={popup} role="listbox" aria-label="پیشنهاد نامه فرضی" style={{ left: value.left, top: value.top }} className="absolute z-30 max-h-56 w-[min(25rem,90%)] overflow-y-auto rounded-lg border border-slate-200 bg-white p-1 shadow-lg">{value.items.map(({ item, number }, index) => <button type="button" role="option" aria-selected={index === value.active} tabIndex={-1} key={item.id} className={`block min-h-[44px] w-full rounded px-2 text-right text-sm ${index === value.active ? 'bg-sky-100' : 'hover:bg-slate-50'}`} onMouseDown={event => event.preventDefault()} onMouseEnter={() => set({ ...value, active: index })} onClick={() => choose(editor, index)}><strong>{number} · {item.resource.kind === 'letter' ? item.resource.subject : item.title}</strong><span className="block text-xs text-slate-600">فرستنده: {item.sender} · تاریخ: {item.registrationDate ?? item.date} · شناسه: {item.letterId ?? '—'} · ثبت: {item.registrationNumber ?? '—'}</span></button>)}</div>, container.current)}
     {notice && <p role="status" className="px-4 text-xs text-slate-700">{notice}</p>}
-    {references.length > 0 && <div className="mt-3 rounded-lg border border-slate-200 p-2 text-xs"><p className="font-bold">شماره‌های متصل فرضی</p><ul>{references.map(ref => { const item = items.find(row => row.id === ref.targetId && row.resource.kind === 'letter'); const valid = !!editor && demoInlineReferenceMatches(editor.state.doc, ref); return <li key={ref.occurrenceId} className="mt-1 rounded bg-slate-50 p-2"><span>{ref.number} · {item?.title ?? 'نامه در دسترس نیست'}</span>{!valid && <p role="alert" className="text-amber-900">متن شماره تغییر کرده یا حذف شده است؛ اتصال خودکار تغییر نکرده است. شماره اصلی را در متن انتخاب و اتصال را بازگردانید، یا اتصال را بردارید.</p>}<div className="flex flex-wrap gap-2">{!valid && item && <button type="button" className="min-h-[44px] underline" onMouseDown={event => event.preventDefault()} onClick={() => reattach(ref)}>بازگرداندن اتصال به شماره انتخاب‌شده</button>}{valid && item && <button type="button" className="min-h-[44px] underline" onClick={() => onOpen(item.id)}>باز کردن نامه فرضی</button>}<button type="button" className="min-h-[44px] underline" onClick={() => detach(ref)}>حذف اتصال، بدون حذف متن</button></div></li>; })}</ul></div>}
+    {references.length > 0 && <div className="mt-3 rounded-lg border border-slate-200 p-2 text-xs"><p className="font-bold">شماره‌های متصل فرضی</p><ul>{references.map(ref => { const item = items.find(row => row.id === ref.targetId && row.resource.kind === 'letter'); const valid = !!editor && demoInlineReferenceMatches(editor.state.doc, ref); const dateStatus = editor ? demoInlineReferenceDateStatus(editor.state.doc, ref, item ? item.registrationDate ?? null : undefined) : { textMismatch: false, sourceChanged: false }; return <li key={ref.occurrenceId} className="mt-1 rounded bg-slate-50 p-2"><span>{ref.number} · {item?.title ?? 'نامه در دسترس نیست'}</span>{!valid && <p role="alert" className="text-amber-900">متن شماره تغییر کرده یا حذف شده است؛ اتصال خودکار تغییر نکرده است. شماره اصلی را در متن انتخاب و اتصال را بازگردانید، یا اتصال را بردارید.</p>}{valid && dateStatus.textMismatch && <p role="alert" className="text-amber-900">تاریخ پس از «مورخ» با تاریخ ثبت انتخاب‌شده «{ref.registrationDate}» مطابقت ندارد؛ متن خودکار تغییر نکرده است.</p>}{dateStatus.sourceChanged && <p role="alert" className="text-amber-900">تاریخ ثبت نامه مرتبط از زمان انتخاب تغییر کرده یا دیگر معتبر نیست؛ تاریخ متن خودکار به‌روزرسانی نشده است.</p>}<div className="flex flex-wrap gap-2">{!valid && item && <button type="button" className="min-h-[44px] underline" onMouseDown={event => event.preventDefault()} onClick={() => reattach(ref)}>بازگرداندن اتصال به شماره انتخاب‌شده</button>}{valid && item && <button type="button" className="min-h-[44px] underline" onClick={() => onOpen(item.id)}>باز کردن نامه فرضی</button>}<button type="button" className="min-h-[44px] underline" onClick={() => detach(ref)}>حذف اتصال، بدون حذف متن</button></div></li>; })}</ul></div>}
   </>;
 }

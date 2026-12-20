@@ -5,6 +5,7 @@ import { Step, StepMap, StepResult, type Mappable } from '@tiptap/pm/transform';
 import type { Node as PMNode } from '@tiptap/pm/model';
 import { normalizeDemoReferenceText } from '../sim/letterReferencesDemo';
 import type { DemoInlineReference } from '../sim/letterInlineReferenceDemo';
+import { demoReferenceDateInSuffix, normalizeDemoRegistrationDate } from '../sim/letterReferenceDateDemo';
 
 /** Serialized in document JSON, but never trusted from pasted HTML or a URL. */
 export const DemoInlineReferenceMark = Mark.create({
@@ -34,11 +35,27 @@ export function applyDemoInlineReferenceHistory(current: DemoInlineReference[], 
   }
   return next;
 }
-export function insertDemoInlineReference(tr: Transaction, from: number, to: number, query: string, reference: DemoInlineReference): Transaction {
-  if (from >= to || tr.doc.textBetween(from, to, '', '') !== query || tr.doc.rangeHasMark(from, to, tr.doc.type.schema.marks.demoInlineReference)) throw new RangeError('Reference query changed');
-  const mark = tr.doc.type.schema.marks.demoInlineReference.create({ occurrenceId: reference.occurrenceId, targetId: reference.targetId });
-  closeHistory(tr).insertText(reference.number, from, to).addMark(from, from + reference.number.length, mark).step(new DemoInlineReferenceStep(reference, 'add'));
-  tr.setStoredMarks(null); return tr.setSelection(TextSelection.create(tr.doc, from + reference.number.length));
+/** Optional suffix edit is relative to the original number's end. Null replacement
+ * keeps existing text. Selection, number mark, and date edit form one history event. */
+export function insertDemoInlineReference(tr: Transaction, from: number, to: number, query: string, reference: DemoInlineReference, dateEdit?: { suffix: string; start: number; end: number; replacement: string | null }): Transaction {
+  const markType = tr.doc.type.schema.marks.demoInlineReference;
+  if (from >= to || tr.doc.textBetween(from, to, '', '') !== query || tr.doc.rangeHasMark(from, to, markType)) throw new RangeError('Reference query changed');
+  if (dateEdit) {
+    const end = tr.doc.resolve(to);
+    const suffix = end.parent.textBetween(end.parentOffset, end.parent.content.size, '\ufffc', '\ufffc');
+    if (suffix !== dateEdit.suffix || !Number.isInteger(dateEdit.start) || !Number.isInteger(dateEdit.end) || dateEdit.start < 0 || dateEdit.end < dateEdit.start || dateEdit.end > suffix.length) throw new RangeError('Reference date changed');
+    if (dateEdit.replacement !== null && dateEdit.start !== dateEdit.end && tr.doc.rangeHasMark(to + dateEdit.start, to + dateEdit.end, markType)) throw new RangeError('Existing date is linked');
+  }
+  const mark = markType.create({ occurrenceId: reference.occurrenceId, targetId: reference.targetId });
+  closeHistory(tr).insertText(reference.number, from, to);
+  let cursor = from + reference.number.length;
+  if (dateEdit) {
+    const mappedStart = tr.mapping.map(to + dateEdit.start, 1), mappedEnd = tr.mapping.map(to + dateEdit.end, 1);
+    if (dateEdit.replacement !== null) { tr.insertText(dateEdit.replacement, mappedStart, mappedEnd); cursor = mappedStart + dateEdit.replacement.length; }
+    else cursor = mappedEnd;
+  }
+  tr.addMark(from, from + reference.number.length, mark).step(new DemoInlineReferenceStep(reference, 'add'));
+  tr.setStoredMarks(null); return tr.setSelection(TextSelection.create(tr.doc, cursor));
 }
 export function demoInlineReferenceRanges(doc: PMNode, reference: DemoInlineReference): { from: number; to: number; text: string }[] {
   const ranges: { from: number; to: number; text: string }[] = [];
@@ -54,6 +71,18 @@ export function demoInlineReferenceRanges(doc: PMNode, reference: DemoInlineRefe
 export function demoInlineReferenceMatches(doc: PMNode, reference: DemoInlineReference): boolean {
   const ranges = demoInlineReferenceRanges(doc, reference);
   return ranges.length === 1 && normalizeDemoReferenceText(ranges[0].text) === normalizeDemoReferenceText(reference.number);
+}
+/** Separate date warning from the number link. Legacy links without snapshots are not rewritten. */
+export function demoInlineReferenceDateStatus(doc: PMNode, reference: DemoInlineReference, currentRegistrationDate: string | null | undefined): { textMismatch: boolean; sourceChanged: boolean } {
+  if (reference.registrationDate === undefined) return { textMismatch: false, sourceChanged: false };
+  const snapshot = normalizeDemoRegistrationDate(reference.registrationDate), current = normalizeDemoRegistrationDate(currentRegistrationDate);
+  const sourceChanged = currentRegistrationDate !== undefined && snapshot !== current;
+  if (!snapshot) return { textMismatch: false, sourceChanged };
+  const ranges = demoInlineReferenceRanges(doc, reference);
+  if (ranges.length !== 1 || !demoInlineReferenceMatches(doc, reference)) return { textMismatch: true, sourceChanged };
+  const end = doc.resolve(ranges[0].to);
+  const suffix = end.parent.textBetween(end.parentOffset, end.parent.content.size, '\ufffc', '\ufffc');
+  return { textMismatch: demoReferenceDateInSuffix(suffix) !== snapshot, sourceChanged };
 }
 export function detachDemoInlineReference(tr: Transaction, reference: DemoInlineReference): Transaction {
   const type = tr.doc.type.schema.marks.demoInlineReference;

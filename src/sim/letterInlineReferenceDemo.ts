@@ -1,13 +1,15 @@
 import type { InboxDemoItem } from './unifiedInboxDemo';
 import { normalizeDemoReferenceText } from './letterReferencesDemo';
+import { normalizeDemoRegistrationDate } from './letterReferenceDateDemo';
 
 /** Local demo records only: neither identifiers nor UI represent authorization. */
-export type DemoInlineReference = { occurrenceId: string; targetId: string; number: string };
+export type DemoInlineReference = { occurrenceId: string; targetId: string; number: string; registrationDate?: string | null };
 export function validDemoInlineReferences(value: unknown, currentId: string): value is DemoInlineReference[] {
   if (!Array.isArray(value) || value.length > 100) return false;
   const ids = new Set<string>();
   return value.every(entry => {
     if (!entry || typeof entry.occurrenceId !== 'string' || !/^[a-z0-9-]{1,100}$/.test(entry.occurrenceId) || ids.has(entry.occurrenceId) || typeof entry.targetId !== 'string' || !entry.targetId || entry.targetId === currentId || entry.targetId.length > 100 || typeof entry.number !== 'string' || !/^[0-9۰-۹٠-٩/\-]{2,64}$/.test(entry.number)) return false;
+    if (entry.registrationDate !== undefined && entry.registrationDate !== null && (typeof entry.registrationDate !== 'string' || !normalizeDemoRegistrationDate(entry.registrationDate))) return false;
     ids.add(entry.occurrenceId); return true;
   });
 }

@@ -4,7 +4,7 @@ import { LetterSearchDemo } from './LetterSearchDemo';
 import { closeHistory } from '@tiptap/pm/history';
 import { DemoRecipientHistoryStep } from './letterInlineRecipient';
 import { EditorInlineReferences, type InlineReferenceController } from './EditorInlineReferences';
-import { DemoInlineReferenceStep, applyDemoInlineReferenceHistory, demoInlineReferenceMatches, syncDemoInlineReferenceAccessibility } from './letterInlineReference';
+import { DemoInlineReferenceStep, applyDemoInlineReferenceHistory, demoInlineReferenceMatches, demoInlineReferenceDateStatus, syncDemoInlineReferenceAccessibility } from './letterInlineReference';
 import type { DemoInlineReference } from '../sim/letterInlineReferenceDemo';
 import type { InboxDemoItem } from '../sim/unifiedInboxDemo';
 import { EditorRecipientSuggestions, type EditorSuggestionsController } from './EditorRecipientSuggestions';
@@ -172,7 +172,7 @@ export function LetterRichTextEditor({ items, currentId, inlineReferences, onInl
   const pagePadding = (mm: number) => `${mm / paper.width * 100}%`;
   return <div className="overflow-visible rounded-xl border border-slate-300 bg-white">{editor && <RichToolbar sender={sender} cc={cc} letterId={letterId} recipients={recipients} fallbackSalutation={fallbackSalutation} editor={editor} pageLayout={pageLayout} onPageLayoutChange={onPageLayoutChange} pasteMode={pasteMode} setPasteMode={setPasteMode} />}<div className="bg-slate-100 px-2 py-3 sm:px-4"><p className="mx-auto mb-2 max-w-[650px] text-xs leading-5 text-slate-600">نمای برگه شماتیک است؛ شکست صفحه و چاپ واقعی را نشان نمی‌دهد. نام یا سمت را در یک خط، یا شماره نامه را در متن تایپ کنید؛ انتخاب پیشنهاد با Enter انجام می‌شود و متن دستی قابل ویرایش می‌ماند. پیوندها فقط نمونه‌اند.</p><div ref={sheetRef} className="relative mx-auto w-full max-w-[650px] border border-slate-300 bg-white shadow-sm" style={{ aspectRatio: `${paper.width} / ${paper.height}`, paddingTop: pagePadding(pageLayout.margins.top), paddingRight: pagePadding(pageLayout.margins.right), paddingBottom: pagePadding(pageLayout.margins.bottom), paddingLeft: pagePadding(pageLayout.margins.left) }}>{attachmentHeader}<EditorContent editor={editor} /><EditorRecipientSuggestions controller={suggestionController} editor={editor} container={sheetRef} fallback={fallbackSalutation} canApply={validateRecipientHistory} />{senderEditor}{copyEditor}</div><EditorInlineReferences editor={editor} controller={referenceController} container={sheetRef} items={items} currentId={currentId} references={inlineReferences} onOpen={onOpenReference} /></div>{editor && <LetterTextStatistics editor={editor} />}</div>;
 }
-export function LetterRichTextView({ document, inlineReferences = [], onOpenReference }: { document: JSONContent; inlineReferences?: DemoInlineReference[]; onOpenReference?: (id: string) => void }) {
+export function LetterRichTextView({ document, inlineReferences = [], onOpenReference, items }: { document: JSONContent; inlineReferences?: DemoInlineReference[]; onOpenReference?: (id: string) => void; items?: InboxDemoItem[] }) {
   const clickRef = useRef({ inlineReferences, onOpenReference }); clickRef.current = { inlineReferences, onOpenReference };
   const openReference = (view: import('@tiptap/pm/view').EditorView, event: MouseEvent | KeyboardEvent) => {
     const el = (event.target as Element | null)?.closest?.('[data-demo-inline-reference]');
@@ -188,5 +188,10 @@ export function LetterRichTextView({ document, inlineReferences = [], onOpenRefe
   React.useEffect(() => {
     if (editor && !editor.isDestroyed) syncDemoInlineReferenceAccessibility(editor.view.dom, editor.state.doc, inlineReferences, !!onOpenReference);
   }, [editor, document, inlineReferences, onOpenReference]);
-  return <><EditorContent className="mt-2" editor={editor} />{editor && inlineReferences.filter(ref => !demoInlineReferenceMatches(editor.state.doc, ref)).map(ref => <p key={ref.occurrenceId} role="status" className="mt-1 rounded bg-amber-50 p-2 text-xs text-amber-900">شماره متصل {ref.number} در متن تغییر کرده یا حذف شده است؛ اتصال خودکار حذف یا عوض نشده است. برای بازبینی اتصال، نامه را ویرایش کنید.</p>)}</>;
+  return <><EditorContent className="mt-2" editor={editor} />{editor && inlineReferences.map(ref => {
+    const valid = demoInlineReferenceMatches(editor.state.doc, ref), target = items?.find(item => item.id === ref.targetId && item.resource.kind === 'letter');
+    const dateStatus = demoInlineReferenceDateStatus(editor.state.doc, ref, target ? target.registrationDate ?? null : undefined);
+    if (valid && !dateStatus.textMismatch && !dateStatus.sourceChanged) return null;
+    return <div key={ref.occurrenceId} role="status" className="mt-1 rounded bg-amber-50 p-2 text-xs text-amber-900">{!valid && <p>شماره متصل {ref.number} در متن تغییر کرده یا حذف شده است؛ اتصال خودکار حذف یا عوض نشده است.</p>}{valid && dateStatus.textMismatch && <p>تاریخ متن پس از شماره {ref.number} با تاریخ ثبت انتخاب‌شده مطابقت ندارد.</p>}{dateStatus.sourceChanged && <p>تاریخ ثبت نامه مرتبط با شماره {ref.number} از زمان انتخاب تغییر کرده یا دیگر معتبر نیست؛ متن خودکار تغییر نکرده است.</p>}<p>برای بازبینی نامه را ویرایش کنید.</p></div>;
+  })}</>;
 }
