@@ -1561,6 +1561,17 @@ function memStore() {
   assert.equal(blockState.doc.child(0).attrs.demoLineHeight, '1.5');
   assert.equal(blockState.doc.child(1).attrs.demoLineHeight, '1.5');
   blockTransaction = blockState.tr;
+  assert.equal(setDemoBlockAttribute(blockTransaction, 'demoSpaceBefore', '8px'), true);
+  assert.equal(setDemoBlockAttribute(blockTransaction, 'demoSpaceAfter', '16px'), true);
+  blockState = blockState.apply(blockTransaction);
+  assert.equal(blockState.doc.child(0).attrs.demoSpaceBefore, '8px');
+  assert.equal(blockState.doc.child(1).attrs.demoSpaceAfter, '16px');
+  assert.equal(setDemoBlockAttribute(blockState.tr, 'demoSpaceAfter', '9999px'), false);
+  const spacingRendered = letterSchema.nodes.paragraph.spec.toDOM(blockState.doc.child(0));
+  assert.ok(spacingRendered[1].style.includes('margin-top: 8px'));
+  assert.ok(spacingRendered[1].style.includes('margin-bottom: 16px'));
+
+  blockTransaction = blockState.tr;
   assert.equal(setDemoBlockAttribute(blockTransaction, 'demoDirection', 'ltr'), true);
   blockState = blockState.apply(blockTransaction);
   assert.equal(letterSchema.nodeFromJSON(blockState.doc.toJSON()).child(0).attrs.demoDirection, 'ltr');
@@ -1584,6 +1595,23 @@ function memStore() {
   assert.equal(listState.doc.child(0).child(0).child(1).type.name, 'bulletList');
   assert.equal(liftListItem(letterSchema.nodes.listItem)(listState, transaction => { listState = listState.apply(transaction); }), true);
   assert.equal(listState.doc.child(0).childCount, 2);
+  const styledList = listState.doc.child(0).type.create({ ...listState.doc.child(0).attrs, demoListStyle: 'square' }, listState.doc.child(0).content);
+  const styledListDoc = letterSchema.nodes.doc.create(null, [styledList]); styledListDoc.check();
+  const savedList = letterSchema.nodeFromJSON(styledListDoc.toJSON());
+  assert.equal(savedList.child(0).attrs.demoListStyle, 'square');
+  assert.ok(letterSchema.nodes.bulletList.spec.toDOM(savedList.child(0))[1].style.includes('list-style-type: square'));
+  const invalidList = styledList.type.create({ ...styledList.attrs, demoListStyle: 'unexpected' }, styledList.content);
+  assert.equal(letterSchema.nodes.bulletList.spec.toDOM(invalidList)[1].style, undefined);
+  const persianList = letterSchema.nodeFromJSON({ type: 'doc', content: [{ type: 'orderedList', attrs: { start: 1, demoListStyle: 'persian' }, content: [{ type: 'listItem', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'نمونه' }] }] }] }] });
+  persianList.check();
+  assert.equal(persianList.child(0).attrs.demoListStyle, 'persian');
+  assert.ok(letterSchema.nodes.orderedList.spec.toDOM(persianList.child(0))[1].style.includes('list-style-type: persian'));
+
+  const fontDoc = letterSchema.nodeFromJSON({ type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'قلم نمونه', marks: [{ type: 'textStyle', attrs: { fontFamily: 'Tahoma' } }] }] }] });
+  fontDoc.check();
+  assert.equal(fontDoc.child(0).child(0).marks[0].attrs.fontFamily, 'Tahoma');
+  assert.ok(letterSchema.marks.textStyle.spec.toDOM(fontDoc.child(0).child(0).marks[0])[1].style.includes('font-family: Tahoma'));
+
 
   const tableCell = (kind, text) => ({ type: kind, content: [{ type: 'paragraph', content: text ? [{ type: 'text', text }] : [] }] });
   const tableDocument = { type: 'doc', content: [{ type: 'paragraph' }, { type: 'table', content: [

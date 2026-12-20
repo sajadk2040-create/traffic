@@ -2,12 +2,16 @@ import { Extension, getSchema, type JSONContent } from '@tiptap/core';
 import type { Transaction } from '@tiptap/pm/state';
 import StarterKit from '@tiptap/starter-kit';
 import TextAlign from '@tiptap/extension-text-align';
-import { TextStyle, FontSize, Color } from '@tiptap/extension-text-style';
+import { TextStyle, FontSize, FontFamily, Color } from '@tiptap/extension-text-style';
 import { TableKit } from '@tiptap/extension-table';
 import { Image } from '@tiptap/extension-image';
 import { demoImageDataUrlAllowed } from '../sim/letterImageDemo';
 
 export const DEMO_LINE_HEIGHTS = ['1', '1.15', '1.5', '2'] as const;
+export const DEMO_PARAGRAPH_SPACING = ['0px', '4px', '8px', '12px', '16px', '24px'] as const;
+export const DEMO_BULLET_STYLES = ['disc', 'circle', 'square'] as const;
+export const DEMO_NUMBER_STYLES = ['decimal', 'persian', 'lower-alpha'] as const;
+export type DemoBlockAttribute = 'demoLineHeight' | 'demoDirection' | 'demoSpaceBefore' | 'demoSpaceAfter';
 export const DEMO_SYMBOLS = [
   { label: 'نیم‌فاصله', text: '\u200c' }, { label: 'فاصله نشکن', text: '\u00a0' },
   { label: 'گیومه باز', text: '«' }, { label: 'گیومه بسته', text: '»' },
@@ -15,7 +19,7 @@ export const DEMO_SYMBOLS = [
   { label: 'علامت سؤال فارسی', text: '؟' }, { label: 'خط تیره بلند', text: '—' },
   { label: 'درجه', text: '°' }, { label: 'درصد فارسی', text: '٪' },
 ] as const;
-const allowedBlockValue = (key: 'demoLineHeight' | 'demoDirection', value: string | null) => value === null || (key === 'demoLineHeight' ? (DEMO_LINE_HEIGHTS as readonly string[]).includes(value) : ['rtl', 'ltr'].includes(value));
+const allowedBlockValue = (key: DemoBlockAttribute, value: string | null) => value === null || (key === 'demoLineHeight' ? (DEMO_LINE_HEIGHTS as readonly string[]).includes(value) : key === 'demoDirection' ? ['rtl', 'ltr'].includes(value) : (DEMO_PARAGRAPH_SPACING as readonly string[]).includes(value));
 export const DEMO_CELL_BACKGROUNDS = { sky: '#e0f2fe', teal: '#ccfbf1', amber: '#fef3c7', white: '#ffffff' } as const;
 export const DEMO_CELL_BORDERS = { thin: '1px', medium: '2px', thick: '3px' } as const;
 const hasKey = (collection: object, value: unknown): value is string => typeof value === 'string' && Object.prototype.hasOwnProperty.call(collection, value);
@@ -26,15 +30,25 @@ const DemoCellFormatting = Extension.create({
     demoCellBorder: { default: null, parseHTML: element => { const value = element.getAttribute('data-demo-cell-border'); return hasKey(DEMO_CELL_BORDERS, value) ? value : null; }, renderHTML: attrs => hasKey(DEMO_CELL_BORDERS, attrs.demoCellBorder) ? { 'data-demo-cell-border': attrs.demoCellBorder, style: `border-width: ${DEMO_CELL_BORDERS[attrs.demoCellBorder as keyof typeof DEMO_CELL_BORDERS]}` } : {} },
   } }]; },
 });
+const DemoListFormatting = Extension.create({
+  name: 'demoListFormatting',
+  addGlobalAttributes() {
+    return ([['bulletList', DEMO_BULLET_STYLES], ['orderedList', DEMO_NUMBER_STYLES]] as const).map(([type, styles]) => ({ types: [type], attributes: {
+      demoListStyle: { default: null, parseHTML: element => { const value = element.style.listStyleType; return (styles as readonly string[]).includes(value) ? value : null; }, renderHTML: attrs => (styles as readonly string[]).includes(attrs.demoListStyle) ? { style: `list-style-type: ${attrs.demoListStyle}` } : {} },
+    } }));
+  },
+});
 const DemoParagraphFormat = Extension.create({
   name: 'demoParagraphFormat',
   addGlobalAttributes() { return [{ types: ['paragraph', 'heading'], attributes: {
     demoLineHeight: { default: null, parseHTML: element => allowedBlockValue('demoLineHeight', element.style.lineHeight || null) ? element.style.lineHeight || null : null, renderHTML: attrs => attrs.demoLineHeight && allowedBlockValue('demoLineHeight', attrs.demoLineHeight) ? { style: `line-height: ${attrs.demoLineHeight}` } : {} },
+    demoSpaceBefore: { default: null, parseHTML: element => allowedBlockValue('demoSpaceBefore', element.style.marginTop || null) ? element.style.marginTop || null : null, renderHTML: attrs => attrs.demoSpaceBefore && allowedBlockValue('demoSpaceBefore', attrs.demoSpaceBefore) ? { style: `margin-top: ${attrs.demoSpaceBefore}` } : {} },
+    demoSpaceAfter: { default: null, parseHTML: element => allowedBlockValue('demoSpaceAfter', element.style.marginBottom || null) ? element.style.marginBottom || null : null, renderHTML: attrs => attrs.demoSpaceAfter && allowedBlockValue('demoSpaceAfter', attrs.demoSpaceAfter) ? { style: `margin-bottom: ${attrs.demoSpaceAfter}` } : {} },
     demoDirection: { default: null, parseHTML: element => allowedBlockValue('demoDirection', element.getAttribute('dir')) ? element.getAttribute('dir') : null, renderHTML: attrs => attrs.demoDirection && allowedBlockValue('demoDirection', attrs.demoDirection) ? { dir: attrs.demoDirection } : {} },
   } }]; },
 });
 /** Updates selected text blocks in one undoable transaction, within the sample schema. */
-export function setDemoBlockAttribute(tr: Transaction, key: 'demoLineHeight' | 'demoDirection', value: string | null): boolean {
+export function setDemoBlockAttribute(tr: Transaction, key: DemoBlockAttribute, value: string | null): boolean {
   if (!allowedBlockValue(key, value)) return false;
   const { $from, empty, ranges } = tr.selection;
   const positions = new Set<number>();
@@ -55,8 +69,8 @@ const DemoLocalImage = Image.extend({
 
 /** In-memory illustration only; not a security validator or production import format. */
 export const demoLetterExtensions = [
-  StarterKit.configure({ link: false }), TextStyle, FontSize, Color,
-  DemoParagraphFormat, TextAlign.configure({ types: ['heading', 'paragraph'] }),
+  StarterKit.configure({ link: false }), TextStyle, FontSize, FontFamily, Color,
+  DemoParagraphFormat, DemoListFormatting, TextAlign.configure({ types: ['heading', 'paragraph'] }),
   TableKit.configure({ table: { resizable: false, renderWrapper: true } }), DemoCellFormatting, DemoLocalImage,
 ];
 export const demoLetterSchema = () => getSchema(demoLetterExtensions);
