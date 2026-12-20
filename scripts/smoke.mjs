@@ -609,6 +609,7 @@ import { history, undo, redo, closeHistory } from '${path.join(ROOT, 'node_modul
 import { addRowAfter, addColumnAfter, deleteRow, CellSelection, setCellAttr, toggleHeader, mergeCells } from '${path.join(ROOT, 'node_modules/@tiptap/pm/tables/index.ts')}';
 import { insertDemoInlineRecipient, replaceDemoRecipientQuery, DemoRecipientHistoryStep, applyDemoRecipientHistory } from '${path.join(ROOT, 'src/components/letterInlineRecipient.ts')}';
 import { demoAttachmentFileAllowed, searchDemoAttachmentLetters, addDemoAttachmentLetter, validDemoAttachments, DEMO_ATTACHMENT_MAX_SIZE } from '${path.join(ROOT, 'src/sim/letterAttachmentsDemo.ts')}';
+import { probeDemoLocalMitra } from '${path.join(ROOT, 'src/components/letterLocalFont.ts')}';
 import { DEMO_LETTER_TEMPLATE, demoCopyHasHeading } from '${path.join(ROOT, 'src/sim/letterTemplateDemo.ts')}';
 import { demoInlineGuideVisibility } from '${path.join(ROOT, 'src/sim/letterInlineGuideDemo.ts')}';
 import { demoLetterIdentifier } from '${path.join(ROOT, 'src/sim/letterIdentifierDemo.ts')}';
@@ -1585,6 +1586,18 @@ function memStore() {
   const external = { key: 'external:1', kind: 'external', name: 'سازمان بیرونی نمونه', role: 'واحد فرضی' };
   const multiRecipients = [recA, recB, external];
   const address = demoRecipientAddressParagraphs(multiRecipients, '');
+  // Probe only a single local name; failures and privacy restrictions remain inconclusive.
+  const seenFontSources = [];
+  class PresentFont { constructor(family, source) { seenFontSources.push([family, source]); } load() { return Promise.resolve(); } }
+  class AbsentFont { load() { return Promise.reject(new Error('not available')); } }
+  class BlockedFont { constructor() { throw new Error('blocked'); } }
+  class SlowFont { load() { return new Promise(() => {}); } }
+  assert.equal(await probeDemoLocalMitra(PresentFont), 'available');
+  assert.deepEqual(seenFontSources, [['__letter_local_mitra_probe__', 'local("B Mitra")']]);
+  assert.equal(await probeDemoLocalMitra(AbsentFont), 'unconfirmed');
+  assert.equal(await probeDemoLocalMitra(BlockedFont), 'unconfirmed');
+  assert.equal(await probeDemoLocalMitra(SlowFont, 1), 'unconfirmed');
+  assert.equal(await probeDemoLocalMitra(undefined), 'unsupported');
   assert.equal(DEMO_LETTER_TEMPLATE.font, 'B Mitra');
   assert.equal(DEMO_LETTER_TEMPLATE.bodyPt, 13.5);
   assert.equal(DEMO_LETTER_TEMPLATE.addressPt, 14);
