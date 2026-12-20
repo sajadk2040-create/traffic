@@ -37,10 +37,10 @@ export function demoDirectorySelectionValid(selection: DemoDirectorySelection, s
   if ((selection.senderId && (!s || sender.trim() !== `${s.name} · ${s.role}`)) || (selection.recipientId && (!r || recipient.trim() !== r.name))) return false;
   if (selection.senderId && selection.senderId === selection.recipientId) return false;
   const ids = new Set<string>();
-  const lines = cc.split('\n').map(line => line.trim());
+  const lines = cc.split('\n').map(line => line.trim().replace(/^رونوشت\s*[:：]\s*/u, ''));
   for (const entry of selection.copies) {
     const person = lookup(entry.id);
-    if (!person || ids.has(entry.id) || entry.id === selection.senderId || entry.id === selection.recipientId || !lines.includes(entry.line.trim()) || !(entry.line === `${person.name} · ${person.role}` || entry.line.startsWith(`${person.name} · ${person.role} — `))) return false;
+    if (!person || ids.has(entry.id) || entry.id === selection.senderId || entry.id === selection.recipientId || lines.filter(line => line === entry.line.trim()).length !== 1 || !(entry.line === `${person.name} · ${person.role}` || entry.line.startsWith(`${person.name} · ${person.role} — `))) return false;
     ids.add(entry.id);
   }
   return true;
