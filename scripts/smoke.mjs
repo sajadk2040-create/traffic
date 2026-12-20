@@ -607,6 +607,7 @@ import { EditorState, TextSelection } from '${path.join(ROOT, 'node_modules/@tip
 import { sinkListItem, liftListItem } from '${path.join(ROOT, 'node_modules/@tiptap/pm/schema-list/index.ts')}';
 import { history, undo, redo, closeHistory } from '${path.join(ROOT, 'node_modules/@tiptap/pm/history/index.ts')}';
 import { addRowAfter, addColumnAfter, deleteRow, CellSelection, setCellAttr, toggleHeader, mergeCells } from '${path.join(ROOT, 'node_modules/@tiptap/pm/tables/index.ts')}';
+import { normalizeDemoLetterStructure } from '${path.join(ROOT, 'src/sim/letterStructureDemo.ts')}';
 import { inboxDemoItems, filterInboxDemo, inboxDemoDate, inboxDemoDateError, editInboxDemoDraft, editSignedInboxDemo, resignInboxDemo, DEMO_SIGNER_ID, inboxDemoIndicators, inboxDemoCanOpenAttachments, inboxDemoImageZoom } from '${path.join(ROOT, 'src/sim/unifiedInboxDemo.ts')}';
 import { searchDemoDirectory } from '${path.join(ROOT, 'src/sim/workflowDirectoryDemo.ts')}';
 import { assignDemoGroup, removeDemoGroup, moveDemoGroup } from '${path.join(ROOT, 'src/sim/workflowGroupsDemo.ts')}';
@@ -1500,9 +1501,24 @@ function memStore() {
   const draftLetter = inboxDemoItems.find(i => i.id === 'letter-draft');
   const imageLetter = inboxDemoItems.find(i => i.id === 'letter-image');
   assert.equal(editInboxDemoDraft(signedLetter, fakeEdit), signedLetter);
+  const structure = normalizeDemoLetterStructure({ enabled: true, organization: 'سازمان فرضی', motto: 'شعار فرضی', salutation: 'سرکار خانم', recipientRole: 'مدیر نمونه', signerName: 'امضاکننده نمایشی', signerRole: 'سمت فرضی' });
+  assert.equal(normalizeDemoLetterStructure({ enabled: 'true', organization: 'الف'.repeat(130), motto: null }).enabled, false);
+  assert.equal(normalizeDemoLetterStructure({ organization: 'الف'.repeat(130) }).organization.length, 120);
+  assert.equal(normalizeDemoLetterStructure(null).signerName, '');
+  const structuredDraft = editInboxDemoDraft(draftLetter, { ...fakeEdit, structure });
+  assert.deepEqual(structuredDraft.resource.structure, structure);
+  assert.deepEqual(editInboxDemoDraft(structuredDraft, fakeEdit).resource.structure, structure);
+  assert.equal(editInboxDemoDraft(imageLetter, { ...fakeEdit, structure }).resource.structure, undefined);
+
   const unchangedSigned = { sender: signedLetter.sender, recipient: signedLetter.recipient, subject: signedLetter.resource.subject, body: signedLetter.resource.body, cc: '' };
   const auditAt = '2026-12-15T12:34:00.000Z';
   assert.equal(editSignedInboxDemo(signedLetter, unchangedSigned, 'دلیل بدون تغییر', auditAt), signedLetter);
+  const structuredSigned = editSignedInboxDemo(signedLetter, { ...unchangedSigned, structure }, '', auditAt);
+  assert.deepEqual(structuredSigned.resource.structure, structure);
+  assert.equal(structuredSigned.signatureDemo.state, 'awaiting-resign');
+  assert.equal(structuredSigned.signatureDemo.events[0].invalidated, true);
+  assert.equal(editSignedInboxDemo(signedLetter, { ...unchangedSigned, structure: normalizeDemoLetterStructure(null) }, '', auditAt), signedLetter);
+
   assert.equal(editSignedInboxDemo(signedLetter, { ...unchangedSigned, richBody: { type: 'doc', content: [{ type: 'paragraph', attrs: { textAlign: null, demoDirection: null }, content: [{ type: 'text', text: signedLetter.resource.body }] }] }, pageLayout: defaultPage }, '', auditAt), signedLetter);
   assert.equal(editSignedInboxDemo(signedLetter, { ...fakeEdit, sender: ' ' }, '', auditAt), signedLetter);
   assert.equal(editSignedInboxDemo(signedLetter, fakeEdit, '', 'not-a-date'), signedLetter);
