@@ -594,10 +594,11 @@ import { PROCESS_CATALOG_Z_INDEX, INBOX_DRAG_GHOST_Z_INDEX } from '${path.join(R
 import { initialDemoReferrals, openDemoReferral, markDemoReferralUnread, demoInboxRowTone } from '${path.join(ROOT, 'src/sim/inboxReferralDemo.ts')}';
 import { defaultDemoPageLayout, normalizeDemoPageLayout, demoPageDimensions } from '${path.join(ROOT, 'src/sim/letterPageLayoutDemo.ts')}';
 import { demoImageFileAllowed, demoImageDataUrlAllowed, countDemoLetterImages, DEMO_IMAGE_MAX_BYTES } from '${path.join(ROOT, 'src/sim/letterImageDemo.ts')}';
+import { findDemoLetterMatches, replaceDemoLetterMatches, normalizeDemoSearch } from '${path.join(ROOT, 'src/components/letterEditorSearch.ts')}';
 import { demoLetterSchema, demoLetterDocumentFromText, setDemoBlockAttribute, DEMO_SYMBOLS } from '${path.join(ROOT, 'src/components/letterEditorSchema.ts')}';
 import { EditorState, TextSelection } from '${path.join(ROOT, 'node_modules/@tiptap/pm/state/index.ts')}';
 import { sinkListItem, liftListItem } from '${path.join(ROOT, 'node_modules/@tiptap/pm/schema-list/index.ts')}';
-import { history, undo, redo } from '${path.join(ROOT, 'node_modules/@tiptap/pm/history/index.ts')}';
+import { history, undo, redo, closeHistory } from '${path.join(ROOT, 'node_modules/@tiptap/pm/history/index.ts')}';
 import { addRowAfter, addColumnAfter, deleteRow, CellSelection, setCellAttr } from '${path.join(ROOT, 'node_modules/@tiptap/pm/tables/index.ts')}';
 import { inboxDemoItems, filterInboxDemo, inboxDemoDate, inboxDemoDateError, editInboxDemoDraft, inboxDemoIndicators, inboxDemoCanOpenAttachments, inboxDemoImageZoom } from '${path.join(ROOT, 'src/sim/unifiedInboxDemo.ts')}';
 import { searchDemoDirectory } from '${path.join(ROOT, 'src/sim/workflowDirectoryDemo.ts')}';
@@ -1491,6 +1492,46 @@ function memStore() {
   assert.equal(editInboxDemoDraft(draftLetter, { ...fakeEdit, sender: ' ' }), draftLetter);
   assert.equal(editInboxDemoDraft(imageLetter, fakeEdit).resource.body, '');
   const letterSchema = demoLetterSchema();
+  assert.equal(normalizeDemoSearch('كيك ۱۲٣ ABC'), 'کیک 123 abc');
+  assert.equal(normalizeDemoSearch('می\u200cروم'), 'می\u200cروم');
+  const searchDoc = letterSchema.nodeFromJSON({ type: 'doc', content: [
+    { type: 'paragraph', content: [{ type: 'text', text: 'سلا', marks: [{ type: 'bold' }] }, { type: 'text', text: 'م كی ۱۲' }] },
+    { type: 'paragraph', content: [{ type: 'text', text: 'سلام کی 12' }] },
+    { type: 'paragraph', content: [{ type: 'text', text: 'یک' }, { type: 'hardBreak' }, { type: 'text', text: 'دو' }] },
+  ] });
+  const searchMatches = findDemoLetterMatches(searchDoc, 'سلام کی 12');
+  assert.equal(searchMatches.matches.length, 2);
+  assert.equal(searchMatches.truncated, false);
+  assert.equal(findDemoLetterMatches(searchDoc, 'یکدو').matches.length, 0);
+  assert.equal(findDemoLetterMatches(searchDoc, '۱۲سلام').matches.length, 0);
+  assert.equal(findDemoLetterMatches(searchDoc, 'سلام', 1).truncated, true);
+  assert.equal(findDemoLetterMatches(searchDoc, '').matches.length, 0);
+  assert.equal(findDemoLetterMatches(searchDoc, 'x'.repeat(101)).matches.length, 0);
+  let replaceState = EditorState.create({ doc: searchDoc, plugins: [history()] });
+  const replacementTr = replaceState.tr;
+  assert.equal(replaceDemoLetterMatches(replacementTr, searchMatches.matches, 'درود'), true);
+  replaceState = replaceState.apply(replacementTr);
+  assert.equal(replaceState.doc.child(0).textContent, 'درود');
+  assert.equal(replaceState.doc.child(1).textContent, 'درود');
+  assert.equal(replaceState.doc.child(0).child(0).marks.some(mark => mark.type.name === 'bold'), true);
+  assert.equal(undo(replaceState, transaction => { replaceState = replaceState.apply(transaction); }), true);
+  assert.deepEqual(replaceState.doc.toJSON(), searchDoc.toJSON());
+  assert.equal(replaceDemoLetterMatches(replaceState.tr, [{ from: 4, to: 8 }, { from: 5, to: 9 }], 'x'), false);
+  assert.equal(replaceDemoLetterMatches(replaceState.tr, searchMatches.matches, 'x'.repeat(501)), false);
+  let groupedSearch = EditorState.create({ doc: letterSchema.nodeFromJSON(demoLetterDocumentFromText('متن')), plugins: [history()] });
+  groupedSearch = groupedSearch.apply(groupedSearch.tr.insertText(' الف', 4));
+  const groupedMatches = findDemoLetterMatches(groupedSearch.doc, 'متن').matches;
+  const isolatedReplace = closeHistory(groupedSearch.tr);
+  assert.equal(replaceDemoLetterMatches(isolatedReplace, groupedMatches, 'نامه'), true);
+  groupedSearch = groupedSearch.apply(isolatedReplace);
+  groupedSearch = groupedSearch.apply(closeHistory(groupedSearch.tr));
+  groupedSearch = groupedSearch.apply(groupedSearch.tr.insertText(' ب', groupedSearch.doc.content.size - 1));
+  assert.equal(undo(groupedSearch, transaction => { groupedSearch = groupedSearch.apply(transaction); }), true);
+  assert.equal(groupedSearch.doc.textContent.includes(' ب'), false);
+  assert.equal(undo(groupedSearch, transaction => { groupedSearch = groupedSearch.apply(transaction); }), true);
+  assert.equal(groupedSearch.doc.textContent, 'متن الف');
+
+
   assert.equal(demoImageFileAllowed('image/jpeg', DEMO_IMAGE_MAX_BYTES), true);
   assert.equal(demoImageFileAllowed('image/jpeg', DEMO_IMAGE_MAX_BYTES + 1), false);
   assert.equal(demoImageFileAllowed('image/svg+xml', 10), false);
@@ -1550,6 +1591,13 @@ function memStore() {
     { type: 'tableRow', content: [tableCell('tableCell', 'کالا'), tableCell('tableCell', '۲')] },
   ] }, { type: 'paragraph' }] };
   const checkedDoc = letterSchema.nodeFromJSON(tableDocument); checkedDoc.check();
+  assert.equal(findDemoLetterMatches(checkedDoc, 'عنوانمقدار').matches.length, 0);
+  assert.equal(findDemoLetterMatches(checkedDoc, 'کالا').matches.length, 1);
+  assert.equal(findDemoLetterMatches(imgDoc, 'تصویر نمونه').matches.length, 0);
+  const literalDoc = letterSchema.nodeFromJSON(demoLetterDocumentFromText('😀 .* 😀'));
+  assert.equal(findDemoLetterMatches(literalDoc, '.*').matches.length, 1);
+  assert.equal(findDemoLetterMatches(literalDoc, '😀').matches.length, 2);
+
   const tableCells = [];
   checkedDoc.descendants((node, pos) => { if (node.type.name === 'tableHeader' || node.type.name === 'tableCell') tableCells.push(pos); });
   assert.equal(tableCells.length, 4);
