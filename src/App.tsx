@@ -1,4 +1,5 @@
 import React, { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
+import { PROCESS_CATALOG_Z_INDEX } from './utils/inboxLayers';
 import { enqueueOfflineItem, flushOfflineQueue } from './sim/offlineQueue';
 import {
   commitMapDrawSession,
@@ -4979,7 +4980,7 @@ export default function App() {
       </Suspense>
 
       {showProcessCatalog && (
-        <div dir="rtl" className="fixed inset-0 z-[2000] bg-slate-950/70 flex items-stretch sm:items-center justify-center sm:p-3" role="dialog" aria-modal="true" aria-labelledby="process-catalog-title" onKeyDown={e => { if (e.key === 'Escape') setShowProcessCatalog(false); }}>
+        <div dir="rtl" style={{ zIndex: PROCESS_CATALOG_Z_INDEX }} className="fixed inset-0 bg-slate-950/70 flex items-stretch sm:items-center justify-center sm:p-3" role="dialog" aria-modal="true" aria-labelledby="process-catalog-title" onKeyDown={e => { if (e.key === 'Escape') setShowProcessCatalog(false); }}>
           <div className="w-full sm:max-w-5xl h-[100dvh] sm:h-[90dvh] bg-white sm:rounded-2xl shadow-2xl flex flex-col overflow-hidden">
             <header className="shrink-0 bg-slate-900 text-white px-4 py-3 flex items-center justify-between gap-3 safe-top"><div><h2 id="process-catalog-title" className="font-extrabold">نقشه فرایندها و پرونده‌های نمونه</h2><p className="text-xs text-slate-200">آزمایشی · بدون داده واقعی</p></div><button autoFocus onClick={() => setShowProcessCatalog(false)} className="min-h-[44px] min-w-[44px] rounded-lg border px-3 font-bold">بستن</button></header>
             <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-3 sm:p-4"><Suspense fallback={<p>در حال بارگذاری…</p>}><ProcessCatalogDemo /></Suspense></div>

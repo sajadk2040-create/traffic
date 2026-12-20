@@ -590,6 +590,7 @@ import { newCollaborationDemo, addCollaborationStage, renameCollaborationStage, 
 import { previewTemplateScope } from '${path.join(ROOT, 'src/sim/workflowTemplateScopeDemo.ts')}';
 import { samplePurchaseSteps, moveSamplePurchase, sampleQuantity, samplePurchaseItemError, reduceSampleItems } from '${path.join(ROOT, 'src/sim/purchaseDeliveryDemo.ts')}';
 import { normalizeInboxLayout, defaultInboxLayout, moveInboxColumn, previewInboxColumn, sortInboxItems } from '${path.join(ROOT, 'src/sim/inboxTableLayout.ts')}';
+import { PROCESS_CATALOG_Z_INDEX, INBOX_DRAG_MARKER_Z_INDEX, INBOX_DRAG_GHOST_Z_INDEX } from '${path.join(ROOT, 'src/utils/inboxLayers.ts')}';
 import { initialDemoReferrals, openDemoReferral, markDemoReferralUnread, demoInboxRowTone } from '${path.join(ROOT, 'src/sim/inboxReferralDemo.ts')}';
 import { inboxDemoItems, filterInboxDemo, inboxDemoDate, inboxDemoDateError, editInboxDemoDraft } from '${path.join(ROOT, 'src/sim/unifiedInboxDemo.ts')}';
 import { searchDemoDirectory } from '${path.join(ROOT, 'src/sim/workflowDirectoryDemo.ts')}';
@@ -1393,6 +1394,8 @@ function memStore() {
   assert.equal(unreadAgain[1].firstObservedAt, '2026-01-01T10:00:00.000Z');
   assert.equal(openDemoReferral(unreadAgain, 'current-referral-1', '2026-01-02T10:00:00.000Z')[1].firstObservedAt, '2026-01-01T10:00:00.000Z');
   assert.equal(initialDemoReferrals[1].firstObservedAt, null);
+  assert.ok(INBOX_DRAG_GHOST_Z_INDEX > INBOX_DRAG_MARKER_Z_INDEX);
+  assert.ok(INBOX_DRAG_MARKER_Z_INDEX > PROCESS_CATALOG_Z_INDEX);
   const inboxLayout = normalizeInboxLayout({ order: ['sender', 'unknown', 'sender'], hidden: ['title', 'status', 'status'] });
   assert.equal(inboxLayout.order[0], 'sender');
   assert.equal(inboxLayout.order.length, defaultInboxLayout().order.length);

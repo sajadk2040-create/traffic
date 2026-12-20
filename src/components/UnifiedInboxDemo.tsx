@@ -1,5 +1,6 @@
 import React, { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { INBOX_DRAG_MARKER_Z_INDEX, INBOX_DRAG_GHOST_Z_INDEX } from '../utils/inboxLayers';
 import { CheckCircle2, ClipboardList, Clock3, FileText, Inbox, Plus, Search, SlidersHorizontal, X, Send, PenTool, Paperclip, History, Info, FolderOpen, ChevronUp, ChevronDown } from 'lucide-react';
 import { INBOX_COLUMNS, defaultInboxLayout, normalizeInboxLayout, moveInboxColumn, previewInboxColumn, sortInboxItems, type InboxColumn, type InboxLayout, type InboxSort } from '../sim/inboxTableLayout';
 import { initialDemoReferrals, openDemoReferral, markDemoReferralUnread, demoInboxRowTone, type DemoReferral } from '../sim/inboxReferralDemo';
@@ -35,8 +36,8 @@ function SortableInboxHeader({ id, label, sort, setSort, preview, finishPreview,
       if (!session || !box || !header) return;
       const headerRect = header.getBoundingClientRect(), bounds = box.getBoundingClientRect();
       offsetX = session.startX - headerRect.left; offsetY = session.startY - headerRect.top;
-      ghost = document.createElement('div'); ghost.setAttribute('aria-hidden', 'true');
-      Object.assign(ghost.style, { position: 'fixed', pointerEvents: 'none', zIndex: '1000', width: `${headerRect.width}px`, height: `${Math.max(headerRect.height, bounds.bottom - headerRect.top)}px`, overflow: 'hidden', boxShadow: '0 10px 25px rgba(15,23,42,.25)', opacity: '0.94', border: '2px solid #0284c7', borderRadius: '6px', boxSizing: 'border-box', background: '#f8fafc' });
+      ghost = document.createElement('div'); ghost.setAttribute('aria-hidden', 'true'); ghost.setAttribute('inert', ''); ghost.dir = 'rtl';
+      Object.assign(ghost.style, { position: 'fixed', pointerEvents: 'none', zIndex: String(INBOX_DRAG_GHOST_Z_INDEX), width: `${headerRect.width}px`, height: `${Math.max(headerRect.height, bounds.bottom - headerRect.top)}px`, overflow: 'hidden', boxShadow: '0 10px 25px rgba(15,23,42,.25)', opacity: '0.94', border: '2px solid #0284c7', borderRadius: '6px', boxSizing: 'border-box', background: '#f8fafc' });
       const appendClone = (source: HTMLElement, top: number, height: number) => {
         const clone = source.cloneNode(true) as HTMLElement;
         clone.removeAttribute('id'); clone.querySelectorAll('[id]').forEach(node => node.removeAttribute('id'));
@@ -109,7 +110,7 @@ function SortableInboxHeader({ id, label, sort, setSort, preview, finishPreview,
 function DragTargetMarker({ target, scrollRef }: { target: InboxColumn | null; scrollRef: React.RefObject<HTMLDivElement> }) {
   const el = target ? scrollRef.current?.querySelector<HTMLElement>(`[data-inbox-column="${target}"]`) : null;
   const rect = el?.getBoundingClientRect();
-  return rect ? <div aria-hidden="true" className="pointer-events-none fixed z-[99] rounded border-2 border-dashed border-sky-600 bg-sky-200/40" style={{ left: rect.left, top: rect.top, width: rect.width, height: rect.height }} /> : null;
+  return rect ? <div aria-hidden="true" className="pointer-events-none fixed rounded border-2 border-dashed border-sky-600 bg-sky-200/40" style={{ zIndex: INBOX_DRAG_MARKER_Z_INDEX, left: rect.left, top: rect.top, width: rect.width, height: rect.height }} /> : null;
 }
 
 function ItemDetail({ item, close, save, referrals }: { item: InboxDemoItem; close: () => void; save: (item: InboxDemoItem) => void; referrals: DemoReferral[] }) {
