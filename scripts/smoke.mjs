@@ -592,6 +592,10 @@ import { samplePurchaseSteps, moveSamplePurchase, sampleQuantity, samplePurchase
 import { normalizeInboxLayout, defaultInboxLayout, moveInboxColumn, previewInboxColumn, sortInboxItems, clampInboxWidth, INBOX_COLUMN_MIN_WIDTH, INBOX_COLUMN_MAX_WIDTH, INBOX_COLUMN_DEFAULT_WIDTH, INBOX_CHECKBOX_WIDTH, INBOX_ROW_NUMBER_WIDTH } from '${path.join(ROOT, 'src/sim/inboxTableLayout.ts')}';
 import { PROCESS_CATALOG_Z_INDEX, INBOX_DRAG_GHOST_Z_INDEX } from '${path.join(ROOT, 'src/utils/inboxLayers.ts')}';
 import { initialDemoReferrals, openDemoReferral, markDemoReferralUnread, demoInboxRowTone } from '${path.join(ROOT, 'src/sim/inboxReferralDemo.ts')}';
+import { demoLetterSchema, demoLetterDocumentFromText } from '${path.join(ROOT, 'src/components/letterEditorSchema.ts')}';
+import { EditorState, TextSelection } from '${path.join(ROOT, 'node_modules/@tiptap/pm/state/index.ts')}';
+import { history, undo, redo } from '${path.join(ROOT, 'node_modules/@tiptap/pm/history/index.ts')}';
+import { addRowAfter, addColumnAfter, deleteRow } from '${path.join(ROOT, 'node_modules/@tiptap/pm/tables/index.ts')}';
 import { inboxDemoItems, filterInboxDemo, inboxDemoDate, inboxDemoDateError, editInboxDemoDraft, inboxDemoIndicators, inboxDemoCanOpenAttachments, inboxDemoImageZoom } from '${path.join(ROOT, 'src/sim/unifiedInboxDemo.ts')}';
 import { searchDemoDirectory } from '${path.join(ROOT, 'src/sim/workflowDirectoryDemo.ts')}';
 import { assignDemoGroup, removeDemoGroup, moveDemoGroup } from '${path.join(ROOT, 'src/sim/workflowGroupsDemo.ts')}';
@@ -1467,6 +1471,34 @@ function memStore() {
   assert.equal(editInboxDemoDraft(draftLetter, fakeEdit).sender, 'سمت اصلاح‌شده فرضی');
   assert.equal(editInboxDemoDraft(draftLetter, { ...fakeEdit, sender: ' ' }), draftLetter);
   assert.equal(editInboxDemoDraft(imageLetter, fakeEdit).resource.body, '');
+  const letterSchema = demoLetterSchema();
+  const tableCell = (kind, text) => ({ type: kind, content: [{ type: 'paragraph', content: text ? [{ type: 'text', text }] : [] }] });
+  const tableDocument = { type: 'doc', content: [{ type: 'paragraph' }, { type: 'table', content: [
+    { type: 'tableRow', content: [tableCell('tableHeader', 'عنوان'), tableCell('tableHeader', 'مقدار')] },
+    { type: 'tableRow', content: [tableCell('tableCell', 'کالا'), tableCell('tableCell', '۲')] },
+  ] }, { type: 'paragraph' }] };
+  const checkedDoc = letterSchema.nodeFromJSON(tableDocument); checkedDoc.check();
+  assert.equal(checkedDoc.child(1).childCount, 2);
+  let cellPosition = -1;
+  checkedDoc.descendants((node, pos) => { if (cellPosition < 0 && node.type.name === 'tableCell') cellPosition = pos; });
+  assert.ok(cellPosition >= 0);
+  let tableState = EditorState.create({ doc: checkedDoc, selection: TextSelection.create(checkedDoc, cellPosition + 2), plugins: [history()] });
+  assert.equal(addRowAfter(tableState, transaction => { tableState = tableState.apply(transaction); }), true);
+  assert.equal(tableState.doc.child(1).childCount, 3);
+  assert.equal(addColumnAfter(tableState, transaction => { tableState = tableState.apply(transaction); }), true);
+  assert.equal(tableState.doc.child(1).child(0).childCount, 3);
+  assert.equal(deleteRow(tableState, transaction => { tableState = tableState.apply(transaction); }), true);
+  assert.equal(tableState.doc.child(1).childCount, 2);
+  tableState.doc.check();
+  assert.equal(letterSchema.nodeFromJSON(tableState.doc.toJSON()).child(1).child(0).childCount, 3);
+  const tableAfterEdit = tableState.doc.toJSON();
+  assert.equal(undo(tableState, transaction => { tableState = tableState.apply(transaction); }), true);
+  tableState.doc.check();
+  assert.equal(redo(tableState, transaction => { tableState = tableState.apply(transaction); }), true);
+  assert.deepEqual(tableState.doc.toJSON(), tableAfterEdit);
+  assert.equal(letterSchema.nodeFromJSON(demoLetterDocumentFromText('خط اول\\nخط دوم')).childCount, 2);
+  const tableEdited = editInboxDemoDraft(draftLetter, { ...fakeEdit, richBody: tableState.doc.toJSON() });
+  assert.equal(letterSchema.nodeFromJSON(tableEdited.resource.richBody).child(1).child(0).childCount, 3);
   const richSample = { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'نمونه', marks: [{ type: 'bold' }] }] }] };
   const richEdited = editInboxDemoDraft(draftLetter, { ...fakeEdit, richBody: richSample });
   assert.deepEqual(richEdited.resource.richBody, richSample);
