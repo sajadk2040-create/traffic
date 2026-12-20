@@ -61,3 +61,22 @@ export function detachDemoInlineReference(tr: Transaction, reference: DemoInline
   for (const range of demoInlineReferenceRanges(tr.doc, reference)) tr.removeMark(range.from, range.to, type);
   return tr.step(new DemoInlineReferenceStep(reference, 'remove'));
 }
+
+/** Read-only DOM accessibility only. No URLs, auth claims, or document changes. */
+export function syncDemoInlineReferenceAccessibility(root: HTMLElement, doc: PMNode, references: DemoInlineReference[], canOpen: boolean): void {
+  const focused = new Set<string>();
+  root.querySelectorAll<HTMLElement>('[data-demo-inline-reference]').forEach(element => {
+    const ref = references.find(entry => entry.occurrenceId === element.getAttribute('data-demo-inline-reference') && entry.targetId === element.getAttribute('data-demo-target'));
+    const valid = !!ref && canOpen && demoInlineReferenceMatches(doc, ref);
+    element.classList.toggle('demo-inline-reference-invalid', !valid);
+    element.removeAttribute('role'); element.removeAttribute('tabindex'); element.removeAttribute('aria-label');
+    if (valid && ref) {
+      element.title = 'باز کردن نامه مرتبط فرضی';
+      // One keyboard stop per occurrence, even when formatting splits the mark.
+      if (!focused.has(ref.occurrenceId)) {
+        focused.add(ref.occurrenceId); element.setAttribute('role', 'link'); element.tabIndex = 0;
+        element.setAttribute('aria-label', `باز کردن نامه مرتبط فرضی، شماره ${ref.number}`);
+      }
+    } else element.title = 'اتصال نامعتبر یا تغییرکرده؛ برای بازبینی نامه را ویرایش کنید';
+  });
+}

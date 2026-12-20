@@ -4,7 +4,7 @@ import { LetterSearchDemo } from './LetterSearchDemo';
 import { closeHistory } from '@tiptap/pm/history';
 import { DemoRecipientHistoryStep } from './letterInlineRecipient';
 import { EditorInlineReferences, type InlineReferenceController } from './EditorInlineReferences';
-import { DemoInlineReferenceStep, applyDemoInlineReferenceHistory, demoInlineReferenceMatches } from './letterInlineReference';
+import { DemoInlineReferenceStep, applyDemoInlineReferenceHistory, demoInlineReferenceMatches, syncDemoInlineReferenceAccessibility } from './letterInlineReference';
 import type { DemoInlineReference } from '../sim/letterInlineReferenceDemo';
 import type { InboxDemoItem } from '../sim/unifiedInboxDemo';
 import { EditorRecipientSuggestions, type EditorSuggestionsController } from './EditorRecipientSuggestions';
@@ -174,7 +174,19 @@ export function LetterRichTextEditor({ items, currentId, inlineReferences, onInl
 }
 export function LetterRichTextView({ document, inlineReferences = [], onOpenReference }: { document: JSONContent; inlineReferences?: DemoInlineReference[]; onOpenReference?: (id: string) => void }) {
   const clickRef = useRef({ inlineReferences, onOpenReference }); clickRef.current = { inlineReferences, onOpenReference };
-  const editor = useEditor({ extensions: demoLetterExtensions, content: document, editable: false, shouldRerenderOnTransaction: true, editorProps: { handleDOMEvents: { click: (view, event) => { const el = (event.target as Element | null)?.closest?.('[data-demo-inline-reference]'); const ref = clickRef.current.inlineReferences.find(entry => entry.occurrenceId === el?.getAttribute('data-demo-inline-reference') && entry.targetId === el?.getAttribute('data-demo-target')); if (!ref || !demoInlineReferenceMatches(view.state.doc, ref) || !clickRef.current.onOpenReference) return false; event.preventDefault(); clickRef.current.onOpenReference(ref.targetId); return true; } }, attributes: { dir: 'rtl', class: 'letter-rich-content leading-7 text-slate-700' } } });
+  const openReference = (view: import('@tiptap/pm/view').EditorView, event: MouseEvent | KeyboardEvent) => {
+    const el = (event.target as Element | null)?.closest?.('[data-demo-inline-reference]');
+    const ref = clickRef.current.inlineReferences.find(entry => entry.occurrenceId === el?.getAttribute('data-demo-inline-reference') && entry.targetId === el?.getAttribute('data-demo-target'));
+    if (!ref || !demoInlineReferenceMatches(view.state.doc, ref) || !clickRef.current.onOpenReference) return false;
+    event.preventDefault(); clickRef.current.onOpenReference(ref.targetId); return true;
+  };
+  const editor = useEditor({ extensions: demoLetterExtensions, content: document, editable: false, shouldRerenderOnTransaction: true, editorProps: { handleDOMEvents: {
+    click: (view, event) => openReference(view, event),
+    keydown: (view, event) => (event.key === 'Enter' || event.key === ' ') && (event.target as Element | null)?.getAttribute?.('role') === 'link' ? openReference(view, event) : false,
+  }, attributes: { dir: 'rtl', class: 'letter-rich-content leading-7 text-slate-700' } } });
   React.useEffect(() => { if (editor && !editor.isDestroyed) editor.commands.setContent(document, { emitUpdate: false }); }, [editor, document]);
+  React.useEffect(() => {
+    if (editor && !editor.isDestroyed) syncDemoInlineReferenceAccessibility(editor.view.dom, editor.state.doc, inlineReferences, !!onOpenReference);
+  }, [editor, document, inlineReferences, onOpenReference]);
   return <><EditorContent className="mt-2" editor={editor} />{editor && inlineReferences.filter(ref => !demoInlineReferenceMatches(editor.state.doc, ref)).map(ref => <p key={ref.occurrenceId} role="status" className="mt-1 rounded bg-amber-50 p-2 text-xs text-amber-900">شماره متصل {ref.number} در متن تغییر کرده یا حذف شده است؛ اتصال خودکار حذف یا عوض نشده است. برای بازبینی اتصال، نامه را ویرایش کنید.</p>)}</>;
 }

@@ -169,3 +169,6 @@ input[type='range'].studio-range::-moz-range-thumb {
 
 /* Local sample references: styled text, never a public URL or proof of authorization. */
 .letter-rich-content .demo-inline-reference { color: #0369a1; text-decoration: underline; text-decoration-style: dotted; text-underline-offset: 3px; }
+.letter-rich-content .demo-inline-reference[role='link'] { cursor: pointer; }
+.letter-rich-content .demo-inline-reference[role='link']:focus-visible { outline: 2px solid #0369a1; outline-offset: 2px; }
+.letter-rich-content .demo-inline-reference-invalid { color: #92400e; text-decoration-style: wavy; }
