@@ -1,12 +1,24 @@
 import { Fragment } from '@tiptap/pm/model';
 import { closeHistory } from '@tiptap/pm/history';
-import type { Transaction } from '@tiptap/pm/state';
+import { TextSelection, type Transaction } from '@tiptap/pm/state';
 import { demoRecipientAddressParagraphs, type DemoRecipient } from '../sim/letterRecipientsDemo';
 /** Insert editable paragraphs at a document position, without replacing selected text. */
 export function insertDemoInlineRecipient(tr: Transaction, recipient: DemoRecipient, fallback: string, position = 0): Transaction {
   const nodes = demoRecipientAddressParagraphs([recipient], fallback).map(node => tr.doc.type.schema.nodeFromJSON(node));
   if (!Number.isInteger(position) || position < 0 || position > tr.doc.content.size) throw new RangeError('Invalid insertion position');
   return closeHistory(tr).insert(position, Fragment.fromArray(nodes));
+}
+
+/** Replace only the explicitly selected query paragraph and create the next line. */
+export function replaceDemoRecipientQuery(tr: Transaction, from: number, to: number, expected: string, recipient: DemoRecipient, fallback: string): Transaction {
+  const node = tr.doc.nodeAt(from);
+  if (!node || node.type.name !== 'paragraph' || from + node.nodeSize !== to || node.textContent !== expected || !expected.trim()) throw new RangeError('Recipient query changed');
+  const nodes = demoRecipientAddressParagraphs([recipient], fallback).map(entry => tr.doc.type.schema.nodeFromJSON(entry));
+  if (!nodes.length) throw new RangeError('Empty recipient');
+  const blank = tr.doc.type.schema.nodes.paragraph.create();
+  closeHistory(tr).replaceWith(from, to, Fragment.fromArray([...nodes, blank]));
+  const cursor = from + nodes.reduce((sum, entry) => sum + entry.nodeSize, 0) + 1;
+  return tr.setSelection(TextSelection.create(tr.doc, cursor));
 }
 
 // A no-document-change step travels with the text insertion through ProseMirror

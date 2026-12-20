@@ -1,0 +1,39 @@
+import type { InboxDemoItem } from './unifiedInboxDemo';
+/** In-memory only: a selected File is not uploaded to a server. */
+export type DemoLetterAttachment = { id: string; name: string; kind: 'file' | 'image' | 'letter'; size?: number; file?: File; linkedLetterId?: string };
+export const DEMO_ATTACHMENT_MAX_COUNT = 10;
+export const DEMO_ATTACHMENT_MAX_SIZE = 10 * 1024 * 1024;
+export const DEMO_ATTACHMENT_MAX_TOTAL = 40 * 1024 * 1024;
+export const DEMO_ATTACHMENT_EXTENSIONS = ['pdf', 'xls', 'xlsx', 'jpg', 'jpeg', 'png', 'tif', 'tiff'];
+export function demoAttachmentFileAllowed(file: { name: string; size: number }): boolean {
+  const ext = file.name.split('.').pop()?.toLowerCase() ?? '';
+  return !!file.name.trim() && file.name.length <= 255 && DEMO_ATTACHMENT_EXTENSIONS.includes(ext) && file.size > 0 && file.size <= DEMO_ATTACHMENT_MAX_SIZE;
+}
+const normalize = (s: string) => s.toLowerCase().replace(/[۰-۹]/g, c => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(c))).replace(/[٠-٩]/g, c => String('٠١٢٣٤٥٦٧٨٩'.indexOf(c))).replace(/[يى]/g, 'ی').replace(/ك/g, 'ک').replace(/[\u200c\u200f]/g, ' ').replace(/\s+/g, ' ').trim();
+export function searchDemoAttachmentLetters(items: InboxDemoItem[], currentId: string, query: string): InboxDemoItem[] {
+  const term = normalize(query);
+  if (!term) return [];
+  return items.filter(item => item.id !== currentId && item.resource.kind === 'letter' && normalize(`${item.letterId ?? ''} ${item.registrationNumber ?? ''} ${item.resource.subject} ${item.title}`).includes(term)).slice(0, 20);
+}
+/** Stable comparison for simulated signature invalidation; no file content is copied. */
+export function demoAttachmentKey(items: DemoLetterAttachment[] = []): string {
+  return JSON.stringify(items.map(({ id, name, kind, size, linkedLetterId }) => ({ id, name, kind, size: size ?? null, linkedLetterId: linkedLetterId ?? null })));
+}
+export function validDemoAttachments(items: DemoLetterAttachment[], currentId: string): boolean {
+  if (!Array.isArray(items) || items.length > DEMO_ATTACHMENT_MAX_COUNT) return false;
+  const ids = new Set<string>(), links = new Set<string>(); let total = 0;
+  for (const entry of items) {
+    if (!entry || typeof entry.id !== 'string' || !entry.id || ids.has(entry.id) || typeof entry.name !== 'string' || !entry.name.trim() || entry.name.length > 255 || !['file', 'image', 'letter'].includes(entry.kind)) return false;
+    ids.add(entry.id);
+    if (entry.kind === 'letter') {
+      if (typeof entry.linkedLetterId !== 'string' || !entry.linkedLetterId || entry.linkedLetterId === currentId || links.has(entry.linkedLetterId) || entry.file || entry.size !== undefined) return false;
+      links.add(entry.linkedLetterId);
+    } else {
+      if (entry.linkedLetterId !== undefined) return false;
+      if (entry.file && (!demoAttachmentFileAllowed(entry.file) || entry.size !== entry.file.size || entry.name !== entry.file.name)) return false;
+      if (entry.size !== undefined && (!Number.isSafeInteger(entry.size) || entry.size < 0 || entry.size > DEMO_ATTACHMENT_MAX_SIZE)) return false;
+      total += entry.size ?? 0;
+    }
+  }
+  return total <= DEMO_ATTACHMENT_MAX_TOTAL;
+}

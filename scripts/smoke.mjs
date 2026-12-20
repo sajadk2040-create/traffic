@@ -607,7 +607,8 @@ import { EditorState, TextSelection, Plugin } from '${path.join(ROOT, 'node_modu
 import { sinkListItem, liftListItem } from '${path.join(ROOT, 'node_modules/@tiptap/pm/schema-list/index.ts')}';
 import { history, undo, redo, closeHistory } from '${path.join(ROOT, 'node_modules/@tiptap/pm/history/index.ts')}';
 import { addRowAfter, addColumnAfter, deleteRow, CellSelection, setCellAttr, toggleHeader, mergeCells } from '${path.join(ROOT, 'node_modules/@tiptap/pm/tables/index.ts')}';
-import { insertDemoInlineRecipient, DemoRecipientHistoryStep, applyDemoRecipientHistory } from '${path.join(ROOT, 'src/components/letterInlineRecipient.ts')}';
+import { insertDemoInlineRecipient, replaceDemoRecipientQuery, DemoRecipientHistoryStep, applyDemoRecipientHistory } from '${path.join(ROOT, 'src/components/letterInlineRecipient.ts')}';
+import { demoAttachmentFileAllowed, searchDemoAttachmentLetters, validDemoAttachments, DEMO_ATTACHMENT_MAX_SIZE } from '${path.join(ROOT, 'src/sim/letterAttachmentsDemo.ts')}';
 import { demoInlineGuideVisibility } from '${path.join(ROOT, 'src/sim/letterInlineGuideDemo.ts')}';
 import { demoLetterIdentifier } from '${path.join(ROOT, 'src/sim/letterIdentifierDemo.ts')}';
 import { DEMO_REFERENCE_DOCUMENTS, detectDemoReferences, searchDemoReferences, validDemoReferenceIds } from '${path.join(ROOT, 'src/sim/letterReferencesDemo.ts')}';
@@ -1515,6 +1516,19 @@ function memStore() {
   const signedLetter = inboxDemoItems.find(i => i.id === 'letter-1');
   const draftLetter = inboxDemoItems.find(i => i.id === 'letter-draft');
   const imageLetter = inboxDemoItems.find(i => i.id === 'letter-image');
+  assert.equal(demoAttachmentFileAllowed({ name: 'sample.pdf', size: 100 }), true);
+  assert.equal(demoAttachmentFileAllowed({ name: 'sample.exe', size: 100 }), false);
+  assert.equal(demoAttachmentFileAllowed({ name: 'sample.pdf', size: DEMO_ATTACHMENT_MAX_SIZE + 1 }), false);
+  assert.equal(searchDemoAttachmentLetters(inboxDemoItems, draftLetter.id, '123456')[0].id, signedLetter.id);
+  assert.equal(searchDemoAttachmentLetters(inboxDemoItems, draftLetter.id, '۱۴۰۴/۵۶۵۴۶۷')[0].id, signedLetter.id);
+  assert.equal(searchDemoAttachmentLetters(inboxDemoItems, draftLetter.id, 'بررسی خرید')[0].id, signedLetter.id);
+  assert.equal(searchDemoAttachmentLetters(inboxDemoItems, draftLetter.id, '۱۲۳۴۵۷').length, 0);
+  const linkAttachment = { id: 'letter:letter-1', name: 'نامه فرضی', kind: 'letter', linkedLetterId: 'letter-1' };
+  assert.equal(validDemoAttachments([linkAttachment], draftLetter.id), true);
+  assert.equal(validDemoAttachments([linkAttachment, linkAttachment], draftLetter.id), false);
+  assert.equal(validDemoAttachments([linkAttachment], 'letter-1'), false);
+  assert.equal(editInboxDemoDraft(draftLetter, { ...fakeEdit, attachments: [linkAttachment] }).resource.attachments[0].linkedLetterId, 'letter-1');
+  assert.equal(editInboxDemoDraft(draftLetter, { ...fakeEdit, attachments: [{ ...linkAttachment, linkedLetterId: draftLetter.id }] }), draftLetter);
   assert.equal(editInboxDemoDraft(signedLetter, fakeEdit), signedLetter);
   assert.equal(demoLetterContactSearch('').length, 0);
   assert.equal(demoLetterContactSearch('  ').length, 0);
@@ -1629,6 +1643,11 @@ function memStore() {
   assert.equal(editSignedInboxDemo(signedLetter, { ...fakeEdit, sender: ' ' }, '', auditAt), signedLetter);
   assert.equal(editSignedInboxDemo(signedLetter, fakeEdit, '', 'not-a-date'), signedLetter);
   assert.equal(editSignedInboxDemo(draftLetter, fakeEdit, '', auditAt), draftLetter);
+  const unchangedWithAttachments = { sender: signedLetter.sender, recipient: signedLetter.recipient, subject: signedLetter.resource.subject, body: signedLetter.resource.body, cc: signedLetter.resource.cc ?? '' };
+  assert.equal(editSignedInboxDemo(signedLetter, { ...unchangedWithAttachments, attachments: signedLetter.resource.attachments }, '', auditAt), signedLetter);
+  const signedAttachmentEdit = editSignedInboxDemo(signedLetter, { ...unchangedWithAttachments, attachments: [] }, '', auditAt);
+  assert.equal(signedAttachmentEdit.signatureDemo.state, 'awaiting-resign');
+  assert.equal(signedAttachmentEdit.signatureDemo.events.at(-1).invalidated, true);
   const editedSigned = editSignedInboxDemo(signedLetter, fakeEdit, ' تصحیح نمونه ', auditAt);
   assert.equal(editedSigned.signatureDemo.state, 'awaiting-resign');
   assert.equal(editedSigned.registrationNumber, signedLetter.registrationNumber);
@@ -1730,6 +1749,22 @@ function memStore() {
   assert.ok(positioned.doc.textContent.includes(' اصلی'));
   assert.ok(positioned.doc.textContent.includes(personB.name));
   assert.throws(() => insertDemoInlineRecipient(EditorState.create({ doc: initialInlineDoc }).tr, personB, '', -1));
+  // The query itself is real editable text; choosing replaces only its paragraph,
+  // then places the caret on the next line in the same history event.
+  const queryDoc = letterSchema.nodeFromJSON(demoLetterDocumentFromText('کارمند' + String.fromCodePoint(10) + 'متن نمونه'));
+  let queryState = EditorState.create({ doc: queryDoc, plugins: [history()] });
+  const queryEnd = queryDoc.child(0).nodeSize;
+  const queryTr = replaceDemoRecipientQuery(queryState.tr, 0, queryEnd, 'کارمند', recordedPerson, '').step(new DemoRecipientHistoryStep(recordedPerson, 'add'));
+  queryState = queryState.apply(queryTr); queryState.doc.check();
+  assert.equal(queryState.doc.child(0).textContent, 'سرکار خانم ' + recordedPerson.name);
+  assert.equal(queryState.doc.child(2).textContent, '');
+  assert.equal(queryState.selection.$from.parent.textContent, '');
+  assert.equal(queryState.doc.lastChild.textContent, 'متن نمونه');
+  undo(queryState, tr => { queryState = queryState.apply(tr); });
+  assert.ok(queryState.doc.eq(queryDoc));
+  redo(queryState, tr => { queryState = queryState.apply(tr); });
+  assert.equal(queryState.doc.lastChild.textContent, 'متن نمونه');
+  assert.throws(() => replaceDemoRecipientQuery(EditorState.create({ doc: queryDoc }).tr, 0, queryEnd, 'متن دیگر', recordedPerson, ''));
   const roleInline = insertDemoInlineRecipient(EditorState.create({ doc: initialInlineDoc }).tr, demoRecipientFromContact(DEMO_LETTER_CONTACTS[2]), '');
   assert.equal(roleInline.doc.child(0).textContent, DEMO_LETTER_CONTACTS[2].name);
 
