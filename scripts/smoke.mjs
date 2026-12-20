@@ -609,7 +609,7 @@ import { history, undo, redo, closeHistory } from '${path.join(ROOT, 'node_modul
 import { addRowAfter, addColumnAfter, deleteRow, CellSelection, setCellAttr, toggleHeader, mergeCells } from '${path.join(ROOT, 'node_modules/@tiptap/pm/tables/index.ts')}';
 import { insertDemoInlineRecipient, replaceDemoRecipientQuery, DemoRecipientHistoryStep, applyDemoRecipientHistory } from '${path.join(ROOT, 'src/components/letterInlineRecipient.ts')}';
 import { DemoInlineReferenceStep, applyDemoInlineReferenceHistory, insertDemoInlineReference, detachDemoInlineReference, reattachDemoInlineReference, demoInlineReferenceMatches, demoInlineReferenceRanges } from '${path.join(ROOT, 'src/components/letterInlineReference.ts')}';
-import { searchDemoInlineLetters, validDemoInlineReferences } from '${path.join(ROOT, 'src/sim/letterInlineReferenceDemo.ts')}';
+import { demoInlineNumberAtCursor, searchDemoInlineLetters, validDemoInlineReferences } from '${path.join(ROOT, 'src/sim/letterInlineReferenceDemo.ts')}';
 import { demoAttachmentFileAllowed, searchDemoAttachmentLetters, addDemoAttachmentLetter, validDemoAttachments, DEMO_ATTACHMENT_MAX_SIZE } from '${path.join(ROOT, 'src/sim/letterAttachmentsDemo.ts')}';
 import { probeDemoLocalMitra } from '${path.join(ROOT, 'src/components/letterLocalFont.ts')}';
 import { DEMO_LETTER_TEMPLATE, demoCopyHasHeading } from '${path.join(ROOT, 'src/sim/letterTemplateDemo.ts')}';
@@ -1802,6 +1802,12 @@ function memStore() {
   assert.equal(roleInline.doc.child(0).textContent, DEMO_LETTER_CONTACTS[2].name);
 
   // References use real IDs from this in-memory inbox, never access control or real links.
+  assert.deepEqual(demoInlineNumberAtCursor('شماره 1234', '56 ادامه'), { query: '123456', left: 4, right: 2 });
+  assert.deepEqual(demoInlineNumberAtCursor('شماره ۱۴۰۴/', '۵۶۵۴۶۷ متن'), { query: '۱۴۰۴/۵۶۵۴۶۷', left: 5, right: 6 });
+  assert.equal(demoInlineNumberAtCursor('شماره ', '123456'), null);
+  assert.equal(demoInlineNumberAtCursor('شماره 1', ''), null);
+  assert.equal(demoInlineNumberAtCursor('1'.repeat(65), ''), null);
+  assert.equal(demoInlineNumberAtCursor('/123', ''), null);
   assert.equal(searchDemoInlineLetters(inboxDemoItems, 'letter-draft', '123456')[0].item.id, 'letter-1');
   assert.equal(searchDemoInlineLetters(inboxDemoItems, 'letter-1', '۱۲۳۴۵۶').length, 0);
   assert.equal(searchDemoInlineLetters(inboxDemoItems, 'letter-draft', '۱۴۰۴/۵۶۵')[0].number, '۱۴۰۴/۵۶۵۴۶۷');

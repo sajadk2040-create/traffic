@@ -20,3 +20,13 @@ export function searchDemoInlineLetters(items: InboxDemoItem[], currentId: strin
     return number ? [{ item, number }] : [];
   }).slice(0, 20);
 }
+
+/** The entire digit/separator token containing the caret, including text after it.
+ * UTF-16 offsets match ProseMirror's text positions. Do not truncate long tokens. */
+export function demoInlineNumberAtCursor(before: string, after: string): { query: string; left: number; right: number } | null {
+  const left = before.match(/[0-9۰-۹٠-٩/\-]+$/u)?.[0] ?? '';
+  const right = after.match(/^[0-9۰-۹٠-٩/\-]+/u)?.[0] ?? '';
+  const query = left + right;
+  if (!left || !/^[0-9۰-۹٠-٩][0-9۰-۹٠-٩/\-]{1,63}$/u.test(query)) return null;
+  return { query, left: left.length, right: right.length };
+}

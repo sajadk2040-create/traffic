@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { Editor } from '@tiptap/react';
 import { closeHistory } from '@tiptap/pm/history';
-import { searchDemoInlineLetters, type DemoInlineReference } from '../sim/letterInlineReferenceDemo';
+import { demoInlineNumberAtCursor, searchDemoInlineLetters, type DemoInlineReference } from '../sim/letterInlineReferenceDemo';
 import type { InboxDemoItem } from '../sim/unifiedInboxDemo';
 import { demoInlineReferenceMatches, detachDemoInlineReference, insertDemoInlineReference, reattachDemoInlineReference } from './letterInlineReference';
 
@@ -30,13 +30,14 @@ export function EditorInlineReferences({ editor, controller, container, items, c
       const { selection, doc } = instance.state, pos = selection.$from;
       if (!selection.empty || !pos.parent.isTextblock) { set(null); return; }
       const before = pos.parent.textBetween(0, pos.parentOffset, '\ufffc', '\ufffc');
-      const match = before.match(/[0-9۰-۹٠-٩][0-9۰-۹٠-٩/\-]{1,63}$/u);
-      if (!match) { set(null); return; }
-      const query = match[0], to = selection.from, from = to - query.length;
-      if (from < pos.start() || doc.rangeHasMark(from, to, doc.type.schema.marks.demoInlineReference)) { set(null); return; }
+      const after = pos.parent.textBetween(pos.parentOffset, pos.parent.content.size, '\ufffc', '\ufffc');
+      const token = demoInlineNumberAtCursor(before, after);
+      if (!token) { set(null); return; }
+      const { query } = token, from = selection.from - token.left, to = selection.from + token.right;
+      if (from < pos.start() || to > pos.end() || doc.rangeHasMark(from, to, doc.type.schema.marks.demoInlineReference)) { set(null); return; }
       const found = searchDemoInlineLetters(items, currentId, query);
       if (!found.length) { set(null); return; }
-      const rect = instance.view.coordsAtPos(to), root = container.current.getBoundingClientRect(), width = Math.min(400, root.width * 0.9);
+      const rect = instance.view.coordsAtPos(selection.from), root = container.current.getBoundingClientRect(), width = Math.min(400, root.width * 0.9);
       set({ from, to, query, items: found, active: 0, left: Math.max(0, Math.min(rect.left - root.left, root.width - width)), top: rect.bottom - root.top + 4 });
     },
     key: (instance, event) => {
