@@ -1,5 +1,6 @@
 import { Extension, getSchema, type JSONContent } from '@tiptap/core';
-import type { Transaction } from '@tiptap/pm/state';
+import type { EditorState, Transaction } from '@tiptap/pm/state';
+import { CellSelection, isInTable, selectionCell } from '@tiptap/pm/tables';
 import StarterKit from '@tiptap/starter-kit';
 import TextAlign from '@tiptap/extension-text-align';
 import { TextStyle, FontSize, FontFamily, Color } from '@tiptap/extension-text-style';
@@ -25,14 +26,36 @@ export const DEMO_SYMBOLS = [
 const allowedBlockValue = (key: DemoBlockAttribute, value: string | null) => value === null || (key === 'demoLineHeight' ? (DEMO_LINE_HEIGHTS as readonly string[]).includes(value) : key === 'demoDirection' ? ['rtl', 'ltr'].includes(value) : (DEMO_PARAGRAPH_SPACING as readonly string[]).includes(value));
 export const DEMO_CELL_BACKGROUNDS = { sky: '#e0f2fe', teal: '#ccfbf1', amber: '#fef3c7', white: '#ffffff' } as const;
 export const DEMO_CELL_BORDERS = { thin: '1px', medium: '2px', thick: '3px' } as const;
+export const DEMO_CELL_VERTICAL_ALIGN = { top: 'top', middle: 'middle', bottom: 'bottom' } as const;
 const hasKey = (collection: object, value: unknown): value is string => typeof value === 'string' && Object.prototype.hasOwnProperty.call(collection, value);
 const DemoCellFormatting = Extension.create({
   name: 'demoCellFormatting',
   addGlobalAttributes() { return [{ types: ['tableCell', 'tableHeader'], attributes: {
     demoCellBackground: { default: null, parseHTML: element => { const value = element.getAttribute('data-demo-cell-background'); return hasKey(DEMO_CELL_BACKGROUNDS, value) ? value : null; }, renderHTML: attrs => hasKey(DEMO_CELL_BACKGROUNDS, attrs.demoCellBackground) ? { 'data-demo-cell-background': attrs.demoCellBackground, style: `background-color: ${DEMO_CELL_BACKGROUNDS[attrs.demoCellBackground as keyof typeof DEMO_CELL_BACKGROUNDS]}` } : {} },
+    demoCellVerticalAlign: { default: null, parseHTML: element => { const value = element.getAttribute('data-demo-cell-vertical-align'); return hasKey(DEMO_CELL_VERTICAL_ALIGN, value) ? value : null; }, renderHTML: attrs => hasKey(DEMO_CELL_VERTICAL_ALIGN, attrs.demoCellVerticalAlign) ? { 'data-demo-cell-vertical-align': attrs.demoCellVerticalAlign, style: `vertical-align: ${DEMO_CELL_VERTICAL_ALIGN[attrs.demoCellVerticalAlign as keyof typeof DEMO_CELL_VERTICAL_ALIGN]}` } : {} },
     demoCellBorder: { default: null, parseHTML: element => { const value = element.getAttribute('data-demo-cell-border'); return hasKey(DEMO_CELL_BORDERS, value) ? value : null; }, renderHTML: attrs => hasKey(DEMO_CELL_BORDERS, attrs.demoCellBorder) ? { 'data-demo-cell-border': attrs.demoCellBorder, style: `border-width: ${DEMO_CELL_BORDERS[attrs.demoCellBorder as keyof typeof DEMO_CELL_BORDERS]}` } : {} },
   } }]; },
 });
+type DemoCellAttribute = 'demoCellBackground' | 'demoCellBorder' | 'demoCellVerticalAlign';
+const cellAllowedValues: Record<DemoCellAttribute, object> = { demoCellBackground: DEMO_CELL_BACKGROUNDS, demoCellBorder: DEMO_CELL_BORDERS, demoCellVerticalAlign: DEMO_CELL_VERTICAL_ALIGN };
+function selectedDemoCells(state: EditorState): number[] {
+  if (!isInTable(state)) return [];
+  const positions: number[] = [];
+  if (state.selection instanceof CellSelection) state.selection.forEachCell((_node, pos) => positions.push(pos));
+  else positions.push(selectionCell(state).pos);
+  return positions;
+}
+export function getDemoCellAttribute(state: EditorState, key: DemoCellAttribute): string {
+  const values = new Set(selectedDemoCells(state).map(pos => state.doc.nodeAt(pos)?.attrs[key] ?? ''));
+  return values.size > 1 ? 'mixed' : [...values][0] ?? '';
+}
+/** Apply to every selected cell, even when the anchor already has the chosen value. */
+export function setDemoCellAttribute(state: EditorState, tr: Transaction, key: DemoCellAttribute, value: string | null): boolean {
+  if (value !== null && !hasKey(cellAllowedValues[key], value)) return false;
+  let changed = false;
+  selectedDemoCells(state).forEach(pos => { const node = tr.doc.nodeAt(pos); if (node && node.attrs[key] !== value) { tr.setNodeMarkup(pos, undefined, { ...node.attrs, [key]: value }); changed = true; } });
+  return changed;
+}
 const DemoListFormatting = Extension.create({
   name: 'demoListFormatting',
   addGlobalAttributes() {
