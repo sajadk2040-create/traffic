@@ -1910,6 +1910,8 @@ function memStore() {
   assert.equal(jpegInfo.type, 'jpg'); assert.equal(jpegInfo.naturalWidth, 2); assert.equal(jpegInfo.naturalHeight, 3);
   assert.deepEqual(demoWordImageSize(jpegInfo, 320), { width: 320, height: 480 });
   assert.deepEqual(demoWordImageSize(jpegInfo, 10000), { width: 480, height: 720 });
+  assert.deepEqual(demoWordImageSize(jpegInfo, 320, 148), { width: 148, height: 222 });
+  assert.deepEqual(demoWordImageSize(pngInfo, 160, 1), { width: 1, height: 1 });
   assert.equal(demoWordRaster('https://example.test/test.png'), null);
   assert.equal(demoWordRaster('data:image/webp;base64,' + pngBase64), null);
   assert.equal(demoWordRaster('data:image/jpeg;base64,' + pngBase64), null);
@@ -1926,6 +1928,7 @@ function memStore() {
   const imageWord = await makeDemoWordBlob(imageWordDoc);
   assert.ok(!imageWord.warnings.some(w => w.includes('وارد نمی‌شوند')));
   assert.ok(imageWord.warnings.some(w => w.includes('اندازه یا جهت تصاویر')));
+  assert.ok(imageWord.warnings.some(w => w.includes('فراداده تصویر')));
   const imageZip = unzipSync(new Uint8Array(await imageWord.blob.arrayBuffer()));
   const imageXml = strFromU8(imageZip['word/document.xml']);
   const mediaFiles = Object.keys(imageZip).filter(name => name.startsWith('word/media/') && !name.endsWith('/'));
@@ -1949,10 +1952,42 @@ function memStore() {
   cellImageDoc.check();
   const cellImageWord = await makeDemoWordBlob(cellImageDoc);
   const cellImageZip = unzipSync(new Uint8Array(await cellImageWord.blob.arrayBuffer()));
-  assert.ok(cellImageWord.warnings.some(w => w.includes('جدول پیچیده')));
-  assert.ok(cellImageWord.warnings.some(w => w.includes('برخی تصاویر')));
-  assert.equal(Object.keys(cellImageZip).filter(name => name.startsWith('word/media/') && !name.endsWith('/')).length, 0);
-  assert.ok(strFromU8(cellImageZip['word/document.xml']).includes('خانه با تصویر'));
+  assert.ok(!cellImageWord.warnings.some(w => w.includes('جدول پیچیده')));
+  assert.ok(!cellImageWord.warnings.some(w => w.includes('برخی تصاویر')));
+  assert.equal(Object.keys(cellImageZip).filter(name => name.startsWith('word/media/') && !name.endsWith('/')).length, 1);
+  const cellImageXml = strFromU8(cellImageZip['word/document.xml']);
+  const imageCellSection = cellImageXml.slice(cellImageXml.indexOf('<w:tc>'), cellImageXml.indexOf('</w:tc>'));
+  assert.ok(imageCellSection.includes('خانه با تصویر') && imageCellSection.includes('در خانه') && imageCellSection.includes('w:drawing'));
+  assert.ok(imageCellSection.indexOf('خانه با تصویر') < imageCellSection.indexOf('در خانه'));
+  const imageCell = (alt, attrs = {}, src = pngUri) => ({ type: 'tableCell', attrs, content: [{ type: 'paragraph', content: [{ type: 'text', text: 'متن ' + alt }] }, { type: 'image', attrs: { src, alt, width: 480 } }] });
+  const multipleCellImages = letterSchema.nodeFromJSON({ type: 'doc', content: [{ type: 'table', content: [{ type: 'tableRow', content: [
+    imageCell('تصویر بزرگ', { colspan: 2 }), imageCell('تصویر باریک'), imageCell('تصویر وب‌پی', {}, 'data:image/webp;base64,' + pngBase64),
+  ] }] }] }); multipleCellImages.check();
+  const multipleImageWord = await makeDemoWordBlob(multipleCellImages, defaultDemoPageLayout());
+  const multipleZip = unzipSync(new Uint8Array(await multipleImageWord.blob.arrayBuffer()));
+  const multipleXml = strFromU8(multipleZip['word/document.xml']);
+  assert.ok(multipleXml.includes('<w:tbl>') && multipleXml.includes('w:gridSpan w:val="2"'));
+  assert.ok(!multipleImageWord.warnings.some(w => w.includes('جدول پیچیده')));
+  assert.ok(multipleImageWord.warnings.some(w => w.includes('WebP')) && multipleImageWord.warnings.some(w => w.includes('برخی تصاویر')));
+  assert.ok(multipleXml.includes('تصویر بزرگ') && multipleXml.includes('تصویر باریک') && multipleXml.includes('متن تصویر وب‌پی'));
+  assert.ok(multipleXml.includes('cx="2943225"') && multipleXml.includes('cx="1409700"'));
+  assert.equal(Array.from(multipleXml.matchAll(new RegExp('<w:drawing>', 'g'))).length, 2);
+  const narrowPage = normalizeDemoPageLayout({ size: 'A5', orientation: 'portrait', margins: { top: 20, right: 30, bottom: 20, left: 30 } });
+  const narrowResult = await makeDemoWordBlob(multipleCellImages, narrowPage);
+  const narrowXml = strFromU8(unzipSync(new Uint8Array(await narrowResult.blob.arrayBuffer()))['word/document.xml']);
+  assert.ok(narrowXml.includes('cx="1466850"') && narrowXml.includes('cx="676275"'));
+  const verticalImageTable = letterSchema.nodeFromJSON({ type: 'doc', content: [{ type: 'table', content: [
+    { type: 'tableRow', content: [imageCell('تصویر ادغام عمودی', { rowspan: 2 }), { type: 'tableCell', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'ردیف نخست' }] }] }] },
+    { type: 'tableRow', content: [{ type: 'tableCell', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'ردیف دوم' }] }] }] },
+  ] }] }); verticalImageTable.check();
+  const verticalImageWord = await makeDemoWordBlob(verticalImageTable);
+  const verticalXml = strFromU8(unzipSync(new Uint8Array(await verticalImageWord.blob.arrayBuffer()))['word/document.xml']);
+  assert.ok(!verticalImageWord.warnings.some(w => w.includes('جدول پیچیده') || w.includes('برخی تصاویر')));
+  assert.ok(verticalXml.includes('w:vMerge w:val="restart"') && verticalXml.includes('ردیف دوم'));
+  assert.equal(Array.from(verticalXml.matchAll(new RegExp('<w:drawing>', 'g'))).length, 1);
+
+  assert.ok(multipleXml.includes('متن تصویر وب‌پی'));
+
 
 
   const styledWordTable = letterSchema.nodeFromJSON({ type: 'doc', content: [{ type: 'table', content: [

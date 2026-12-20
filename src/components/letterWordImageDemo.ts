@@ -62,9 +62,10 @@ export function demoWordRaster(src: unknown): WordRaster | null {
     return { type, data, naturalWidth, naturalHeight };
   } catch { return null; }
 }
-export function demoWordImageSize(raster: WordRaster, requestedWidth: unknown): { width: number; height: number } {
+export function demoWordImageSize(raster: WordRaster, requestedWidth: unknown, maxWidth = 480): { width: number; height: number } {
   const requested = typeof requestedWidth === 'number' ? requestedWidth : typeof requestedWidth === 'string' && /^\d+$/.test(requestedWidth) ? Number(requestedWidth) : 320;
-  let width = Number.isFinite(requested) && requested > 0 ? Math.min(requested, 480) : 320;
+  const bound = Number.isFinite(maxWidth) && maxWidth > 0 ? Math.min(maxWidth, 480) : 480;
+  let width = Math.min(Number.isFinite(requested) && requested > 0 ? requested : 320, bound);
   let height = width * raster.naturalHeight / raster.naturalWidth;
   if (height > 800) { width *= 800 / height; height = 800; }
   return { width: Math.max(1, Math.round(width)), height: Math.max(1, Math.round(height)) };
