@@ -1,6 +1,7 @@
 import React, { useRef, useState } from 'react';
 import { EditorContent, useEditor, type Editor } from '@tiptap/react';
 import { LetterSearchDemo } from './LetterSearchDemo';
+import { LetterPageSetupDemo } from './LetterPageLayoutDemo';
 import { LetterPlainTextDemo } from './LetterPlainTextDemo';
 import { LetterWordExportDemo } from './LetterWordExportDemo';
 import { demoDocumentText, demoSelectedText, demoTextStats } from './letterEditorStats';
@@ -12,7 +13,7 @@ import { AlignCenter, AlignJustify, AlignLeft, AlignRight, Bold, Italic, Underli
 
 const buttonStyle = 'inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-1 rounded-lg border border-slate-200 px-2 text-sm font-bold hover:bg-sky-50 disabled:opacity-40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-700';
 
-type RichProps = { initialText: string; initialDocument?: JSONContent; pageLayout: DemoPageLayout; onChange: (plain: string, document: JSONContent) => void };
+type RichProps = { initialText: string; initialDocument?: JSONContent; pageLayout: DemoPageLayout; onPageLayoutChange: (layout: DemoPageLayout) => void; onChange: (plain: string, document: JSONContent) => void };
 function ToolButton({ label, active, disabled, action, children }: { label: string; active?: boolean; disabled?: boolean; action: () => void; children: React.ReactNode }) {
   return <button type="button" title={label} aria-label={label} aria-pressed={active === undefined ? undefined : active} disabled={disabled} onMouseDown={event => event.preventDefault()} onClick={action} className={`${buttonStyle} ${active ? 'bg-sky-100 text-sky-900' : 'bg-white text-slate-700'}`}>{children}</button>;
 }
@@ -24,7 +25,29 @@ function ToolbarGroup({ title, children }: { title: string; children: React.Reac
     <div role="group" aria-label={`ابزار ${title}`} className="flex min-w-0 flex-wrap items-start gap-2 border-t border-slate-200 p-2">{children}</div>
   </details>;
 }
-function RichToolbar({ editor, pageLayout, pasteMode, setPasteMode }: { editor: Editor; pageLayout: DemoPageLayout; pasteMode: 'rich' | 'plain'; setPasteMode: (mode: 'rich' | 'plain') => void }) {
+function RichToolbar({ editor, pageLayout, onPageLayoutChange, pasteMode, setPasteMode }: { editor: Editor; pageLayout: DemoPageLayout; onPageLayoutChange: (layout: DemoPageLayout) => void; pasteMode: 'rich' | 'plain'; setPasteMode: (mode: 'rich' | 'plain') => void }) {
+  const [selectedTab, setSelectedTab] = useState('home');
+  const tabId = React.useId();
+  const filesRef = useRef<HTMLDivElement>(null);
+  const inTable = editor.isActive('table');
+  const tabs = [{ id: 'home', label: 'خانه' }, { id: 'insert', label: 'درج' }, { id: 'layout', label: 'چیدمان صفحه' }, { id: 'files', label: 'ابزارها و فایل' }, ...(inTable ? [{ id: 'table', label: 'جدول جاری' }] : [])];
+  const activeTab = selectedTab === 'table' && !inTable ? 'home' : selectedTab;
+  React.useEffect(() => { if (!inTable && selectedTab === 'table') setSelectedTab('home'); }, [inTable, selectedTab]);
+  const selectTab = (id: string) => {
+    if (activeTab === 'files' && id !== 'files') filesRef.current?.querySelectorAll('details[open]').forEach(panel => { (panel as HTMLDetailsElement).open = false; });
+    setSelectedTab(id);
+  };
+  const tabKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    const index = tabs.findIndex(tab => tab.id === activeTab);
+    let next = index;
+    if (event.key === 'ArrowLeft') next = (index + 1) % tabs.length;
+    else if (event.key === 'ArrowRight') next = (index + tabs.length - 1) % tabs.length;
+    else if (event.key === 'Home') next = 0;
+    else if (event.key === 'End') next = tabs.length - 1;
+    else return;
+    event.preventDefault(); selectTab(tabs[next].id);
+    event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]')[next]?.focus();
+  };
   const blockAttrs = editor.isActive('heading') ? editor.getAttributes('heading') : editor.getAttributes('paragraph');
   const formatBlock = (key: DemoBlockAttribute, value: string | null) => { editor.chain().focus().command(({ tr }) => setDemoBlockAttribute(tr, key, value)).run(); };
   const { $from } = editor.state.selection;
@@ -32,6 +55,10 @@ function RichToolbar({ editor, pageLayout, pasteMode, setPasteMode }: { editor: 
   for (let depth = $from.depth; depth > 0; depth--) { const name = $from.node(depth).type.name; if (name === 'bulletList' || name === 'orderedList') { listType = name; break; } }
   const listStyle = listType ? editor.getAttributes(listType).demoListStyle ?? '' : '';
   return <div className="space-y-2 border-b bg-slate-50 p-2" role="group" aria-label="ابزار نگارش پیش‌نویس نمونه">
+    <div role="tablist" aria-label="زبانه‌های ویرایش نامه" onKeyDown={tabKeyDown} className="flex min-w-0 gap-1 overflow-x-auto border-b border-slate-200" dir="rtl">
+      {tabs.map(tab => <button key={tab.id} type="button" role="tab" id={`${tabId}-${tab.id}`} aria-controls={`${tabId}-${tab.id}-panel`} aria-selected={activeTab === tab.id} tabIndex={activeTab === tab.id ? 0 : -1} onClick={() => selectTab(tab.id)} className={`min-h-[44px] shrink-0 rounded-t-lg border-b-2 px-4 text-sm font-bold focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-700 ${activeTab === tab.id ? 'border-sky-700 bg-white text-sky-900' : 'border-transparent text-slate-600 hover:bg-white'}`}>{tab.label}</button>)}
+    </div>
+    <div role="tabpanel" id={`${tabId}-home-panel`} aria-labelledby={`${tabId}-home`} hidden={activeTab !== 'home'}>
     <div role="group" aria-label="ابزار پرکاربرد" className="flex min-w-0 flex-wrap items-center gap-1 rounded-lg bg-white p-1">
     <ToolButton label="بازگردانی" disabled={!editor.can().undo()} action={() => { editor.chain().focus().undo().run(); }}><Undo2 size={17} aria-hidden="true" /></ToolButton>
     <ToolButton label="انجام دوباره" disabled={!editor.can().redo()} action={() => { editor.chain().focus().redo().run(); }}><Redo2 size={17} aria-hidden="true" /></ToolButton>
@@ -48,8 +75,7 @@ function RichToolbar({ editor, pageLayout, pasteMode, setPasteMode }: { editor: 
     <ToolButton label="فهرست نشانه‌دار" active={editor.isActive('bulletList')} action={() => { editor.chain().focus().toggleBulletList().run(); }}><List size={17} aria-hidden="true" /></ToolButton>
     <ToolButton label="فهرست شماره‌دار" active={editor.isActive('orderedList')} action={() => { editor.chain().focus().toggleOrderedList().run(); }}><ListOrdered size={17} aria-hidden="true" /></ToolButton>
     </div>
-    <div className="grid min-w-0 grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-3">
-      <ToolbarGroup title="متن و بند">
+    <div className="mt-2"><ToolbarGroup title="متن و بند">
     <span className="text-xs text-slate-600">عنوان برای بند نخست هر مورد فهرست اعمال نمی‌شود.</span>
     <ToolButton label="پاک‌کردن قالب متن انتخاب‌شده یا متن بعدی" action={() => { editor.chain().focus().unsetAllMarks().run(); }}><RemoveFormatting size={17} aria-hidden="true" /></ToolButton>
     <ToolButton label="خط‌خورده" active={editor.isActive('strike')} action={() => { editor.chain().focus().toggleStrike().run(); }}><Strikethrough size={17} aria-hidden="true" /></ToolButton>
@@ -63,8 +89,9 @@ function RichToolbar({ editor, pageLayout, pasteMode, setPasteMode }: { editor: 
     <label className="flex min-h-[44px] items-center gap-1 rounded-lg border bg-white px-2 text-xs font-bold">نوع فهرست<select aria-label="نوع نشانه یا شماره فهرست جاری" className="min-h-[40px] bg-white disabled:opacity-40" disabled={!listType} value={listStyle} onChange={event => { if (listType) editor.chain().focus().updateAttributes(listType, { demoListStyle: event.currentTarget.value || null }).run(); }}><option value="">پیش‌فرض</option>{listType === 'bulletList' && <><option value="disc">دایره توپر</option><option value="circle">دایره توخالی</option><option value="square">مربع</option></>}{listType === 'orderedList' && <><option value="decimal">عدد لاتین</option><option value="persian">عدد فارسی</option><option value="lower-alpha">حروف لاتین</option></>}</select></label>
     <ToolButton label="افزایش سطح فهرست" disabled={!editor.can().sinkListItem('listItem')} action={() => { editor.chain().focus().sinkListItem('listItem').run(); }}><IndentIncrease size={17} aria-hidden="true" /></ToolButton>
     <ToolButton label="کاهش سطح فهرست" disabled={!editor.can().liftListItem('listItem')} action={() => { editor.chain().focus().liftListItem('listItem').run(); }}><IndentDecrease size={17} aria-hidden="true" /></ToolButton>
-      </ToolbarGroup>
-      <ToolbarGroup title="درج">
+      </ToolbarGroup></div></div>
+    <div role="tabpanel" id={`${tabId}-insert-panel`} aria-labelledby={`${tabId}-insert`} hidden={activeTab !== 'insert'}>
+      <div className="flex flex-wrap items-start gap-2">
     <LetterImageInsertDemo editor={editor} />
     <details className="rounded-lg border border-slate-200 bg-white p-1"><summary className="flex min-h-[44px] cursor-pointer items-center gap-1 px-2 text-sm font-bold text-slate-700"><Table2 size={17} aria-hidden="true" />جدول</summary><div role="group" aria-label="عملیات جدول" className="flex max-w-xl flex-wrap gap-1 border-t pt-2">
       <ToolButton label="درج جدول سه در سه" disabled={editor.isActive('table')} action={() => { editor.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run(); }}>درج جدول ۳×۳</ToolButton>
@@ -83,22 +110,23 @@ function RichToolbar({ editor, pageLayout, pasteMode, setPasteMode }: { editor: 
       <ToolButton label="تقسیم خانه ادغام‌شده" disabled={!editor.can().splitCell()} action={() => { editor.chain().focus().splitCell().run(); }}>تقسیم خانه</ToolButton>
       <ToolButton label="حذف جدول جاری" disabled={!editor.isActive('table')} action={() => { editor.chain().focus().deleteTable().run(); }}>حذف جدول</ToolButton>
     </div></details>
-      </ToolbarGroup>
-      <ToolbarGroup title="ابزارها و فایل">
+      </div></div>
+    <div role="tabpanel" id={`${tabId}-layout-panel`} aria-labelledby={`${tabId}-layout`} hidden={activeTab !== 'layout'}><LetterPageSetupDemo layout={pageLayout} onChange={onPageLayoutChange} /></div>
+    <div ref={filesRef} role="tabpanel" id={`${tabId}-files-panel`} aria-labelledby={`${tabId}-files`} hidden={activeTab !== 'files'}>
+      <div className="flex flex-wrap items-start gap-2">
     <label className="flex min-h-[44px] items-center gap-1 rounded-lg border bg-white px-2 text-xs font-bold">چسباندن<select aria-label="شیوه چسباندن متن" value={pasteMode} className="min-h-[40px] bg-white" onChange={event => setPasteMode(event.currentTarget.value === 'plain' ? 'plain' : 'rich')}><option value="rich">قالب پشتیبانی‌شده</option><option value="plain">فقط متن</option></select></label>
     <LetterSearchDemo editor={editor} />
     <LetterPlainTextDemo editor={editor} />
     <LetterWordExportDemo editor={editor} pageLayout={pageLayout} />
-      </ToolbarGroup>
-    </div>
-    {editor.isActive('table') && <div role="group" aria-label="ابزار سریع جدول جاری" className="flex min-w-0 flex-wrap items-center gap-1 rounded-lg border border-teal-200 bg-teal-50 p-2">
+      </div></div>
+    {inTable && <div role="tabpanel" id={`${tabId}-table-panel`} aria-labelledby={`${tabId}-table`} hidden={activeTab !== 'table'}><div role="group" aria-label="ابزار سریع جدول جاری" className="flex min-w-0 flex-wrap items-center gap-1 rounded-lg border border-teal-200 bg-teal-50 p-2">
       <span className="px-1 text-xs font-bold text-teal-900">جدول جاری</span>
       <ToolButton label="افزودن ردیف پس از ردیف جاری" disabled={!editor.isActive('table')} action={() => { editor.chain().focus().addRowAfter().run(); }}>ردیف بعد</ToolButton>
       <ToolButton label="افزودن ستون پس از ستون جاری" disabled={!editor.isActive('table')} action={() => { editor.chain().focus().addColumnAfter().run(); }}>ستون بعد</ToolButton>
       <ToolButton label="ادغام خانه‌های انتخاب‌شده" disabled={!editor.can().mergeCells()} action={() => { editor.chain().focus().mergeCells().run(); }}>ادغام خانه‌ها</ToolButton>
       <ToolButton label="تقسیم خانه ادغام‌شده" disabled={!editor.can().splitCell()} action={() => { editor.chain().focus().splitCell().run(); }}>تقسیم خانه</ToolButton>
       <span className="px-1 text-xs text-teal-900">گزینه‌های بیشتر: درج ← جدول</span>
-    </div>}
+    </div></div>}
   </div>;
 }
 function LetterTextStatistics({ editor }: { editor: Editor }) {
@@ -112,12 +140,12 @@ function LetterTextStatistics({ editor }: { editor: Editor }) {
     <span>شمارش واژه تقریبی است؛ نویسه‌ها بر پایه کد یونیکد، شامل فاصله و شکست خط‌اند. تصاویر شمرده نمی‌شوند.</span>
   </div>;
 }
-export function LetterRichTextEditor({ initialText, initialDocument, pageLayout, onChange }: RichProps) {
+export function LetterRichTextEditor({ initialText, initialDocument, pageLayout, onPageLayoutChange, onChange }: RichProps) {
   const [pasteMode, setPasteModeState] = useState<'rich' | 'plain'>('rich');
   const pasteModeRef = useRef<'rich' | 'plain'>('rich'); const inPlainPaste = useRef(false);
   const setPasteMode = (mode: 'rich' | 'plain') => { pasteModeRef.current = mode; setPasteModeState(mode); };
   const editor = useEditor({ extensions: demoLetterExtensions, content: initialDocument ?? demoLetterDocumentFromText(initialText), shouldRerenderOnTransaction: true, editorProps: { handlePaste: (view, event) => { if (pasteModeRef.current !== 'plain' || inPlainPaste.current) return false; const data = event.clipboardData; if (!data) return true; const text = data.getData('text/plain'); if (!text) return true; try { inPlainPaste.current = true; view.pasteText(text); } finally { inPlainPaste.current = false; } return true; }, attributes: { dir: 'rtl', role: 'textbox', 'aria-label': 'متن پیش‌نویس فرضی', 'aria-multiline': 'true', class: 'letter-rich-content min-h-[180px] p-4 outline-none focus-visible:ring-2 focus-visible:ring-sky-600' } }, onUpdate: ({ editor: instance }) => onChange(instance.getText({ blockSeparator: '\n' }), instance.getJSON()) });
-  return <div className="overflow-hidden rounded-xl border border-slate-300 bg-white">{editor && <RichToolbar editor={editor} pageLayout={pageLayout} pasteMode={pasteMode} setPasteMode={setPasteMode} />}<EditorContent editor={editor} />{editor && <LetterTextStatistics editor={editor} />}</div>;
+  return <div className="overflow-hidden rounded-xl border border-slate-300 bg-white">{editor && <RichToolbar editor={editor} pageLayout={pageLayout} onPageLayoutChange={onPageLayoutChange} pasteMode={pasteMode} setPasteMode={setPasteMode} />}<EditorContent editor={editor} />{editor && <LetterTextStatistics editor={editor} />}</div>;
 }
 export function LetterRichTextView({ document }: { document: JSONContent }) {
   const editor = useEditor({ extensions: demoLetterExtensions, content: document, editable: false, editorProps: { attributes: { dir: 'rtl', class: 'letter-rich-content leading-7 text-slate-700' } } });
