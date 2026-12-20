@@ -3,8 +3,8 @@ import { useDemoPinDrag } from './useDemoPinDrag';
 import type { DemoRecipient } from '../sim/letterRecipientsDemo';
 import { appendDemoCopyRecipient, demoLetterContactSearch, DEMO_LETTER_CONTACTS, DEMO_PIN_STORAGE_KEY, normalizeDemoPins, moveDemoPin, type DemoDirectorySelection, type DemoLetterContact } from '../sim/letterDirectoryDemo';
 
-type Props = { inputRef?: React.MutableRefObject<HTMLInputElement | null>; sender: string; onSenderText: (value: string) => void; initialRole: 'sender' | 'recipient' | 'copy'; onSender: (person: DemoLetterContact) => void; onRecipient: (person: DemoLetterContact) => void; selection: DemoDirectorySelection; recipients: DemoRecipient[]; cc: string; onRemoveCopy: (entry: { id: string; line: string }) => void; onUpdateCopy: (entry: { id: string; line: string }, purpose: string) => void; onCc: (value: string, entry: { id: string; line: string }) => void };
-export function LetterDirectoryDemo({ inputRef, sender, onSenderText, initialRole, onSender, onRecipient, selection, recipients, cc, onCc, onRemoveCopy, onUpdateCopy }: Props) {
+type Props = { inline?: boolean; onBeforeRecipient?: (person: DemoLetterContact) => boolean; inputRef?: React.MutableRefObject<HTMLInputElement | null>; sender: string; onSenderText: (value: string) => void; initialRole: 'sender' | 'recipient' | 'copy'; onSender: (person: DemoLetterContact) => void; onRecipient: (person: DemoLetterContact) => void; selection: DemoDirectorySelection; recipients: DemoRecipient[]; cc: string; onRemoveCopy: (entry: { id: string; line: string }) => void; onUpdateCopy: (entry: { id: string; line: string }, purpose: string) => void; onCc: (value: string, entry: { id: string; line: string }) => void };
+export function LetterDirectoryDemo({ inline = false, onBeforeRecipient, inputRef, sender, onSenderText, initialRole, onSender, onRecipient, selection, recipients, cc, onCc, onRemoveCopy, onUpdateCopy }: Props) {
   const [localQuery, setLocalQuery] = useState('');
   const role = initialRole;
   const query = role === 'sender' ? sender : localQuery;
@@ -18,6 +18,7 @@ export function LetterDirectoryDemo({ inputRef, sender, onSenderText, initialRol
   const [storageError, setStorageError] = useState(false);
   const [pins, setPins] = useState<string[]>(() => { try { return normalizeDemoPins(JSON.parse(localStorage.getItem(DEMO_PIN_STORAGE_KEY) ?? '[]')); } catch { return []; } });
   const pinDrag = useDemoPinDrag(pins, setPins, setNotice);
+  useEffect(() => { if (inline) searchInput.current?.focus(); }, [inline]);
   useEffect(() => {
     if (!resultsOpen) return;
     const outside = (event: PointerEvent) => {
@@ -40,6 +41,7 @@ export function LetterDirectoryDemo({ inputRef, sender, onSenderText, initialRol
       setNotice('این شخص یا سمت قبلاً در نقش دیگری انتخاب شده است؛ ابتدا انتخاب قبلی را تغییر دهید.'); return;
     }
     if (role === 'recipient' && recipients.length >= 100) { setNotice('حداکثر ۱۰۰ گیرنده در نمونه مجاز است.'); return; }
+    if (role === 'recipient' && onBeforeRecipient && !onBeforeRecipient(person)) { setNotice('درج خطاب انجام نشد؛ دوباره تلاش کنید.'); return; }
     if (role === 'sender') onSender(person);
     else if (role === 'recipient') onRecipient(person);
     else {
@@ -68,8 +70,8 @@ export function LetterDirectoryDemo({ inputRef, sender, onSenderText, initialRol
       </div>
       {role === 'copy' && <label className="text-sm font-bold">منظور رونوشت (دلخواه)<input className="mt-1 block min-h-[44px] w-full rounded-lg border bg-white p-2 font-normal" value={purpose} maxLength={60} onChange={event => setPurpose(event.currentTarget.value)} /></label>}
     </div>
-    {selection.copies.length > 0 && <div className="mt-2"><p className="text-xs font-bold">رونوشت‌های انتخاب‌شده</p><ul className="mt-1 space-y-1">{selection.copies.map(entry => <li key={entry.id} className="flex items-center gap-2 rounded-lg border bg-white p-2 text-xs"><div className="min-w-0 flex-1"><span className="block break-words">{entry.line.split(' — ')[0]}</span><label className="block text-xs">منظور رونوشت<input aria-label={`منظور رونوشت ${entry.line.split(' — ')[0]}`} className="mt-1 block min-h-[44px] w-full rounded border border-slate-300 px-2 text-sm" maxLength={60} value={entry.line.split(' — ').slice(1).join(' — ')} onChange={event => onUpdateCopy(entry, event.currentTarget.value)} /></label></div><button type="button" className={action} aria-label={`حذف رونوشت ${entry.line}`} onClick={() => { onRemoveCopy(entry); setNotice('رونوشت از فرم حذف شد.'); }}>حذف</button></li>)}</ul></div>}
+    {!inline && role === 'copy' && selection.copies.length > 0 && <div className="mt-2"><p className="text-xs font-bold">رونوشت‌های انتخاب‌شده</p><ul className="mt-1 space-y-1">{selection.copies.map(entry => <li key={entry.id} className="flex items-center gap-2 rounded-lg border bg-white p-2 text-xs"><div className="min-w-0 flex-1"><span className="block break-words">{entry.line.split(' — ')[0]}</span><label className="block text-xs">منظور رونوشت<input aria-label={`منظور رونوشت ${entry.line.split(' — ')[0]}`} className="mt-1 block min-h-[44px] w-full rounded border border-slate-300 px-2 text-sm" maxLength={60} value={entry.line.split(' — ').slice(1).join(' — ')} onChange={event => onUpdateCopy(entry, event.currentTarget.value)} /></label></div><button type="button" className={action} aria-label={`حذف رونوشت ${entry.line}`} onClick={() => { onRemoveCopy(entry); setNotice('رونوشت از فرم حذف شد.'); }}>حذف</button></li>)}</ul></div>}
     {storageError && <p role="status" className="mt-2 text-xs text-amber-800">ذخیره پین‌ها در مرورگر ممکن نشد؛ تغییرات فقط تا بستن این بخش باقی می‌مانند.</p>}{notice && <p role="status" className="mt-2 text-sm font-bold text-teal-900">{notice}</p>}
-    <p className="mt-1 text-xs text-slate-600">فهرست ساختگی است؛ انتخاب یا متن دستی مجوز و ارسال واقعی نیست. پین‌ها در مرورگر این دستگاه ذخیره می‌شوند.</p>
+    {!inline && <p className="mt-1 text-xs text-slate-600">فهرست ساختگی است؛ انتخاب یا متن دستی مجوز و ارسال واقعی نیست. پین‌ها در مرورگر این دستگاه ذخیره می‌شوند.</p>}
   </div>;
 }

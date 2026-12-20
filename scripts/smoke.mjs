@@ -607,6 +607,7 @@ import { EditorState, TextSelection } from '${path.join(ROOT, 'node_modules/@tip
 import { sinkListItem, liftListItem } from '${path.join(ROOT, 'node_modules/@tiptap/pm/schema-list/index.ts')}';
 import { history, undo, redo, closeHistory } from '${path.join(ROOT, 'node_modules/@tiptap/pm/history/index.ts')}';
 import { addRowAfter, addColumnAfter, deleteRow, CellSelection, setCellAttr, toggleHeader, mergeCells } from '${path.join(ROOT, 'node_modules/@tiptap/pm/tables/index.ts')}';
+import { insertDemoInlineRecipient } from '${path.join(ROOT, 'src/components/letterInlineRecipient.ts')}';
 import { demoInlineGuideVisibility } from '${path.join(ROOT, 'src/sim/letterInlineGuideDemo.ts')}';
 import { demoLetterIdentifier } from '${path.join(ROOT, 'src/sim/letterIdentifierDemo.ts')}';
 import { DEMO_REFERENCE_DOCUMENTS, detectDemoReferences, searchDemoReferences, validDemoReferenceIds } from '${path.join(ROOT, 'src/sim/letterReferencesDemo.ts')}';
@@ -1661,6 +1662,21 @@ function memStore() {
   assert.equal(editInboxDemoDraft(draftLetter, { ...fakeEdit, sender: ' ' }), draftLetter);
   assert.equal(editInboxDemoDraft(imageLetter, fakeEdit).resource.body, '');
   const letterSchema = demoLetterSchema();
+  const initialInlineDoc = letterSchema.nodeFromJSON(demoLetterDocumentFromText('متن اصلی'));
+  let inlineState = EditorState.create({ doc: initialInlineDoc, plugins: [history()] });
+  const insertedInline = insertDemoInlineRecipient(inlineState.tr, demoRecipientFromContact(DEMO_LETTER_CONTACTS[0]), '');
+  inlineState = inlineState.apply(insertedInline);
+  inlineState = inlineState.apply(closeHistory(inlineState.tr));
+  assert.equal(inlineState.doc.child(0).textContent, 'سرکار خانم ' + DEMO_LETTER_CONTACTS[0].name);
+  assert.equal(inlineState.doc.child(1).textContent, DEMO_LETTER_CONTACTS[0].role);
+  assert.equal(inlineState.doc.child(2).textContent, 'متن اصلی');
+  assert.equal(undo(inlineState, transaction => { inlineState = inlineState.apply(transaction); }), true);
+  assert.ok(inlineState.doc.eq(initialInlineDoc));
+  assert.equal(redo(inlineState, transaction => { inlineState = inlineState.apply(transaction); }), true);
+  assert.equal(inlineState.doc.child(0).textContent, 'سرکار خانم ' + DEMO_LETTER_CONTACTS[0].name);
+  const roleInline = insertDemoInlineRecipient(EditorState.create({ doc: initialInlineDoc }).tr, demoRecipientFromContact(DEMO_LETTER_CONTACTS[2]), '');
+  assert.equal(roleInline.doc.child(0).textContent, DEMO_LETTER_CONTACTS[2].name);
+
   const encoder = new TextEncoder();
   const plainInput = 'متن فارسی' + String.fromCodePoint(13, 10) + '<img src=x>' + String.fromCodePoint(13) + 'پایان';
   const decodedPlain = decodeDemoPlainText(encoder.encode(plainInput));
