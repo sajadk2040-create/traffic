@@ -1467,6 +1467,13 @@ function memStore() {
   assert.equal(editInboxDemoDraft(draftLetter, fakeEdit).sender, 'سمت اصلاح‌شده فرضی');
   assert.equal(editInboxDemoDraft(draftLetter, { ...fakeEdit, sender: ' ' }), draftLetter);
   assert.equal(editInboxDemoDraft(imageLetter, fakeEdit).resource.body, '');
+  const richSample = { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'نمونه', marks: [{ type: 'bold' }] }] }] };
+  const richEdited = editInboxDemoDraft(draftLetter, { ...fakeEdit, richBody: richSample });
+  assert.deepEqual(richEdited.resource.richBody, richSample);
+  assert.equal(richEdited.resource.body, fakeEdit.body);
+  assert.equal(editInboxDemoDraft(signedLetter, { ...fakeEdit, richBody: richSample }), signedLetter);
+  assert.equal(editInboxDemoDraft(imageLetter, { ...fakeEdit, richBody: richSample }).resource.richBody, undefined);
+
   const sampleRows = { items: [{ id: 1, name: 'قلم', quantity: '۲', unit: 'عدد', note: '' }], past: [], nextId: 2 };
   const newRows = reduceSampleItems(sampleRows, { type: 'add', value: { name: 'قلم دوم', quantity: '۳', unit: 'عدد', note: '' } });
   assert.equal(newRows.items.length, 2);

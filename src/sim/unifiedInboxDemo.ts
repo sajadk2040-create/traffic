@@ -1,3 +1,4 @@
+import type { JSONContent } from '@tiptap/core';
 import { jalaliMonthLength } from './scheduledEvents';
 import { PROCUREMENT_STAGES } from './procurementCaseDemo';
 /** Synthetic display model only. Neither visibility nor actor information authorizes access. */
@@ -5,7 +6,7 @@ export type InboxDemoItem = {
   id: string; kind: 'letter' | 'task'; title: string; reference: string; caseLabel: string;
   source: string; date: string; action: string; status: 'needs-action' | 'in-progress';
   sender: string; recipient: string; letterId: string | null; registrationNumber: string | null; registrationDate: string | null; referralDate: string;
-  read: string; signed: string; resource: { kind: 'letter'; subject: string; body: string; format?: 'text' | 'image'; draft?: boolean; cc?: string; attachments?: { id: string; name: string; kind: 'file' | 'image' }[] } | { kind: 'task'; stage: string; unit: string; result: string };
+  read: string; signed: string; resource: { kind: 'letter'; subject: string; body: string; richBody?: JSONContent; format?: 'text' | 'image'; draft?: boolean; cc?: string; attachments?: { id: string; name: string; kind: 'file' | 'image' }[] } | { kind: 'task'; stage: string; unit: string; result: string };
 };
 const sampleStage = PROCUREMENT_STAGES.find(stage => stage.id === 'method')!;
 export const inboxDemoItems: InboxDemoItem[] = [
@@ -44,9 +45,9 @@ export function filterInboxDemo(items: InboxDemoItem[], filter: InboxDemoFilter)
 }
 
 /** Local draft edits only. Signed/registered samples remain unchanged. */
-export function editInboxDemoDraft(item: InboxDemoItem, change: { sender: string; recipient: string; subject: string; body: string; cc: string }): InboxDemoItem {
+export function editInboxDemoDraft(item: InboxDemoItem, change: { sender: string; recipient: string; subject: string; body: string; cc: string; richBody?: JSONContent }): InboxDemoItem {
   if (item.resource.kind !== 'letter' || !item.resource.draft || item.registrationNumber !== null || !change.sender.trim() || !change.recipient.trim() || !change.subject.trim()) return item;
-  return { ...item, title: change.subject.trim(), sender: change.sender.trim(), recipient: change.recipient.trim(), resource: { ...item.resource, subject: change.subject.trim(), body: item.resource.format === 'image' ? item.resource.body : change.body, cc: change.cc.trim() } };
+  return { ...item, title: change.subject.trim(), sender: change.sender.trim(), recipient: change.recipient.trim(), resource: { ...item.resource, subject: change.subject.trim(), body: item.resource.format === 'image' ? item.resource.body : change.body, richBody: item.resource.format === 'image' ? item.resource.richBody : change.richBody, cc: change.cc.trim() } };
 }
 
 /** UI-only sample metadata; never treats the image of a letter itself as an attachment. */
