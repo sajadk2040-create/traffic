@@ -1398,7 +1398,7 @@ function memStore() {
   assert.equal(clampInboxWidth(-5), INBOX_COLUMN_MIN_WIDTH);
   assert.equal(clampInboxWidth(9999), INBOX_COLUMN_MAX_WIDTH);
   assert.equal(clampInboxWidth(NaN), INBOX_COLUMN_DEFAULT_WIDTH);
-  assert.equal(INBOX_CHECKBOX_WIDTH + INBOX_ROW_NUMBER_WIDTH, 88);
+  assert.equal(INBOX_CHECKBOX_WIDTH + INBOX_ROW_NUMBER_WIDTH, 76);
   const oldLayout = normalizeInboxLayout({ order: ['title'], hidden: [] });
   assert.equal(oldLayout.widths.title, INBOX_COLUMN_DEFAULT_WIDTH);
   const sizedLayout = normalizeInboxLayout({ widths: { title: 250, sender: 2, recipient: 9999, letterId: '200', unknown: 50 } });
