@@ -1502,6 +1502,9 @@ function memStore() {
   assert.notEqual(demoPageLayoutKey(customizedPage), demoPageLayoutKey({ ...customizedPage, margins: { ...customizedPage.margins, right: 25 } }));
   assert.equal(demoPageLayoutKey(null), demoPageLayoutKey(defaultDemoPageLayout()));
 
+  const preciseMargins = normalizeDemoPageLayout({ margins: { top: 7, right: 35, bottom: 49, left: 50 } });
+  assert.deepEqual(preciseMargins.margins, { top: 7, right: 35, bottom: 49, left: 50 });
+  assert.deepEqual(normalizeDemoPageLayout({ margins: { top: 5.5, right: 51, bottom: 4, left: NaN } }).margins, defaultPage.margins);
   assert.equal(customizedPage.margins.right, 30);
   assert.equal(customizedPage.header, 'سربرگ فرضی');
   const invalidPage = normalizeDemoPageLayout({ size: 'unknown', orientation: 'bad', margins: { top: -100, right: '20', bottom: 0, left: 999 }, header: 'س'.repeat(130) });
@@ -2240,6 +2243,9 @@ function memStore() {
   assert.ok(portraitWordXml.includes('w:orient="portrait"'));
   assert.ok(!portraitWordXml.includes('برای افزودن گیرنده کلیک کنید') && !portraitWordXml.includes('برای افزودن رونوشت کلیک کنید'));
   assert.ok(portraitWordXml.includes('w:top="1134"') && portraitWordXml.includes('w:left="1134"'));
+  const preciseWord = await makeDemoWordBlob(wordSample, preciseMargins);
+  const preciseXml = strFromU8(unzipSync(new Uint8Array(await preciseWord.blob.arrayBuffer()))['word/document.xml']);
+  assert.ok(preciseXml.includes('w:top="397"') && preciseXml.includes('w:right="1984"') && preciseXml.includes('w:bottom="2778"') && preciseXml.includes('w:left="2835"'));
   assert.ok(!portraitWordXml.includes('w:headerReference') && !portraitWordXml.includes('w:footerReference'));
   const wordPageLayout = { ...customizedPage, header: 'سربرگ <نمونه> & آزمایش' + String.fromCodePoint(1), footer: 'پایان & نمونه' };
   const wordPageSnapshot = JSON.stringify(wordPageLayout);

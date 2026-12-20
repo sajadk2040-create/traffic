@@ -1,5 +1,7 @@
 /** Local layout illustration only. It does not paginate, print, or certify a document. */
-export const DEMO_MARGIN_VALUES = [5, 10, 15, 20, 25, 30] as const;
+export const DEMO_MARGIN_MIN = 5;
+export const DEMO_MARGIN_MAX = 50;
+export const DEMO_MARGIN_VALUES = Array.from({ length: DEMO_MARGIN_MAX - DEMO_MARGIN_MIN + 1 }, (_, i) => i + DEMO_MARGIN_MIN);
 export type DemoPageLayout = {
   size: 'A4' | 'A5'; orientation: 'portrait' | 'landscape';
   margins: { top: number; right: number; bottom: number; left: number };
@@ -12,7 +14,7 @@ export function normalizeDemoPageLayout(input: unknown): DemoPageLayout {
   const defaults = defaultDemoPageLayout();
   const data = input && typeof input === 'object' ? input as Partial<DemoPageLayout> : {};
   const margins = data.margins && typeof data.margins === 'object' ? data.margins : defaults.margins;
-  const margin = (value: unknown, fallback: number) => typeof value === 'number' && (DEMO_MARGIN_VALUES as readonly number[]).includes(value) ? value : fallback;
+  const margin = (value: unknown, fallback: number) => typeof value === 'number' && Number.isInteger(value) && value >= DEMO_MARGIN_MIN && value <= DEMO_MARGIN_MAX ? value : fallback;
   return {
     size: data.size === 'A5' ? 'A5' : 'A4',
     orientation: data.orientation === 'landscape' ? 'landscape' : 'portrait',
