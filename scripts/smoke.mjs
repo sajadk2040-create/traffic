@@ -606,7 +606,7 @@ import { demoLetterSchema, demoLetterDocumentFromText, setDemoBlockAttribute, se
 import { EditorState, TextSelection } from '${path.join(ROOT, 'node_modules/@tiptap/pm/state/index.ts')}';
 import { sinkListItem, liftListItem } from '${path.join(ROOT, 'node_modules/@tiptap/pm/schema-list/index.ts')}';
 import { history, undo, redo, closeHistory } from '${path.join(ROOT, 'node_modules/@tiptap/pm/history/index.ts')}';
-import { addRowAfter, addColumnAfter, deleteRow, CellSelection, setCellAttr, toggleHeader } from '${path.join(ROOT, 'node_modules/@tiptap/pm/tables/index.ts')}';
+import { addRowAfter, addColumnAfter, deleteRow, CellSelection, setCellAttr, toggleHeader, mergeCells } from '${path.join(ROOT, 'node_modules/@tiptap/pm/tables/index.ts')}';
 import { inboxDemoItems, filterInboxDemo, inboxDemoDate, inboxDemoDateError, editInboxDemoDraft, inboxDemoIndicators, inboxDemoCanOpenAttachments, inboxDemoImageZoom } from '${path.join(ROOT, 'src/sim/unifiedInboxDemo.ts')}';
 import { searchDemoDirectory } from '${path.join(ROOT, 'src/sim/workflowDirectoryDemo.ts')}';
 import { assignDemoGroup, removeDemoGroup, moveDemoGroup } from '${path.join(ROOT, 'src/sim/workflowGroupsDemo.ts')}';
@@ -1977,9 +1977,43 @@ function memStore() {
   ] }] }); mergedWordTable.check();
   const mergedWord = await makeDemoWordBlob(mergedWordTable);
   const mergedXml = strFromU8(unzipSync(new Uint8Array(await mergedWord.blob.arrayBuffer()))['word/document.xml']);
-  assert.ok(mergedWord.warnings.some(w => w.includes('جدول پیچیده')));
-  assert.ok(!mergedXml.includes('<w:tbl>'));
+  assert.ok(!mergedWord.warnings.some(w => w.includes('جدول پیچیده')));
+  assert.ok(mergedXml.includes('<w:tbl>') && mergedXml.includes('w:gridSpan w:val="2"'));
   assert.ok(mergedXml.includes('خانه ادغام') && mergedXml.includes('اول') && mergedXml.includes('دوم'));
+  const mergedCell = (text, attrs = {}) => ({ type: 'tableCell', attrs, content: [{ type: 'paragraph', content: [{ type: 'text', text }] }] });
+  const multiMergeDoc = letterSchema.nodeFromJSON({ type: 'doc', content: [{ type: 'table', content: [
+    { type: 'tableRow', content: [mergedCell('الف', { colspan: 2, rowspan: 2, demoCellBackground: 'teal' }), mergedCell('ب', { rowspan: 3 }), mergedCell('پ')] },
+    { type: 'tableRow', content: [mergedCell('ت')] },
+    { type: 'tableRow', content: [mergedCell('ث', { colspan: 2 }), mergedCell('ج')] },
+  ] }] }); multiMergeDoc.check();
+  const multiMergeResult = await makeDemoWordBlob(multiMergeDoc);
+  assert.ok(!multiMergeResult.warnings.some(w => w.includes('جدول پیچیده')));
+  const multiMergeXml = strFromU8(unzipSync(new Uint8Array(await multiMergeResult.blob.arrayBuffer()))['word/document.xml']);
+  const wordRows = Array.from(multiMergeXml.matchAll(new RegExp('<w:tr>([^]*?)</w:tr>', 'g')), match => match[1]);
+  assert.equal(wordRows.length, 3);
+  const cellsOf = row => Array.from(row.matchAll(new RegExp('<w:tc>([^]*?)</w:tc>', 'g')), match => match[1]);
+  const wordRow0 = cellsOf(wordRows[0]), wordRow1 = cellsOf(wordRows[1]), wordRow2 = cellsOf(wordRows[2]);
+  assert.equal(wordRow0.length, 3); assert.equal(wordRow1.length, 3); assert.equal(wordRow2.length, 3);
+  assert.ok(wordRow0[0].includes('الف') && wordRow0[0].includes('w:gridSpan w:val="2"') && wordRow0[0].includes('w:vMerge w:val="restart"') && wordRow0[0].includes('ccfbf1'));
+  assert.ok(wordRow0[1].includes('ب') && wordRow0[1].includes('w:vMerge w:val="restart"'));
+  assert.ok(wordRow0[2].includes('پ'));
+  assert.ok(wordRow1[0].includes('w:gridSpan w:val="2"') && wordRow1[0].includes('w:vMerge') && !wordRow1[0].includes('الف'));
+  assert.ok(wordRow1[1].includes('w:vMerge') && wordRow1[2].includes('ت'));
+  assert.ok(wordRow2[0].includes('ث') && wordRow2[0].includes('w:gridSpan w:val="2"'));
+  assert.ok(wordRow2[1].includes('w:vMerge') && wordRow2[2].includes('ج'));
+  const brokenMerge = letterSchema.nodeFromJSON({ type: 'doc', content: [{ type: 'table', content: [{ type: 'tableRow', content: [mergedCell('خانه ناسازگار', { rowspan: 5 })] }] }] }); brokenMerge.check();
+  const brokenMergeWord = await makeDemoWordBlob(brokenMerge);
+  const brokenMergeXml = strFromU8(unzipSync(new Uint8Array(await brokenMergeWord.blob.arrayBuffer()))['word/document.xml']);
+  assert.ok(brokenMergeWord.warnings.some(w => w.includes('جدول پیچیده')));
+  assert.ok(!brokenMergeXml.includes('<w:tbl>') && brokenMergeXml.includes('خانه ناسازگار'));
+  const tooWideTable = letterSchema.nodeFromJSON({ type: 'doc', content: [{ type: 'table', content: [{ type: 'tableRow', content: Array.from({ length: 101 }, (_, i) => mergedCell('ستون' + i)) }] }] });
+  tooWideTable.check();
+  const tooWideWord = await makeDemoWordBlob(tooWideTable);
+  const tooWideXml = strFromU8(unzipSync(new Uint8Array(await tooWideWord.blob.arrayBuffer()))['word/document.xml']);
+  assert.ok(tooWideWord.warnings.some(w => w.includes('جدول پیچیده')));
+  assert.ok(!tooWideXml.includes('<w:tbl>') && tooWideXml.includes('ستون100'));
+
+
   const nestedWordTable = letterSchema.nodeFromJSON({ type: 'doc', content: [{ type: 'table', content: [{ type: 'tableRow', content: [{ type: 'tableCell', content: [{ type: 'bulletList', content: [{ type: 'listItem', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'فهرست داخل خانه' }] }] }] }] }] }] }] });
   nestedWordTable.check();
   const nestedWord = await makeDemoWordBlob(nestedWordTable);
@@ -2012,6 +2046,17 @@ function memStore() {
   const tableCells = [];
   checkedDoc.descendants((node, pos) => { if (node.type.name === 'tableHeader' || node.type.name === 'tableCell') tableCells.push(pos); });
   assert.equal(tableCells.length, 4);
+  let mergedEditorState = EditorState.create({ doc: checkedDoc, selection: CellSelection.create(checkedDoc, tableCells[0], tableCells[3]), plugins: [history()] });
+  assert.equal(mergeCells(mergedEditorState, transaction => { mergedEditorState = mergedEditorState.apply(transaction); }), true);
+  mergedEditorState.doc.check();
+  const editorMergeResult = await makeDemoWordBlob(mergedEditorState.doc);
+  const editorMergeXml = strFromU8(unzipSync(new Uint8Array(await editorMergeResult.blob.arrayBuffer()))['word/document.xml']);
+  assert.ok(!editorMergeResult.warnings.some(w => w.includes('جدول پیچیده')));
+  assert.ok(editorMergeXml.includes('w:gridSpan w:val="2"') && editorMergeXml.includes('w:vMerge w:val="restart"'));
+  assert.ok(editorMergeXml.includes('عنوان') && editorMergeXml.includes('مقدار') && editorMergeXml.includes('کالا'));
+  assert.equal(undo(mergedEditorState, transaction => { mergedEditorState = mergedEditorState.apply(transaction); }), true);
+  assert.deepEqual(mergedEditorState.doc.toJSON(), checkedDoc.toJSON());
+
   let formatState = EditorState.create({ doc: checkedDoc, selection: CellSelection.create(checkedDoc, tableCells[1], tableCells[3]), plugins: [history()] });
   const selectedCellStats = demoTextStats(demoSelectedText(checkedDoc, formatState.selection));
   assert.equal(selectedCellStats.words, 2);
