@@ -608,7 +608,7 @@ import { sinkListItem, liftListItem } from '${path.join(ROOT, 'node_modules/@tip
 import { history, undo, redo, closeHistory } from '${path.join(ROOT, 'node_modules/@tiptap/pm/history/index.ts')}';
 import { addRowAfter, addColumnAfter, deleteRow, CellSelection, setCellAttr, toggleHeader, mergeCells } from '${path.join(ROOT, 'node_modules/@tiptap/pm/tables/index.ts')}';
 import { insertDemoInlineRecipient, replaceDemoRecipientQuery, DemoRecipientHistoryStep, applyDemoRecipientHistory } from '${path.join(ROOT, 'src/components/letterInlineRecipient.ts')}';
-import { demoAttachmentFileAllowed, searchDemoAttachmentLetters, validDemoAttachments, DEMO_ATTACHMENT_MAX_SIZE } from '${path.join(ROOT, 'src/sim/letterAttachmentsDemo.ts')}';
+import { demoAttachmentFileAllowed, searchDemoAttachmentLetters, addDemoAttachmentLetter, validDemoAttachments, DEMO_ATTACHMENT_MAX_SIZE } from '${path.join(ROOT, 'src/sim/letterAttachmentsDemo.ts')}';
 import { demoInlineGuideVisibility } from '${path.join(ROOT, 'src/sim/letterInlineGuideDemo.ts')}';
 import { demoLetterIdentifier } from '${path.join(ROOT, 'src/sim/letterIdentifierDemo.ts')}';
 import { DEMO_REFERENCE_DOCUMENTS, detectDemoReferences, searchDemoReferences, validDemoReferenceIds } from '${path.join(ROOT, 'src/sim/letterReferencesDemo.ts')}';
@@ -1523,6 +1523,12 @@ function memStore() {
   assert.equal(searchDemoAttachmentLetters(inboxDemoItems, draftLetter.id, '۱۴۰۴/۵۶۵۴۶۷')[0].id, signedLetter.id);
   assert.equal(searchDemoAttachmentLetters(inboxDemoItems, draftLetter.id, 'بررسی خرید')[0].id, signedLetter.id);
   assert.equal(searchDemoAttachmentLetters(inboxDemoItems, draftLetter.id, '۱۲۳۴۵۷').length, 0);
+  const addLetterResult = addDemoAttachmentLetter([], signedLetter, draftLetter.id);
+  assert.equal(addLetterResult.status, 'added');
+  assert.equal(addLetterResult.value[0].linkedLetterId, signedLetter.id);
+  assert.equal(addDemoAttachmentLetter(addLetterResult.value, signedLetter, draftLetter.id).status, 'duplicate');
+  assert.equal(addDemoAttachmentLetter([], draftLetter, draftLetter.id).status, 'invalid');
+  assert.equal(addDemoAttachmentLetter([], inboxDemoItems.find(item => item.kind === 'task'), draftLetter.id).status, 'invalid');
   const linkAttachment = { id: 'letter:letter-1', name: 'نامه فرضی', kind: 'letter', linkedLetterId: 'letter-1' };
   assert.equal(validDemoAttachments([linkAttachment], draftLetter.id), true);
   assert.equal(validDemoAttachments([linkAttachment, linkAttachment], draftLetter.id), false);

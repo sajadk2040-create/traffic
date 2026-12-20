@@ -37,3 +37,10 @@ export function validDemoAttachments(items: DemoLetterAttachment[], currentId: s
   }
   return total <= DEMO_ATTACHMENT_MAX_TOTAL;
 }
+/** Add a single local link, rejecting duplicates and self-links without mutating state. */
+export function addDemoAttachmentLetter(current: DemoLetterAttachment[], item: InboxDemoItem, currentId: string): { value: DemoLetterAttachment[]; status: 'added' | 'duplicate' | 'invalid' | 'full' } {
+  if (item.resource.kind !== 'letter' || item.id === currentId) return { value: current, status: 'invalid' };
+  if (current.some(entry => entry.linkedLetterId === item.id || entry.id === `letter:${item.id}`)) return { value: current, status: 'duplicate' };
+  if (current.length >= DEMO_ATTACHMENT_MAX_COUNT) return { value: current, status: 'full' };
+  return { value: [...current, { id: `letter:${item.id}`, name: item.resource.subject, kind: 'letter', linkedLetterId: item.id }], status: 'added' };
+}
