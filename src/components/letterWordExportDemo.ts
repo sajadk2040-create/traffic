@@ -191,7 +191,7 @@ function fallbackListPrefix(list: ProseMirrorNode, index: number): string {
   return `${index}. `;
 }
 /** Local, deliberately partial conversion. Unsupported lists/tables are reported. */
-export function createDemoWordDocument(doc: ProseMirrorNode, pageLayout?: unknown, identifier?: { id: string; preparedAt: string }): { document: Document; warnings: string[] } {
+export function createDemoWordDocument(doc: ProseMirrorNode, pageLayout?: unknown, identifier?: { id: string; preparedAt: string }, cc = ''): { document: Document; warnings: string[] } {
   const layout = normalizeDemoPageLayout(pageLayout);
   const warnings = new Set<string>([layout.showPageNumber ? DEMO_WORD_PAGE_FIELD_WARNING : DEMO_WORD_BASE_WARNING]);
   const paragraphs: (Paragraph | Table)[] = [];
@@ -286,6 +286,22 @@ export function createDemoWordDocument(doc: ProseMirrorNode, pageLayout?: unknow
   doc.forEach(node => visit(node));
   if (exportedImages < totalImages) warnings.add('برخی تصاویر در فایل Word وارد نمی‌شوند.');
   if (!paragraphs.length) paragraphs.push(new Paragraph(''));
+  if (cc.trim()) {
+    // Preserve manually written copy lines, including unusual or repeated headings.
+    // Only split an initial heading to give it its own paragraph; do not edit the source.
+    const copyText = safeXmlText(cc, warnings).replace(/\r\n?/g, '\n');
+    const existingHeading = copyText.match(/^\s*(رونوشت\s*[:：])/u);
+    const headingText = existingHeading ? existingHeading[1] : 'رونوشت:';
+    const rest = existingHeading ? copyText.slice(existingHeading[0].length).replace(/^[ \t]*\n?/, '') : copyText;
+    const paragraph = (text: string, first = false) => new Paragraph({
+      bidirectional: true, alignment: AlignmentType.RIGHT,
+      spacing: { before: first ? 240 : 0, after: 0 },
+      children: [new TextRun({ text, rightToLeft: true, font: DEMO_LETTER_TEMPLATE.font, size: DEMO_LETTER_TEMPLATE.copyPt * 2, sizeComplexScript: DEMO_LETTER_TEMPLATE.copyPt * 2 })],
+    });
+    paragraphs.push(paragraph(headingText, true));
+    rest.split('\n').forEach(line => paragraphs.push(paragraph(line)));
+    if (/رونوشت\s*[:：]/u.test(doc.textBetween(0, doc.content.size, '\n')) || /رونوشت\s*[:：]/u.test(rest)) warnings.add('عنوان رونوشت در متن نامه یا خطوط رونوشت نیز دیده شد؛ متن‌ها بدون حذف خودکار منتقل شدند. برای جلوگیری از عنوان تکراری فایل را بازبینی کنید.');
+  }
   if (identifier) {
     const id = demoLetterIdentifier(identifier.id);
     const time = new Date(identifier.preparedAt);
@@ -321,7 +337,7 @@ export function createDemoWordDocument(doc: ProseMirrorNode, pageLayout?: unknow
     } } }, headers, footers, children: paragraphs,
   }] }), warnings: [...warnings] };
 }
-export async function makeDemoWordBlob(doc: ProseMirrorNode, pageLayout?: unknown, identifier?: { id: string; preparedAt: string }): Promise<{ blob: Blob; warnings: string[] }> {
-  const { document, warnings } = createDemoWordDocument(doc, pageLayout, identifier);
+export async function makeDemoWordBlob(doc: ProseMirrorNode, pageLayout?: unknown, identifier?: { id: string; preparedAt: string }, cc = ''): Promise<{ blob: Blob; warnings: string[] }> {
+  const { document, warnings } = createDemoWordDocument(doc, pageLayout, identifier, cc);
   return { blob: await Packer.toBlob(document), warnings };
 }
