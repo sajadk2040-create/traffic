@@ -1,9 +1,9 @@
 /** Fictional labels only; this is not a directory, identity or authorization check. */
 export const DEMO_LETTER_CONTACTS = [
-  { id: 'person-a', name: 'کارمند نمونه الف', role: 'مدیر واحد نمونه', unit: 'واحد نمونه یک' },
-  { id: 'person-b', name: 'کارمند نمونه ب', role: 'کارشناس نمونه', unit: 'واحد نمونه دو' },
-  { id: 'role-c', name: 'دبیرخانه فرضی', role: 'واحد سازمانی نمونه', unit: 'سازمان نمونه' },
-  { id: 'role-d', name: 'مسئول مالی فرضی', role: 'سمت سازمانی نمونه', unit: 'واحد مالی نمونه' },
+  { id: 'person-a', gender: 'female', name: 'کارمند نمونه الف', role: 'مدیر واحد نمونه', unit: 'واحد نمونه یک' },
+  { id: 'person-b', gender: 'male', name: 'کارمند نمونه ب', role: 'کارشناس نمونه', unit: 'واحد نمونه دو' },
+  { id: 'role-c', gender: 'unknown', name: 'دبیرخانه فرضی', role: 'واحد سازمانی نمونه', unit: 'سازمان نمونه' },
+  { id: 'role-d', gender: 'unknown', name: 'مسئول مالی فرضی', role: 'سمت سازمانی نمونه', unit: 'واحد مالی نمونه' },
 ] as const;
 export type DemoLetterContact = (typeof DEMO_LETTER_CONTACTS)[number];
 export const DEMO_CC_MAX = 500;

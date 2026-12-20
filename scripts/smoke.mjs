@@ -607,7 +607,7 @@ import { EditorState, TextSelection } from '${path.join(ROOT, 'node_modules/@tip
 import { sinkListItem, liftListItem } from '${path.join(ROOT, 'node_modules/@tiptap/pm/schema-list/index.ts')}';
 import { history, undo, redo, closeHistory } from '${path.join(ROOT, 'node_modules/@tiptap/pm/history/index.ts')}';
 import { addRowAfter, addColumnAfter, deleteRow, CellSelection, setCellAttr, toggleHeader, mergeCells } from '${path.join(ROOT, 'node_modules/@tiptap/pm/tables/index.ts')}';
-import { demoLegacyRecipients, demoRecipientFromContact, demoRecipientSummary, demoRecipientsValid, moveDemoRecipientKeys } from '${path.join(ROOT, 'src/sim/letterRecipientsDemo.ts')}';
+import { demoLegacyRecipients, demoRecipientFromContact, demoDefaultSalutation, demoRecipientSummary, demoRecipientsValid, moveDemoRecipientKeys } from '${path.join(ROOT, 'src/sim/letterRecipientsDemo.ts')}';
 import { DEMO_LETTER_CONTACTS, DEMO_CC_MAX, demoLetterContactSearch, appendDemoCopyRecipient, normalizeDemoPins, moveDemoPin, previewDemoPinMove, demoDirectorySelectionValid, emptyDemoDirectorySelection } from '${path.join(ROOT, 'src/sim/letterDirectoryDemo.ts')}';
 import { normalizeDemoLetterStructure } from '${path.join(ROOT, 'src/sim/letterStructureDemo.ts')}';
 import { inboxDemoItems, filterInboxDemo, inboxDemoDate, inboxDemoDateError, editInboxDemoDraft, editSignedInboxDemo, resignInboxDemo, DEMO_SIGNER_ID, inboxDemoIndicators, inboxDemoCanOpenAttachments, inboxDemoImageZoom } from '${path.join(ROOT, 'src/sim/unifiedInboxDemo.ts')}';
@@ -1542,12 +1542,19 @@ function memStore() {
   assert.equal(normalizeDemoLetterStructure({ organization: 'الف'.repeat(130) }).organization.length, 120);
   assert.equal(normalizeDemoLetterStructure(null).signerName, '');
   const multiSelection = { senderId: null, recipientId: null, copies: [] };
+  assert.equal(demoDefaultSalutation('female'), 'سرکار خانم');
+  assert.equal(demoDefaultSalutation('male'), 'جناب آقای');
+  assert.equal(demoDefaultSalutation('unknown'), '');
   const recA = demoRecipientFromContact(DEMO_LETTER_CONTACTS[0]);
   const recB = demoRecipientFromContact(DEMO_LETTER_CONTACTS[1]);
   const external = { key: 'external:1', kind: 'external', name: 'سازمان بیرونی نمونه', role: 'واحد فرضی' };
   const multiRecipients = [recA, recB, external];
   assert.equal(demoRecipientsValid(multiRecipients, multiSelection), true);
   assert.equal(demoRecipientsValid([recA, recA], multiSelection), false);
+  assert.equal(recA.salutation, 'سرکار خانم');
+  assert.equal(recB.salutation, 'جناب آقای');
+  assert.equal(demoRecipientsValid([{ ...recA, salutation: 'عنوان دلخواه' }], multiSelection), true);
+  assert.equal(demoRecipientsValid([{ ...recA, salutation: 'الف'.repeat(61) }], multiSelection), false);
   assert.equal(demoRecipientsValid([recA], { ...multiSelection, senderId: recA.contactId }), false);
   assert.equal(demoRecipientsValid([recA], { ...multiSelection, copies: [{ id: recA.contactId, line: 'x' }] }), false);
   assert.equal(demoRecipientsValid([{ ...recA, role: 'دستکاری' }], multiSelection), false);
@@ -1579,6 +1586,8 @@ function memStore() {
   assert.deepEqual(multiSigned.resource.recipients, multiRecipients);
   const resignedMulti = resignInboxDemo(multiSigned, DEMO_SIGNER_ID, auditAt);
   const reordered = [recB, recA, external];
+  const changedTitle = [{ ...recA, salutation: 'عنوان دلخواه' }, recB, external];
+  assert.equal(editSignedInboxDemo(resignedMulti, { ...multiEdit, recipients: changedTitle }, '', auditAt).signatureDemo.state, 'awaiting-resign');
   const reorderedSigned = editSignedInboxDemo(resignedMulti, { ...multiEdit, recipients: reordered, recipient: demoRecipientSummary(reordered) }, '', auditAt);
   assert.equal(reorderedSigned.signatureDemo.state, 'awaiting-resign');
   assert.equal(editSignedInboxDemo(signedLetter, { ...unchangedSigned, directorySelection: multiSelection, recipients: demoLegacyRecipients(signedLetter.recipient, null) }, '', auditAt), signedLetter);

@@ -1,18 +1,19 @@
 import { DEMO_LETTER_CONTACTS, type DemoDirectorySelection, type DemoLetterContact } from './letterDirectoryDemo';
 /** Display snapshots only; none of these imply real identity or delivery. */
-export type DemoRecipient = { key: string; kind: 'directory' | 'external' | 'manual'; contactId?: string; name: string; role: string };
+export type DemoRecipient = { key: string; kind: 'directory' | 'external' | 'manual'; contactId?: string; name: string; role: string; salutation?: string };
 export function demoLegacyRecipients(recipient: string, contactId: string | null, role = ''): DemoRecipient[] {
   if (!recipient.trim()) return [];
   const person = DEMO_LETTER_CONTACTS.find(entry => entry.id === contactId && entry.name === recipient.trim());
   return person ? [{ key: `directory:${person.id}`, kind: 'directory', contactId: person.id, name: person.name, role: person.role }] : [{ key: 'manual:legacy', kind: 'manual', name: recipient.trim(), role }];
 }
-export function demoRecipientFromContact(person: DemoLetterContact): DemoRecipient { return { key: `directory:${person.id}`, kind: 'directory', contactId: person.id, name: person.name, role: person.role }; }
+export function demoDefaultSalutation(gender: 'female' | 'male' | 'unknown'): string { return gender === 'female' ? 'سرکار خانم' : gender === 'male' ? 'جناب آقای' : ''; }
+export function demoRecipientFromContact(person: DemoLetterContact): DemoRecipient { return { key: `directory:${person.id}`, kind: 'directory', contactId: person.id, name: person.name, role: person.role, salutation: demoDefaultSalutation(person.gender) }; }
 export function demoRecipientSummary(recipients: DemoRecipient[]): string { return recipients.map(item => item.name.trim()).join('، '); }
 export function demoRecipientsValid(recipients: DemoRecipient[], selection: DemoDirectorySelection): boolean {
   if (!Array.isArray(recipients) || !recipients.length || recipients.length > 100 || selection.recipientId !== null) return false;
   const keys = new Set<string>(), ids = new Set<string>();
   for (const recipient of recipients) {
-    if (!recipient || !recipient.key || keys.has(recipient.key) || typeof recipient.name !== 'string' || !recipient.name.trim() || recipient.name.length > 120 || typeof recipient.role !== 'string' || recipient.role.length > 120) return false;
+    if (!recipient || !recipient.key || keys.has(recipient.key) || typeof recipient.name !== 'string' || !recipient.name.trim() || recipient.name.length > 120 || typeof recipient.role !== 'string' || recipient.role.length > 120 || (recipient.salutation !== undefined && (typeof recipient.salutation !== 'string' || recipient.salutation.length > 60))) return false;
     keys.add(recipient.key);
     if (recipient.kind === 'directory') {
       const person = DEMO_LETTER_CONTACTS.find(contact => contact.id === recipient.contactId);
