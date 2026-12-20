@@ -14,7 +14,7 @@ import { AlignCenter, AlignJustify, AlignLeft, AlignRight, Bold, Italic, Underli
 
 const buttonStyle = 'inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-1 rounded-lg border border-slate-200 px-2 text-sm font-bold hover:bg-sky-50 disabled:opacity-40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-700';
 
-type RichProps = { recipients: DemoRecipient[]; fallbackSalutation: string; initialText: string; initialDocument?: JSONContent; pageLayout: DemoPageLayout; onPageLayoutChange: (layout: DemoPageLayout) => void; onChange: (plain: string, document: JSONContent) => void };
+type RichProps = { letterId: string | null; recipients: DemoRecipient[]; fallbackSalutation: string; initialText: string; initialDocument?: JSONContent; pageLayout: DemoPageLayout; onPageLayoutChange: (layout: DemoPageLayout) => void; onChange: (plain: string, document: JSONContent) => void };
 function ToolButton({ label, active, disabled, action, children }: { label: string; active?: boolean; disabled?: boolean; action: () => void; children: React.ReactNode }) {
   return <button type="button" title={label} aria-label={label} aria-pressed={active === undefined ? undefined : active} disabled={disabled} onMouseDown={event => event.preventDefault()} onClick={action} className={`${buttonStyle} ${active ? 'bg-sky-100 text-sky-900' : 'bg-white text-slate-700'}`}>{children}</button>;
 }
@@ -26,7 +26,7 @@ function ToolbarGroup({ title, children }: { title: string; children: React.Reac
     <div role="group" aria-label={`ابزار ${title}`} className="flex min-w-0 flex-wrap items-start gap-2 border-t border-slate-200 p-2">{children}</div>
   </details>;
 }
-function RichToolbar({ editor, pageLayout, onPageLayoutChange, pasteMode, setPasteMode, recipients, fallbackSalutation }: { recipients: DemoRecipient[]; fallbackSalutation: string; editor: Editor; pageLayout: DemoPageLayout; onPageLayoutChange: (layout: DemoPageLayout) => void; pasteMode: 'rich' | 'plain'; setPasteMode: (mode: 'rich' | 'plain') => void }) {
+function RichToolbar({ letterId, editor, pageLayout, onPageLayoutChange, pasteMode, setPasteMode, recipients, fallbackSalutation }: { letterId: string | null; recipients: DemoRecipient[]; fallbackSalutation: string; editor: Editor; pageLayout: DemoPageLayout; onPageLayoutChange: (layout: DemoPageLayout) => void; pasteMode: 'rich' | 'plain'; setPasteMode: (mode: 'rich' | 'plain') => void }) {
   const [selectedTab, setSelectedTab] = useState('home');
   const tabId = React.useId();
   const filesRef = useRef<HTMLDivElement>(null);
@@ -119,7 +119,7 @@ function RichToolbar({ editor, pageLayout, onPageLayoutChange, pasteMode, setPas
     <label className="flex min-h-[44px] items-center gap-1 rounded-lg border bg-white px-2 text-xs font-bold">چسباندن<select aria-label="شیوه چسباندن متن" value={pasteMode} className="min-h-[40px] bg-white" onChange={event => setPasteMode(event.currentTarget.value === 'plain' ? 'plain' : 'rich')}><option value="rich">قالب پشتیبانی‌شده</option><option value="plain">فقط متن</option></select></label>
     <LetterSearchDemo editor={editor} />
     <LetterPlainTextDemo editor={editor} />
-    <LetterWordExportDemo editor={editor} pageLayout={pageLayout} />
+    <LetterWordExportDemo editor={editor} pageLayout={pageLayout} letterId={letterId} />
       </div></div>
     {inTable && <div role="tabpanel" id={`${tabId}-table-panel`} aria-labelledby={`${tabId}-table`} hidden={activeTab !== 'table'}><div role="group" aria-label="ابزار سریع جدول جاری" className="flex min-w-0 flex-wrap items-center gap-1 rounded-lg border border-teal-200 bg-teal-50 p-2">
       <span className="px-1 text-xs font-bold text-teal-900">جدول جاری</span>
@@ -142,12 +142,12 @@ function LetterTextStatistics({ editor }: { editor: Editor }) {
     <span>شمارش واژه تقریبی است؛ نویسه‌ها بر پایه کد یونیکد، شامل فاصله و شکست خط‌اند. تصاویر شمرده نمی‌شوند.</span>
   </div>;
 }
-export function LetterRichTextEditor({ recipients, fallbackSalutation, initialText, initialDocument, pageLayout, onPageLayoutChange, onChange }: RichProps) {
+export function LetterRichTextEditor({ letterId, recipients, fallbackSalutation, initialText, initialDocument, pageLayout, onPageLayoutChange, onChange }: RichProps) {
   const [pasteMode, setPasteModeState] = useState<'rich' | 'plain'>('rich');
   const pasteModeRef = useRef<'rich' | 'plain'>('rich'); const inPlainPaste = useRef(false);
   const setPasteMode = (mode: 'rich' | 'plain') => { pasteModeRef.current = mode; setPasteModeState(mode); };
   const editor = useEditor({ extensions: demoLetterExtensions, content: initialDocument ?? demoLetterDocumentFromText(initialText), shouldRerenderOnTransaction: true, editorProps: { handlePaste: (view, event) => { if (pasteModeRef.current !== 'plain' || inPlainPaste.current) return false; const data = event.clipboardData; if (!data) return true; const text = data.getData('text/plain'); if (!text) return true; try { inPlainPaste.current = true; view.pasteText(text); } finally { inPlainPaste.current = false; } return true; }, attributes: { dir: 'rtl', role: 'textbox', 'aria-label': 'متن پیش‌نویس فرضی', 'aria-multiline': 'true', class: 'letter-rich-content min-h-[180px] p-4 outline-none focus-visible:ring-2 focus-visible:ring-sky-600' } }, onUpdate: ({ editor: instance }) => onChange(instance.getText({ blockSeparator: '\n' }), instance.getJSON()) });
-  return <div className="overflow-hidden rounded-xl border border-slate-300 bg-white">{editor && <RichToolbar recipients={recipients} fallbackSalutation={fallbackSalutation} editor={editor} pageLayout={pageLayout} onPageLayoutChange={onPageLayoutChange} pasteMode={pasteMode} setPasteMode={setPasteMode} />}<EditorContent editor={editor} />{editor && <LetterTextStatistics editor={editor} />}</div>;
+  return <div className="overflow-hidden rounded-xl border border-slate-300 bg-white">{editor && <RichToolbar letterId={letterId} recipients={recipients} fallbackSalutation={fallbackSalutation} editor={editor} pageLayout={pageLayout} onPageLayoutChange={onPageLayoutChange} pasteMode={pasteMode} setPasteMode={setPasteMode} />}<EditorContent editor={editor} />{editor && <LetterTextStatistics editor={editor} />}</div>;
 }
 export function LetterRichTextView({ document }: { document: JSONContent }) {
   const editor = useEditor({ extensions: demoLetterExtensions, content: document, editable: false, editorProps: { attributes: { dir: 'rtl', class: 'letter-rich-content leading-7 text-slate-700' } } });

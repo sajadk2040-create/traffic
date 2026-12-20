@@ -1,3 +1,4 @@
+import { demoLetterIdentifier } from '../sim/letterIdentifierDemo';
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model';
 import { TableMap } from '@tiptap/pm/tables';
 import { AlignmentType, BorderStyle, Document, Footer, Header, HeadingLevel, ImageRun, LevelFormat, LevelSuffix, LineRuleType, PageNumber, PageOrientation, Packer, Paragraph, Table, TableCell, TableRow, TextRun, VerticalAlignTable, WidthType, type IRunOptions, type ISpacingProperties, type NumberingDefinition } from 'docx';
@@ -188,7 +189,7 @@ function fallbackListPrefix(list: ProseMirrorNode, index: number): string {
   return `${index}. `;
 }
 /** Local, deliberately partial conversion. Unsupported lists/tables are reported. */
-export function createDemoWordDocument(doc: ProseMirrorNode, pageLayout?: unknown): { document: Document; warnings: string[] } {
+export function createDemoWordDocument(doc: ProseMirrorNode, pageLayout?: unknown, identifier?: { id: string; preparedAt: string }): { document: Document; warnings: string[] } {
   const layout = normalizeDemoPageLayout(pageLayout);
   const warnings = new Set<string>([layout.showPageNumber ? DEMO_WORD_PAGE_FIELD_WARNING : DEMO_WORD_BASE_WARNING]);
   const paragraphs: (Paragraph | Table)[] = [];
@@ -283,6 +284,20 @@ export function createDemoWordDocument(doc: ProseMirrorNode, pageLayout?: unknow
   doc.forEach(node => visit(node));
   if (exportedImages < totalImages) warnings.add('برخی تصاویر در فایل Word وارد نمی‌شوند.');
   if (!paragraphs.length) paragraphs.push(new Paragraph(''));
+  if (identifier) {
+    const id = demoLetterIdentifier(identifier.id);
+    const time = new Date(identifier.preparedAt);
+    if (id && Number.isFinite(time.getTime())) {
+      paragraphs.push(new Paragraph({ bidirectional: true, spacing: { before: 240 }, children: [
+        new TextRun({ text: `شناسه نامه فرضی: ${id}`, rightToLeft: true }),
+        new TextRun({ text: ' · پیش‌نویس آزمایشی، فاقد امضای معتبر', rightToLeft: true }),
+        new TextRun({ text: ' · زمان تهیه فایل (UTC): ', rightToLeft: true }),
+        new TextRun({ text: time.toISOString(), rightToLeft: false }),
+      ] }));
+      warnings.add('شناسه فرضی فقط نامه جاری نمونه را مشخص می‌کند؛ زمان درج‌شده زمان تهیه فایل است نه چاپ، و متن چاپ‌شده ممکن است بعداً تغییر کند.');
+    } else warnings.add('شناسه یا زمان تهیه معتبر نبود؛ شناسه در خروجی درج نشد.');
+  }
+
   const mmToTwips = (mm: number) => Math.round(mm * 1440 / 25.4);
   const paper = layout.size === 'A5' ? { width: 148, height: 210 } : { width: 210, height: 297 };
   const lineParagraph = (text: string) => {
@@ -303,7 +318,7 @@ export function createDemoWordDocument(doc: ProseMirrorNode, pageLayout?: unknow
     } } }, headers, footers, children: paragraphs,
   }] }), warnings: [...warnings] };
 }
-export async function makeDemoWordBlob(doc: ProseMirrorNode, pageLayout?: unknown): Promise<{ blob: Blob; warnings: string[] }> {
-  const { document, warnings } = createDemoWordDocument(doc, pageLayout);
+export async function makeDemoWordBlob(doc: ProseMirrorNode, pageLayout?: unknown, identifier?: { id: string; preparedAt: string }): Promise<{ blob: Blob; warnings: string[] }> {
+  const { document, warnings } = createDemoWordDocument(doc, pageLayout, identifier);
   return { blob: await Packer.toBlob(document), warnings };
 }

@@ -607,6 +607,7 @@ import { EditorState, TextSelection } from '${path.join(ROOT, 'node_modules/@tip
 import { sinkListItem, liftListItem } from '${path.join(ROOT, 'node_modules/@tiptap/pm/schema-list/index.ts')}';
 import { history, undo, redo, closeHistory } from '${path.join(ROOT, 'node_modules/@tiptap/pm/history/index.ts')}';
 import { addRowAfter, addColumnAfter, deleteRow, CellSelection, setCellAttr, toggleHeader, mergeCells } from '${path.join(ROOT, 'node_modules/@tiptap/pm/tables/index.ts')}';
+import { demoLetterIdentifier } from '${path.join(ROOT, 'src/sim/letterIdentifierDemo.ts')}';
 import { DEMO_REFERENCE_DOCUMENTS, detectDemoReferences, searchDemoReferences, validDemoReferenceIds } from '${path.join(ROOT, 'src/sim/letterReferencesDemo.ts')}';
 import { demoLegacyRecipients, demoRecipientFromContact, demoDefaultSalutation, demoRecipientAddressParagraphs, demoRecipientSummary, demoRecipientsValid, moveDemoRecipientKeys } from '${path.join(ROOT, 'src/sim/letterRecipientsDemo.ts')}';
 import { DEMO_LETTER_CONTACTS, DEMO_CC_MAX, demoLetterContactSearch, appendDemoCopyRecipient, normalizeDemoPins, moveDemoPin, previewDemoPinMove, demoDirectorySelectionValid, emptyDemoDirectorySelection } from '${path.join(ROOT, 'src/sim/letterDirectoryDemo.ts')}';
@@ -1916,6 +1917,21 @@ function memStore() {
     ...listDoc.toJSON().content, ...tableDocument.content, ...imageDocument.content,
   ] });
   wordSample.check();
+  assert.equal(demoLetterIdentifier('۱۲۳۴۵۷'), '۱۲۳۴۵۷');
+  assert.equal(demoLetterIdentifier('123457'), '123457');
+  assert.equal(demoLetterIdentifier('۱۲۳/۴'), null);
+  assert.equal(demoLetterIdentifier('<bad>'), null);
+  assert.equal(demoLetterIdentifier('1'.repeat(33)), null);
+  assert.equal(filterInboxDemo(inboxDemoItems, { kind: 'all', status: 'all', query: '123457' })[0].id, 'letter-draft');
+  const idWord = await makeDemoWordBlob(wordSample, undefined, { id: '۱۲۳۴۵۷', preparedAt: '2026-12-15T12:34:00.000Z' });
+  const idZip = unzipSync(new Uint8Array(await idWord.blob.arrayBuffer()));
+  const idXml = strFromU8(idZip['word/document.xml']);
+  assert.ok(idXml.includes('شناسه نامه فرضی: ۱۲۳۴۵۷') && idXml.includes('فاقد امضای معتبر') && idXml.includes('2026-12-15T12:34:00.000Z'));
+  assert.ok(idXml.indexOf('شناسه نامه فرضی: ۱۲۳۴۵۷') > idXml.indexOf('نامه &lt;آزمایشی&gt;'));
+  assert.ok(idWord.warnings.some(w => w.includes('زمان تهیه فایل') && w.includes('نه چاپ')));
+  const invalidIdWord = await makeDemoWordBlob(wordSample, undefined, { id: '<invalid>', preparedAt: 'invalid' });
+  const invalidIdXml = strFromU8(unzipSync(new Uint8Array(await invalidIdWord.blob.arrayBuffer()))['word/document.xml']);
+  assert.ok(!invalidIdXml.includes('شناسه نامه فرضی:') && invalidIdWord.warnings.some(w => w.includes('شناسه یا زمان')));
   const wordPrepared = await makeDemoWordBlob(wordSample);
   assert.ok(wordPrepared.blob.size > 0);
   assert.ok(wordPrepared.warnings.includes(DEMO_WORD_BASE_WARNING));
