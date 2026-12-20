@@ -2,6 +2,7 @@ import React, { useRef, useState } from 'react';
 import { EditorContent, useEditor, type Editor } from '@tiptap/react';
 import { LetterSearchDemo } from './LetterSearchDemo';
 import { LetterPlainTextDemo } from './LetterPlainTextDemo';
+import { LetterWordExportDemo } from './LetterWordExportDemo';
 import { demoDocumentText, demoSelectedText, demoTextStats } from './letterEditorStats';
 import { LetterImageInsertDemo } from './LetterImageInsertDemo';
 import { demoLetterExtensions, demoLetterDocumentFromText, DEMO_SYMBOLS, DEMO_LINE_HEIGHTS, DEMO_PARAGRAPH_SPACING, setDemoBlockAttribute, setDemoBlockStyle, getDemoBlockStyle, getDemoCellAttribute, setDemoCellAttribute, type DemoBlockAttribute } from './letterEditorSchema';
@@ -51,6 +52,7 @@ function RichToolbar({ editor, pasteMode, setPasteMode }: { editor: Editor; past
     <LetterSearchDemo editor={editor} />
     <LetterImageInsertDemo editor={editor} />
     <LetterPlainTextDemo editor={editor} />
+    <LetterWordExportDemo editor={editor} />
     <details className="rounded-lg border border-slate-200 bg-white p-1"><summary className="flex min-h-[44px] cursor-pointer items-center gap-1 px-2 text-sm font-bold text-slate-700"><Table2 size={17} aria-hidden="true" />جدول</summary><div role="group" aria-label="عملیات جدول" className="flex max-w-xl flex-wrap gap-1 border-t pt-2">
       <ToolButton label="درج جدول سه در سه" disabled={editor.isActive('table')} action={() => { editor.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run(); }}>درج جدول ۳×۳</ToolButton>
       <ToolButton label="افزودن ردیف پیش از ردیف جاری" disabled={!editor.isActive('table')} action={() => { editor.chain().focus().addRowBefore().run(); }}>ردیف قبل</ToolButton>

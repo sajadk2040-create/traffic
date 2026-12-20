@@ -598,6 +598,8 @@ import { findDemoLetterMatches, replaceDemoLetterMatches, normalizeDemoSearch, n
 import { demoTextStats, demoDocumentText, demoSelectedText } from '${path.join(ROOT, 'src/components/letterEditorStats.ts')}';
 import { demoSearchHighlightPlugin, demoSearchHighlightKey } from '${path.join(ROOT, 'src/components/letterEditorSearchHighlight.ts')}';
 import { decodeDemoPlainText, exportDemoPlainText, DEMO_TEXT_FILE_MAX_BYTES, DEMO_TEXT_FILE_MAX_LINES } from '${path.join(ROOT, 'src/components/letterPlainTextDemo.ts')}';
+import { makeDemoWordBlob, createDemoWordDocument, DEMO_WORD_BASE_WARNING } from '${path.join(ROOT, 'src/components/letterWordExportDemo.ts')}';
+import { unzipSync, strFromU8 } from '${path.join(ROOT, 'node_modules/fflate/esm/index.mjs')}';
 import { demoLetterSchema, demoLetterDocumentFromText, setDemoBlockAttribute, setDemoBlockStyle, getDemoBlockStyle, getDemoCellAttribute, setDemoCellAttribute, DEMO_SYMBOLS } from '${path.join(ROOT, 'src/components/letterEditorSchema.ts')}';
 import { EditorState, TextSelection } from '${path.join(ROOT, 'node_modules/@tiptap/pm/state/index.ts')}';
 import { sinkListItem, liftListItem } from '${path.join(ROOT, 'node_modules/@tiptap/pm/schema-list/index.ts')}';
@@ -1739,6 +1741,41 @@ function memStore() {
     { type: 'tableRow', content: [tableCell('tableCell', 'کالا'), tableCell('tableCell', '۲')] },
   ] }, { type: 'paragraph' }] };
   const checkedDoc = letterSchema.nodeFromJSON(tableDocument); checkedDoc.check();
+  const wordSample = letterSchema.nodeFromJSON({ type: 'doc', content: [
+    { type: 'heading', attrs: { level: 2, demoDirection: 'rtl', textAlign: 'right', demoLineHeight: '1.5' }, content: [{ type: 'text', text: 'نامه <آزمایشی> &', marks: [{ type: 'bold' }, { type: 'textStyle', attrs: { color: '#b91c1c', fontSize: '16px', fontFamily: 'Tahoma' } }] }] },
+    { type: 'paragraph', content: [{ type: 'text', text: 'رنگ', marks: [{ type: 'highlight', attrs: { color: '#fef08a' } }] }, { type: 'hardBreak' }, { type: 'text', text: 'دوم' }] },
+    ...listDoc.toJSON().content, ...tableDocument.content, ...imageDocument.content,
+  ] });
+  wordSample.check();
+  const wordPrepared = await makeDemoWordBlob(wordSample);
+  assert.ok(wordPrepared.blob.size > 0);
+  assert.ok(wordPrepared.warnings.includes(DEMO_WORD_BASE_WARNING));
+  assert.ok(wordPrepared.warnings.some(w => w.includes('تصاویر')));
+  assert.ok(wordPrepared.warnings.some(w => w.includes('جدول')));
+  assert.ok(wordPrepared.warnings.some(w => w.includes('فهرست')));
+  assert.ok(wordPrepared.warnings.some(w => w.includes('برجسته')));
+  assert.ok(wordPrepared.warnings.some(w => w.includes('فاصله خطوط')));
+  const wordZip = unzipSync(new Uint8Array(await wordPrepared.blob.arrayBuffer()));
+  assert.ok(wordZip['[Content_Types].xml']); assert.ok(wordZip['word/document.xml']);
+  const wordXml = strFromU8(wordZip['word/document.xml']);
+  assert.ok(wordXml.includes('نامه &lt;آزمایشی&gt; &amp;'));
+  assert.ok(wordXml.includes('w:bidi')); assert.ok(wordXml.includes('w:bCs'));
+  assert.ok(wordXml.includes('b91c1c')); assert.ok(wordXml.includes('Tahoma'));
+  assert.ok(wordXml.includes('عنوان')); assert.ok(wordXml.includes('کالا'));
+  assert.ok(wordXml.includes('یک')); assert.ok(wordXml.includes('دو'));
+  assert.ok(wordXml.includes('w:br')); assert.ok(!wordXml.includes('data:image'));
+  assert.ok(!Object.keys(wordZip).some(name => name.startsWith('word/media/')));
+  const wordWithoutImages = createDemoWordDocument(letterSchema.nodeFromJSON(demoLetterDocumentFromText('متن')));
+  assert.equal(wordWithoutImages.warnings.some(w => w.includes('تصاویر')), false);
+  const invalidXmlDoc = letterSchema.nodeFromJSON(demoLetterDocumentFromText('الف' + String.fromCodePoint(1) + 'ب'));
+  const invalidXmlWord = await makeDemoWordBlob(invalidXmlDoc);
+  assert.ok(invalidXmlWord.warnings.some(w => w.includes('XML')));
+  const invalidXmlZip = unzipSync(new Uint8Array(await invalidXmlWord.blob.arrayBuffer()));
+  const cleanedWordXml = strFromU8(invalidXmlZip['word/document.xml']);
+  assert.ok(cleanedWordXml.includes('الفب'));
+  assert.ok(!cleanedWordXml.includes(String.fromCodePoint(1)));
+
+
   const tablePlainText = exportDemoPlainText(checkedDoc);
   assert.ok(tablePlainText.includes('عنوان')); assert.ok(tablePlainText.includes('کالا'));
   assert.ok(!tablePlainText.includes('<table'));
