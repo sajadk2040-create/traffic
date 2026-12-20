@@ -1,5 +1,6 @@
 import { LetterSenderPreview } from './LetterSenderPreview';
-import { demoCopyHasHeading, DEMO_LETTER_TEMPLATE } from '../sim/letterTemplateDemo';
+import { DEMO_LETTER_TEMPLATE } from '../sim/letterTemplateDemo';
+import { LetterCopyPreview } from './LetterCopyPreview';
 import React from 'react';
 import type { DemoRecipient } from '../sim/letterRecipientsDemo';
 import type { DemoLetterStructure } from '../sim/letterStructureDemo';
@@ -22,6 +23,6 @@ export function LetterStructurePreview({ sender, value, cc, registrationNumber, 
     <div className="mt-3 min-w-0" style={{ fontFamily: `"${DEMO_LETTER_TEMPLATE.font}", Tahoma, sans-serif`, fontSize: `${DEMO_LETTER_TEMPLATE.bodyPt}pt` }}>{children}</div>
     <LetterSenderPreview value={sender} />
     <div className="mt-6 text-left text-sm leading-7"><p>{value.signerName || 'امضاکننده نمایشی تعیین نشده'}</p>{value.signerRole && <p>{value.signerRole}</p>}<p className="text-xs text-slate-500">بدون تصویر یا امضای واقعی</p></div>
-    {cc && <div className="mt-5 whitespace-pre-wrap break-words leading-6" style={{ fontFamily: `"${DEMO_LETTER_TEMPLATE.font}", Tahoma, sans-serif`, fontSize: `${DEMO_LETTER_TEMPLATE.copyPt}pt` }}>{!demoCopyHasHeading(cc) && <span className="block">رونوشت:</span>}{cc}</div>}
+    <LetterCopyPreview value={cc} />
   </section>;
 }

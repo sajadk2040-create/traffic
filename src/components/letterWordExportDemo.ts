@@ -1,4 +1,4 @@
-import { DEMO_FONT_NOTICE, DEMO_LETTER_TEMPLATE } from '../sim/letterTemplateDemo';
+import { DEMO_FONT_NOTICE, DEMO_LETTER_TEMPLATE, demoCopyDisplayParts } from '../sim/letterTemplateDemo';
 import { demoLetterIdentifier } from '../sim/letterIdentifierDemo';
 import { demoSenderDisplay } from '../sim/letterSenderDemo';
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model';
@@ -299,10 +299,7 @@ export function createDemoWordDocument(doc: ProseMirrorNode, pageLayout?: unknow
   if (cc.trim()) {
     // Preserve manually written copy lines, including unusual or repeated headings.
     // Only split an initial heading to give it its own paragraph; do not edit the source.
-    const copyText = safeXmlText(cc, warnings).replace(/\r\n?/g, '\n');
-    const existingHeading = copyText.match(/^\s*(رونوشت\s*[:：])/u);
-    const headingText = existingHeading ? existingHeading[1] : 'رونوشت:';
-    const rest = existingHeading ? copyText.slice(existingHeading[0].length).replace(/^[ \t]*\n?/, '') : copyText;
+    const { heading: headingText, content: rest } = demoCopyDisplayParts(safeXmlText(cc, warnings)) ?? { heading: 'رونوشت:', content: '' };
     const paragraph = (text: string, first = false) => new Paragraph({
       bidirectional: true, alignment: AlignmentType.RIGHT,
       spacing: { before: first ? 240 : 0, after: 0 },
