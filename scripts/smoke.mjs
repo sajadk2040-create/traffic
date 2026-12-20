@@ -607,6 +607,7 @@ import { EditorState, TextSelection } from '${path.join(ROOT, 'node_modules/@tip
 import { sinkListItem, liftListItem } from '${path.join(ROOT, 'node_modules/@tiptap/pm/schema-list/index.ts')}';
 import { history, undo, redo, closeHistory } from '${path.join(ROOT, 'node_modules/@tiptap/pm/history/index.ts')}';
 import { addRowAfter, addColumnAfter, deleteRow, CellSelection, setCellAttr, toggleHeader, mergeCells } from '${path.join(ROOT, 'node_modules/@tiptap/pm/tables/index.ts')}';
+import { DEMO_LETTER_CONTACTS, DEMO_CC_MAX, demoLetterContactSearch, appendDemoCopyRecipient } from '${path.join(ROOT, 'src/sim/letterDirectoryDemo.ts')}';
 import { normalizeDemoLetterStructure } from '${path.join(ROOT, 'src/sim/letterStructureDemo.ts')}';
 import { inboxDemoItems, filterInboxDemo, inboxDemoDate, inboxDemoDateError, editInboxDemoDraft, editSignedInboxDemo, resignInboxDemo, DEMO_SIGNER_ID, inboxDemoIndicators, inboxDemoCanOpenAttachments, inboxDemoImageZoom } from '${path.join(ROOT, 'src/sim/unifiedInboxDemo.ts')}';
 import { searchDemoDirectory } from '${path.join(ROOT, 'src/sim/workflowDirectoryDemo.ts')}';
@@ -1501,6 +1502,16 @@ function memStore() {
   const draftLetter = inboxDemoItems.find(i => i.id === 'letter-draft');
   const imageLetter = inboxDemoItems.find(i => i.id === 'letter-image');
   assert.equal(editInboxDemoDraft(signedLetter, fakeEdit), signedLetter);
+  assert.equal(demoLetterContactSearch('').length, DEMO_LETTER_CONTACTS.length);
+  assert.equal(demoLetterContactSearch('مدير واحد').length, 1);
+  assert.equal(demoLetterContactSearch('نام ناموجود').length, 0);
+  const ccAddition = appendDemoCopyRecipient('رونوشت دستی', DEMO_LETTER_CONTACTS[0], 'جهت اطلاع');
+  assert.equal(ccAddition.status, 'added');
+  assert.ok(ccAddition.value.startsWith('رونوشت دستی' + String.fromCharCode(10)) && ccAddition.value.includes('جهت اطلاع'));
+  assert.equal(appendDemoCopyRecipient(ccAddition.value, DEMO_LETTER_CONTACTS[0], 'جهت اطلاع').status, 'duplicate');
+  assert.equal(appendDemoCopyRecipient(ccAddition.value, DEMO_LETTER_CONTACTS[0], 'جهت اقدام').status, 'added');
+  const fullCc = 'الف'.repeat(DEMO_CC_MAX);
+  assert.deepEqual(appendDemoCopyRecipient(fullCc, DEMO_LETTER_CONTACTS[0], ''), { value: fullCc, status: 'full' });
   const structure = normalizeDemoLetterStructure({ enabled: true, organization: 'سازمان فرضی', motto: 'شعار فرضی', salutation: 'سرکار خانم', recipientRole: 'مدیر نمونه', signerName: 'امضاکننده نمایشی', signerRole: 'سمت فرضی' });
   assert.equal(normalizeDemoLetterStructure({ enabled: 'true', organization: 'الف'.repeat(130), motto: null }).enabled, false);
   assert.equal(normalizeDemoLetterStructure({ organization: 'الف'.repeat(130) }).organization.length, 120);
