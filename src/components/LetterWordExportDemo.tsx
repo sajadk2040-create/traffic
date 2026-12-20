@@ -32,7 +32,7 @@ export function LetterWordExportDemo({ editor }: { editor: Editor }) {
     finally { if (url) window.setTimeout(() => URL.revokeObjectURL(url), 60_000); }
   };
   return <details className="rounded-lg border border-slate-200 bg-white p-1"><summary className="flex min-h-[44px] cursor-pointer items-center gap-1 px-2 text-sm font-bold text-slate-700"><FileDown size={17} aria-hidden="true" />خروجی Word آزمایشی</summary><div className="max-w-xl space-y-2 border-t p-2 text-sm">
-    <p className="text-xs leading-6 text-slate-600">فایل DOCX به‌صورت محلی ساخته می‌شود و به سرور ارسال نمی‌شود. متن و برخی قالب‌های پایه منتقل می‌شوند؛ این تبدیل کامل نیست و باید در Word بررسی شود. ورود Word و خروجی PDF هنوز فراهم نیست.</p>
+    <p className="text-xs leading-6 text-slate-600">فایل DOCX به‌صورت محلی ساخته می‌شود و به سرور ارسال نمی‌شود. متن، برخی قالب‌های پایه و فهرست‌های ساده پشتیبانی‌شده منتقل می‌شوند؛ این تبدیل کامل نیست و باید در Word بررسی شود. ورود Word و خروجی PDF هنوز فراهم نیست.</p>
     <div className="flex flex-wrap gap-2"><button type="button" className={control} disabled={busy} onClick={() => { void prepare(); }}>آماده‌سازی و بررسی محدودیت‌ها</button><button type="button" className={control} disabled={busy || !prepared || stale} onClick={download}>دریافت Word آزمایشی</button></div>
     {busy && <p role="status">در حال آماده‌سازی…</p>}{stale && <p role="status" className="font-bold text-amber-800">متن تغییر کرده است؛ برای دریافت، فایل را دوباره آماده کنید.</p>}
     {prepared && !stale && <div><p className="font-bold">محدودیت‌های خروجی:</p><ul className="list-disc space-y-1 pr-5 text-xs leading-6 text-amber-900">{prepared.warnings.map(warning => <li key={warning}>{warning}</li>)}</ul></div>}

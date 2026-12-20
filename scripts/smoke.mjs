@@ -1766,8 +1766,40 @@ function memStore() {
   assert.ok(wordXml.includes('w:tblHeader'));
   assert.ok(!wordPrepared.warnings.some(w => w.includes('جدول پیچیده')));
   assert.ok(wordXml.includes('یک')); assert.ok(wordXml.includes('دو'));
+  assert.ok(wordXml.includes('w:numPr'));
+  const wordNumbering = strFromU8(wordZip['word/numbering.xml']);
+  assert.ok(wordNumbering.includes('w:val="bullet"'));
   assert.ok(wordXml.includes('w:br')); assert.ok(!wordXml.includes('data:image'));
   assert.ok(!Object.keys(wordZip).some(name => name.startsWith('word/media/')));
+  const listItem = text => ({ type: 'listItem', content: [{ type: 'paragraph', content: [{ type: 'text', text, marks: [{ type: 'bold' }] }] }] });
+  const wordListsDoc = letterSchema.nodeFromJSON({ type: 'doc', content: [
+    { type: 'orderedList', attrs: { start: 7, demoListStyle: 'decimal' }, content: [listItem('اول'), listItem('دوم')] },
+    { type: 'orderedList', attrs: { start: 1, demoListStyle: 'lower-alpha' }, content: [listItem('سوم')] },
+    { type: 'bulletList', attrs: { demoListStyle: 'circle' }, content: [listItem('چهارم')] },
+    { type: 'orderedList', attrs: { start: 2, demoListStyle: 'persian' }, content: [listItem('فارسی')] },
+  ] }); wordListsDoc.check();
+  const wordLists = await makeDemoWordBlob(wordListsDoc);
+  const listZip = unzipSync(new Uint8Array(await wordLists.blob.arrayBuffer()));
+  const listXml = strFromU8(listZip['word/document.xml']);
+  const numberingXml = strFromU8(listZip['word/numbering.xml']);
+  const numIds = Array.from(listXml.matchAll(new RegExp('<w:numId w:val="([0-9]+)"', 'g')), match => match[1]);
+  assert.equal(numIds.length, 4);
+  assert.equal(numIds[0], numIds[1]); assert.notEqual(numIds[1], numIds[2]); assert.notEqual(numIds[2], numIds[3]);
+  assert.ok(numberingXml.includes('w:val="decimal"'));
+  assert.ok(numberingXml.includes('w:val="lowerLetter"'));
+  assert.ok(numberingXml.includes('w:val="7"'));
+  assert.ok(numberingXml.includes('○'));
+  assert.ok(listXml.includes('۲. '));
+  assert.ok(wordLists.warnings.some(w => w.includes('شماره‌گذاری فارسی')));
+  assert.ok(listXml.includes('w:bCs'));
+  const complexList = letterSchema.nodeFromJSON({ type: 'doc', content: [{ type: 'bulletList', content: [
+    { type: 'listItem', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'والد' }] }, { type: 'orderedList', attrs: { start: 3 }, content: [listItem('فرزند')] }] },
+  ] }] }); complexList.check();
+  const complexWord = await makeDemoWordBlob(complexList);
+  const complexListXml = strFromU8(unzipSync(new Uint8Array(await complexWord.blob.arrayBuffer()))['word/document.xml']);
+  assert.ok(complexWord.warnings.some(w => w.includes('فهرست پیچیده')));
+  assert.ok(complexListXml.includes('والد') && complexListXml.includes('فرزند'));
+
   const wordWithoutImages = createDemoWordDocument(letterSchema.nodeFromJSON(demoLetterDocumentFromText('متن')));
   assert.equal(wordWithoutImages.warnings.some(w => w.includes('تصاویر')), false);
   const styledWordTable = letterSchema.nodeFromJSON({ type: 'doc', content: [{ type: 'table', content: [

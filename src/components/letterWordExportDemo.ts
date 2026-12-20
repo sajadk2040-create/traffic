@@ -1,5 +1,5 @@
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model';
-import { AlignmentType, BorderStyle, Document, HeadingLevel, Packer, Paragraph, Table, TableCell, TableRow, TextRun, VerticalAlignTable, WidthType, type IRunOptions } from 'docx';
+import { AlignmentType, BorderStyle, Document, HeadingLevel, LevelFormat, LevelSuffix, Packer, Paragraph, Table, TableCell, TableRow, TextRun, VerticalAlignTable, WidthType, type IRunOptions, type NumberingDefinition } from 'docx';
 import { DEMO_CELL_BACKGROUNDS } from './letterEditorSchema';
 
 const heading = { 1: HeadingLevel.HEADING_1, 2: HeadingLevel.HEADING_2, 3: HeadingLevel.HEADING_3 } as const;
@@ -50,12 +50,12 @@ function runsFor(block: ProseMirrorNode, warnings: Set<string>, prefix = '', hea
   });
   return runs;
 }
-function paragraphFor(block: ProseMirrorNode, warnings: Set<string>, prefix = '', header = false): Paragraph {
+function paragraphFor(block: ProseMirrorNode, warnings: Set<string>, prefix = '', header = false, numbering?: { reference: string; level: number }): Paragraph {
   if (block.attrs.demoLineHeight || block.attrs.demoSpaceBefore || block.attrs.demoSpaceAfter) warnings.add('فاصله خطوط و فاصله پیش و پس بند حفظ نمی‌شوند.');
   const level = block.type.name === 'heading' && [1, 2, 3].includes(block.attrs.level) ? heading[block.attrs.level as 1 | 2 | 3] : undefined;
   if (block.type.name === 'heading' && !level) warnings.add('بعضی سبک‌های عنوان به متن عادی تبدیل می‌شوند.');
   const alignment = alignments[block.attrs.textAlign as keyof typeof alignments];
-  return new Paragraph({ children: runsFor(block, warnings, prefix, header), heading: level, bidirectional: block.attrs.demoDirection !== 'ltr', alignment });
+  return new Paragraph({ children: runsFor(block, warnings, prefix, header), heading: level, numbering, bidirectional: block.attrs.demoDirection !== 'ltr', alignment });
 }
 const borderSizes = { thin: 6, medium: 12, thick: 18 } as const;
 const cellVertical = { top: VerticalAlignTable.TOP, middle: VerticalAlignTable.CENTER, bottom: VerticalAlignTable.BOTTOM } as const;
@@ -98,20 +98,61 @@ function makeSimpleTable(table: ProseMirrorNode, warnings: Set<string>): Table {
   });
   return new Table({ rows, visuallyRightToLeft: true, width: { size: 100, type: WidthType.PERCENTAGE } });
 }
+const bulletSymbols = { disc: '•', circle: '○', square: '▪' } as const;
+/** Restrict automatic numbering to flat items and styles we can represent honestly. */
+function simpleListStyle(list: ProseMirrorNode): { format: typeof LevelFormat.BULLET | typeof LevelFormat.DECIMAL | typeof LevelFormat.LOWER_LETTER; text: string; start: number } | null {
+  if (!list.childCount) return null;
+  let simple = true;
+  list.forEach(item => { if (item.type.name !== 'listItem' || item.childCount !== 1 || item.child(0).type.name !== 'paragraph') simple = false; });
+  if (!simple) return null;
+  if (list.type.name === 'bulletList') {
+    const style = list.attrs.demoListStyle ?? 'disc';
+    return ownKey(bulletSymbols, style) ? { format: LevelFormat.BULLET, text: bulletSymbols[style as keyof typeof bulletSymbols], start: 1 } : null;
+  }
+  const start = list.attrs.start ?? 1;
+  if (!Number.isSafeInteger(start) || start < 0 || start > 2147483647) return null;
+  const style = list.attrs.demoListStyle ?? (list.attrs.type === 'a' ? 'lower-alpha' : list.attrs.type === null || list.attrs.type === '1' ? 'decimal' : null);
+  if (style === 'decimal') return { format: LevelFormat.DECIMAL, text: '%1.', start };
+  if (style === 'lower-alpha') return { format: LevelFormat.LOWER_LETTER, text: '%1.', start };
+  return null;
+}
+function fallbackListPrefix(list: ProseMirrorNode, index: number): string {
+  if (list.type.name === 'bulletList') {
+    const style = list.attrs.demoListStyle;
+    return `${ownKey(bulletSymbols, style) ? bulletSymbols[style as keyof typeof bulletSymbols] : '•'} `;
+  }
+  if (list.attrs.demoListStyle === 'persian') return `${new Intl.NumberFormat('fa-IR', { useGrouping: false }).format(index)}. `;
+  if ((list.attrs.demoListStyle === 'lower-alpha' || (!list.attrs.demoListStyle && list.attrs.type === 'a')) && index > 0 && index <= 2147483647) {
+    let value = index, result = '';
+    while (value > 0) { value--; result = String.fromCharCode(97 + value % 26) + result; value = Math.floor(value / 26); }
+    return `${result}. `;
+  }
+
+  return `${index}. `;
+}
 /** Local, deliberately partial conversion. Unsupported lists/tables are reported. */
 export function createDemoWordDocument(doc: ProseMirrorNode): { document: Document; warnings: string[] } {
   const warnings = new Set<string>([DEMO_WORD_BASE_WARNING]);
   const paragraphs: (Paragraph | Table)[] = [];
+  const numbering: NumberingDefinition[] = [];
   doc.descendants(node => { if (node.type.name === 'image') warnings.add('تصاویر در فایل Word وارد نمی‌شوند.'); });
   const visit = (node: ProseMirrorNode, prefix = '') => {
     if (node.type.name === 'paragraph' || node.type.name === 'heading') { paragraphs.push(paragraphFor(node, warnings, prefix)); return; }
     if (node.type.name === 'image') return;
     if (node.type.name === 'bulletList' || node.type.name === 'orderedList') {
-      warnings.add('فهرست‌ها به بندهای متنی تبدیل می‌شوند و شماره‌گذاری خودکار و سطح‌بندی دقیق حفظ نمی‌شود.');
-      let index = Number.isInteger(node.attrs.start) && node.attrs.start > 0 ? node.attrs.start : 1;
+      const listStyle = simpleListStyle(node);
+      if (listStyle) {
+        warnings.add('ظاهر نشانه و تورفتگی فهرست در Word ممکن است با ویرایشگر متفاوت باشد.');
+        const reference = `demo-list-${numbering.length + 1}`;
+        numbering.push({ reference, levels: [{ level: 0, ...listStyle, alignment: AlignmentType.RIGHT, suffix: LevelSuffix.SPACE, style: { paragraph: { indent: { start: 720, hanging: 360 } } } }] });
+        node.forEach(item => paragraphs.push(paragraphFor(item.child(0), warnings, '', false, { reference, level: 0 })));
+        return;
+      }
+      warnings.add('بخش‌هایی از فهرست پیچیده یا سبک پشتیبانی‌نشده (از جمله شماره‌گذاری فارسی) به متن تبدیل می‌شوند؛ سطح‌بندی و شماره‌گذاری خودکار ممکن است حفظ نشوند.');
+      let index = Number.isSafeInteger(node.attrs.start) && node.attrs.start >= 0 ? node.attrs.start : 1;
       node.forEach(item => {
         let first = true;
-        item.forEach(child => { const itemPrefix = first ? (node.type.name === 'orderedList' ? `${index}. ` : '• ') : ''; first = false; visit(child, itemPrefix); });
+        item.forEach(child => { const itemPrefix = first ? fallbackListPrefix(node, index) : ''; first = false; visit(child, itemPrefix); });
         index++;
       });
       return;
@@ -131,7 +172,7 @@ export function createDemoWordDocument(doc: ProseMirrorNode): { document: Docume
   };
   doc.forEach(node => visit(node));
   if (!paragraphs.length) paragraphs.push(new Paragraph(''));
-  return { document: new Document({ sections: [{ children: paragraphs }] }), warnings: [...warnings] };
+  return { document: new Document({ numbering: { config: numbering }, sections: [{ children: paragraphs }] }), warnings: [...warnings] };
 }
 export async function makeDemoWordBlob(doc: ProseMirrorNode): Promise<{ blob: Blob; warnings: string[] }> {
   const { document, warnings } = createDemoWordDocument(doc);
