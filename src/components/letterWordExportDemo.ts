@@ -1,6 +1,7 @@
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model';
-import { AlignmentType, BorderStyle, Document, HeadingLevel, LevelFormat, LevelSuffix, Packer, Paragraph, Table, TableCell, TableRow, TextRun, VerticalAlignTable, WidthType, type IRunOptions, type NumberingDefinition } from 'docx';
+import { AlignmentType, BorderStyle, Document, HeadingLevel, ImageRun, LevelFormat, LevelSuffix, Packer, Paragraph, Table, TableCell, TableRow, TextRun, VerticalAlignTable, WidthType, type IRunOptions, type NumberingDefinition } from 'docx';
 import { DEMO_CELL_BACKGROUNDS } from './letterEditorSchema';
+import { demoWordImageSize, demoWordRaster } from './letterWordImageDemo';
 
 const heading = { 1: HeadingLevel.HEADING_1, 2: HeadingLevel.HEADING_2, 3: HeadingLevel.HEADING_3 } as const;
 const alignments = { right: AlignmentType.RIGHT, left: AlignmentType.LEFT, center: AlignmentType.CENTER, justify: AlignmentType.JUSTIFIED } as const;
@@ -135,10 +136,22 @@ export function createDemoWordDocument(doc: ProseMirrorNode): { document: Docume
   const warnings = new Set<string>([DEMO_WORD_BASE_WARNING]);
   const paragraphs: (Paragraph | Table)[] = [];
   const numbering: NumberingDefinition[] = [];
-  doc.descendants(node => { if (node.type.name === 'image') warnings.add('تصاویر در فایل Word وارد نمی‌شوند.'); });
+  let totalImages = 0, exportedImages = 0;
+  doc.descendants(node => { if (node.type.name === 'image') totalImages++; });
   const visit = (node: ProseMirrorNode, prefix = '') => {
     if (node.type.name === 'paragraph' || node.type.name === 'heading') { paragraphs.push(paragraphFor(node, warnings, prefix)); return; }
-    if (node.type.name === 'image') return;
+    if (node.type.name === 'image') {
+      const image = demoWordRaster(node.attrs.src);
+      if (!image) {
+        warnings.add('تصویر WebP یا تصویر نامعتبر یا پشتیبانی‌نشده در Word وارد نمی‌شود.');
+        return;
+      }
+      const alt = typeof node.attrs.alt === 'string' ? safeXmlText(node.attrs.alt.slice(0, 120), warnings) : '';
+      paragraphs.push(new Paragraph({ bidirectional: true, alignment: AlignmentType.RIGHT, children: [new ImageRun({ type: image.type, data: image.data, transformation: demoWordImageSize(image, node.attrs.width), altText: { name: 'تصویر نامه نمونه', description: alt } })] }));
+      warnings.add('اندازه یا جهت تصاویر ممکن است در Word متفاوت نمایش داده شود.');
+      exportedImages++;
+      return;
+    }
     if (node.type.name === 'bulletList' || node.type.name === 'orderedList') {
       const listStyle = simpleListStyle(node);
       if (listStyle) {
@@ -171,6 +184,7 @@ export function createDemoWordDocument(doc: ProseMirrorNode): { document: Docume
     paragraphs.push(new Paragraph({ bidirectional: true, children: [new TextRun({ text: safeXmlText(node.textBetween(0, node.content.size, ' ', () => ''), warnings), rightToLeft: true })] }));
   };
   doc.forEach(node => visit(node));
+  if (exportedImages < totalImages) warnings.add('برخی تصاویر در فایل Word وارد نمی‌شوند.');
   if (!paragraphs.length) paragraphs.push(new Paragraph(''));
   return { document: new Document({ numbering: { config: numbering }, sections: [{ children: paragraphs }] }), warnings: [...warnings] };
 }

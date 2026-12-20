@@ -599,6 +599,7 @@ import { demoTextStats, demoDocumentText, demoSelectedText } from '${path.join(R
 import { demoSearchHighlightPlugin, demoSearchHighlightKey } from '${path.join(ROOT, 'src/components/letterEditorSearchHighlight.ts')}';
 import { decodeDemoPlainText, exportDemoPlainText, DEMO_TEXT_FILE_MAX_BYTES, DEMO_TEXT_FILE_MAX_LINES } from '${path.join(ROOT, 'src/components/letterPlainTextDemo.ts')}';
 import { makeDemoWordBlob, createDemoWordDocument, DEMO_WORD_BASE_WARNING } from '${path.join(ROOT, 'src/components/letterWordExportDemo.ts')}';
+import { demoWordRaster, demoWordImageSize } from '${path.join(ROOT, 'src/components/letterWordImageDemo.ts')}';
 import { unzipSync, strFromU8 } from '${path.join(ROOT, 'node_modules/fflate/esm/index.mjs')}';
 import { demoLetterSchema, demoLetterDocumentFromText, setDemoBlockAttribute, setDemoBlockStyle, getDemoBlockStyle, getDemoCellAttribute, setDemoCellAttribute, DEMO_SYMBOLS } from '${path.join(ROOT, 'src/components/letterEditorSchema.ts')}';
 import { EditorState, TextSelection } from '${path.join(ROOT, 'node_modules/@tiptap/pm/state/index.ts')}';
@@ -1802,6 +1803,59 @@ function memStore() {
 
   const wordWithoutImages = createDemoWordDocument(letterSchema.nodeFromJSON(demoLetterDocumentFromText('متن')));
   assert.equal(wordWithoutImages.warnings.some(w => w.includes('تصاویر')), false);
+  const pngBase64 = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
+  const jpegBase64 = '/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/2wBDAQkJCQwLDBgNDRgyIRwhMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjL/wAARCAADAAIDASIAAhEBAxEB/8QAFQABAQAAAAAAAAAAAAAAAAAAAAb/xAAUEAEAAAAAAAAAAAAAAAAAAAAA/8QAFQEBAQAAAAAAAAAAAAAAAAAABgf/xAAUEQEAAAAAAAAAAAAAAAAAAAAA/9oADAMBAAIRAxEAPwCLAGVxf//Z';
+  const pngUri = 'data:image/png;base64,' + pngBase64, jpegUri = 'data:image/jpeg;base64,' + jpegBase64;
+  const pngInfo = demoWordRaster(pngUri), jpegInfo = demoWordRaster(jpegUri);
+  assert.equal(pngInfo.type, 'png'); assert.equal(pngInfo.naturalWidth, 1); assert.equal(pngInfo.naturalHeight, 1);
+  assert.equal(jpegInfo.type, 'jpg'); assert.equal(jpegInfo.naturalWidth, 2); assert.equal(jpegInfo.naturalHeight, 3);
+  assert.deepEqual(demoWordImageSize(jpegInfo, 320), { width: 320, height: 480 });
+  assert.deepEqual(demoWordImageSize(jpegInfo, 10000), { width: 480, height: 720 });
+  assert.equal(demoWordRaster('https://example.test/test.png'), null);
+  assert.equal(demoWordRaster('data:image/webp;base64,' + pngBase64), null);
+  assert.equal(demoWordRaster('data:image/jpeg;base64,' + pngBase64), null);
+  assert.equal(demoWordRaster('data:image/png;base64,aGVsbG8='), null);
+  assert.equal(demoWordRaster('data:image/png;base64,' + Buffer.from(pngInfo.data.slice(0, -12)).toString('base64')), null);
+  const giantPng = pngInfo.data.slice(); giantPng[16] = 0; giantPng[17] = 0; giantPng[18] = 0xff; giantPng[19] = 0xff; giantPng[20] = 0; giantPng[21] = 0; giantPng[22] = 0xff; giantPng[23] = 0xff;
+  assert.equal(demoWordRaster('data:image/png;base64,' + Buffer.from(giantPng).toString('base64')), null);
+  const imageWordDoc = letterSchema.nodeFromJSON({ type: 'doc', content: [
+    { type: 'paragraph', content: [{ type: 'text', text: 'قبل تصویر' }] },
+    { type: 'image', attrs: { src: pngUri, alt: 'آزمایش & تصویر', width: 160 } },
+    { type: 'image', attrs: { src: jpegUri, alt: 'تصویر دوم', width: 320 } },
+    { type: 'paragraph', content: [{ type: 'text', text: 'بعد تصویر' }] },
+  ] }); imageWordDoc.check();
+  const imageWord = await makeDemoWordBlob(imageWordDoc);
+  assert.ok(!imageWord.warnings.some(w => w.includes('وارد نمی‌شوند')));
+  assert.ok(imageWord.warnings.some(w => w.includes('اندازه یا جهت تصاویر')));
+  const imageZip = unzipSync(new Uint8Array(await imageWord.blob.arrayBuffer()));
+  const imageXml = strFromU8(imageZip['word/document.xml']);
+  const mediaFiles = Object.keys(imageZip).filter(name => name.startsWith('word/media/') && !name.endsWith('/'));
+  assert.equal(mediaFiles.length, 2);
+  assert.ok(mediaFiles.some(name => name.endsWith('.png') && Buffer.from(imageZip[name]).equals(Buffer.from(pngInfo.data))));
+  assert.ok(mediaFiles.some(name => name.endsWith('.jpg') && Buffer.from(imageZip[name]).equals(Buffer.from(jpegInfo.data))));
+  assert.ok(imageXml.includes('آزمایش &amp; تصویر')); assert.ok(imageXml.includes('تصویر دوم'));
+  assert.ok(imageXml.indexOf('قبل تصویر') < imageXml.indexOf('آزمایش &amp; تصویر'));
+  assert.ok(imageXml.indexOf('تصویر دوم') < imageXml.indexOf('بعد تصویر'));
+  assert.ok(imageXml.includes('cx="1524000"')); assert.ok(imageXml.includes('cy="4572000"'));
+  const mixedImages = letterSchema.nodeFromJSON({ type: 'doc', content: [
+    { type: 'image', attrs: { src: pngUri, alt: 'درست', width: 160 } },
+    { type: 'image', attrs: { src: 'data:image/webp;base64,' + pngBase64, alt: 'وب‌پی' } },
+  ] });
+  const mixedImageWord = await makeDemoWordBlob(mixedImages);
+  assert.ok(mixedImageWord.warnings.some(w => w.includes('WebP')));
+  assert.ok(mixedImageWord.warnings.some(w => w.includes('برخی تصاویر')));
+  const mixedImageZip = unzipSync(new Uint8Array(await mixedImageWord.blob.arrayBuffer()));
+  assert.equal(Object.keys(mixedImageZip).filter(name => name.startsWith('word/media/') && !name.endsWith('/')).length, 1);
+  const cellImageDoc = letterSchema.nodeFromJSON({ type: 'doc', content: [{ type: 'table', content: [{ type: 'tableRow', content: [{ type: 'tableCell', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'خانه با تصویر' }] }, { type: 'image', attrs: { src: pngUri, alt: 'در خانه' } }] }] }] }] });
+  cellImageDoc.check();
+  const cellImageWord = await makeDemoWordBlob(cellImageDoc);
+  const cellImageZip = unzipSync(new Uint8Array(await cellImageWord.blob.arrayBuffer()));
+  assert.ok(cellImageWord.warnings.some(w => w.includes('جدول پیچیده')));
+  assert.ok(cellImageWord.warnings.some(w => w.includes('برخی تصاویر')));
+  assert.equal(Object.keys(cellImageZip).filter(name => name.startsWith('word/media/') && !name.endsWith('/')).length, 0);
+  assert.ok(strFromU8(cellImageZip['word/document.xml']).includes('خانه با تصویر'));
+
+
   const styledWordTable = letterSchema.nodeFromJSON({ type: 'doc', content: [{ type: 'table', content: [
     { type: 'tableRow', content: [
       { type: 'tableHeader', attrs: { demoCellBackground: 'teal', demoCellBorder: 'thick', demoCellVerticalAlign: 'middle' }, content: [{ type: 'paragraph', content: [{ type: 'text', text: 'سرستون' }] }] },
