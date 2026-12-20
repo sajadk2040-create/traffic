@@ -1,5 +1,6 @@
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model';
-import { AlignmentType, Document, HeadingLevel, Packer, Paragraph, TextRun, type IRunOptions } from 'docx';
+import { AlignmentType, BorderStyle, Document, HeadingLevel, Packer, Paragraph, Table, TableCell, TableRow, TextRun, VerticalAlignTable, WidthType, type IRunOptions } from 'docx';
+import { DEMO_CELL_BACKGROUNDS } from './letterEditorSchema';
 
 const heading = { 1: HeadingLevel.HEADING_1, 2: HeadingLevel.HEADING_2, 3: HeadingLevel.HEADING_3 } as const;
 const alignments = { right: AlignmentType.RIGHT, left: AlignmentType.LEFT, center: AlignmentType.CENTER, justify: AlignmentType.JUSTIFIED } as const;
@@ -14,7 +15,7 @@ function safeXmlText(text: string, warnings: Set<string>): string {
   if (result !== text) warnings.add('نویسه‌های نامعتبر XML از متن خروجی حذف شدند.');
   return result;
 }
-function runsFor(block: ProseMirrorNode, warnings: Set<string>, prefix = ''): TextRun[] {
+function runsFor(block: ProseMirrorNode, warnings: Set<string>, prefix = '', header = false): TextRun[] {
   const rtl = block.attrs.demoDirection !== 'ltr';
   const runs = prefix ? [new TextRun({ text: prefix, rightToLeft: rtl })] : [];
   block.forEach(child => {
@@ -22,7 +23,7 @@ function runsFor(block: ProseMirrorNode, warnings: Set<string>, prefix = ''): Te
     if (!child.isText) { warnings.add('اشیای درون متن به فایل منتقل نمی‌شوند.'); return; }
     const options: IRunOptions & { text: string } = { text: safeXmlText(child.text ?? '', warnings), rightToLeft: rtl };
     // Options are constructed locally; only a small, explicit subset is exported.
-    const style: Record<string, unknown> = { ...options };
+    const style: Record<string, unknown> = { ...options, ...(header ? { bold: true, boldComplexScript: true } : {}) };
     child.marks.forEach(mark => {
       switch (mark.type.name) {
         case 'bold': style.bold = true; style.boldComplexScript = true; break;
@@ -49,17 +50,58 @@ function runsFor(block: ProseMirrorNode, warnings: Set<string>, prefix = ''): Te
   });
   return runs;
 }
-function paragraphFor(block: ProseMirrorNode, warnings: Set<string>, prefix = ''): Paragraph {
+function paragraphFor(block: ProseMirrorNode, warnings: Set<string>, prefix = '', header = false): Paragraph {
   if (block.attrs.demoLineHeight || block.attrs.demoSpaceBefore || block.attrs.demoSpaceAfter) warnings.add('فاصله خطوط و فاصله پیش و پس بند حفظ نمی‌شوند.');
   const level = block.type.name === 'heading' && [1, 2, 3].includes(block.attrs.level) ? heading[block.attrs.level as 1 | 2 | 3] : undefined;
   if (block.type.name === 'heading' && !level) warnings.add('بعضی سبک‌های عنوان به متن عادی تبدیل می‌شوند.');
   const alignment = alignments[block.attrs.textAlign as keyof typeof alignments];
-  return new Paragraph({ children: runsFor(block, warnings, prefix), heading: level, bidirectional: block.attrs.demoDirection !== 'ltr', alignment });
+  return new Paragraph({ children: runsFor(block, warnings, prefix, header), heading: level, bidirectional: block.attrs.demoDirection !== 'ltr', alignment });
 }
-/** Local, deliberately partial conversion. Lists and tables are flattened and reported. */
+const borderSizes = { thin: 6, medium: 12, thick: 18 } as const;
+const cellVertical = { top: VerticalAlignTable.TOP, middle: VerticalAlignTable.CENTER, bottom: VerticalAlignTable.BOTTOM } as const;
+const ownKey = (obj: object, key: unknown): key is string => typeof key === 'string' && Object.prototype.hasOwnProperty.call(obj, key);
+/** Avoid emitting misleading structure when spans, irregular rows or rich nested blocks are present. */
+function isSimpleTable(table: ProseMirrorNode): boolean {
+  if (!table.childCount || !table.child(0).childCount) return false;
+  const width = table.child(0).childCount;
+  let simple = true;
+  table.forEach(row => {
+    if (row.type.name !== 'tableRow' || row.childCount !== width) simple = false;
+    row.forEach(cell => {
+      if (!['tableCell', 'tableHeader'].includes(cell.type.name) || cell.attrs.colspan !== 1 || cell.attrs.rowspan !== 1) simple = false;
+      cell.forEach(block => { if (!['paragraph', 'heading'].includes(block.type.name)) simple = false; });
+    });
+  });
+  return simple;
+}
+function makeSimpleTable(table: ProseMirrorNode, warnings: Set<string>): Table {
+  warnings.add('عرض ستون‌های جدول و نقش عنوان خانه‌ها ممکن است در Word دقیقاً حفظ نشود.');
+  const rows: TableRow[] = [];
+  table.forEach((row, _offset, rowIndex) => {
+    const cells: TableCell[] = [];
+    let fullHeader = row.childCount > 0;
+    row.forEach(cell => {
+      const isHeader = cell.type.name === 'tableHeader'; fullHeader &&= isHeader;
+      const background = cell.attrs.demoCellBackground;
+      const fill = ownKey(DEMO_CELL_BACKGROUNDS, background) ? DEMO_CELL_BACKGROUNDS[background as keyof typeof DEMO_CELL_BACKGROUNDS].slice(1) : isHeader ? 'f1f5f9' : undefined;
+      const vertical = cell.attrs.demoCellVerticalAlign;
+      const verticalAlign = ownKey(cellVertical, vertical) ? cellVertical[vertical as keyof typeof cellVertical] : undefined;
+      const borderName = cell.attrs.demoCellBorder;
+      const size = ownKey(borderSizes, borderName) ? borderSizes[borderName as keyof typeof borderSizes] : undefined;
+      const border = size ? { style: BorderStyle.SINGLE, size, color: '94a3b8' } : undefined;
+      const children: Paragraph[] = [];
+      cell.forEach(block => children.push(paragraphFor(block, warnings, '', isHeader)));
+      if (!children.length) children.push(new Paragraph(''));
+      cells.push(new TableCell({ children, ...(fill ? { shading: { fill } } : {}), verticalAlign, ...(border ? { borders: { top: border, bottom: border, left: border, right: border } } : {}) }));
+    });
+    rows.push(new TableRow({ children: cells, tableHeader: rowIndex === 0 && fullHeader }));
+  });
+  return new Table({ rows, visuallyRightToLeft: true, width: { size: 100, type: WidthType.PERCENTAGE } });
+}
+/** Local, deliberately partial conversion. Unsupported lists/tables are reported. */
 export function createDemoWordDocument(doc: ProseMirrorNode): { document: Document; warnings: string[] } {
   const warnings = new Set<string>([DEMO_WORD_BASE_WARNING]);
-  const paragraphs: Paragraph[] = [];
+  const paragraphs: (Paragraph | Table)[] = [];
   doc.descendants(node => { if (node.type.name === 'image') warnings.add('تصاویر در فایل Word وارد نمی‌شوند.'); });
   const visit = (node: ProseMirrorNode, prefix = '') => {
     if (node.type.name === 'paragraph' || node.type.name === 'heading') { paragraphs.push(paragraphFor(node, warnings, prefix)); return; }
@@ -75,7 +117,8 @@ export function createDemoWordDocument(doc: ProseMirrorNode): { document: Docume
       return;
     }
     if (node.type.name === 'table') {
-      warnings.add('جدول به متن ردیفی تبدیل می‌شود؛ ساختار، ادغام و قالب خانه‌ها حفظ نمی‌شوند.');
+      if (isSimpleTable(node)) { paragraphs.push(makeSimpleTable(node, warnings)); return; }
+      warnings.add('جدول پیچیده به متن ردیفی تبدیل می‌شود؛ ساختار، ادغام و قالب خانه‌ها حفظ نمی‌شوند.');
       node.forEach(row => {
         const cells: string[] = [];
         row.forEach(cell => cells.push(safeXmlText(cell.textBetween(0, cell.content.size, ' ', () => ''), warnings)));

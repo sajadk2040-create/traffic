@@ -1762,11 +1762,48 @@ function memStore() {
   assert.ok(wordXml.includes('w:bidi')); assert.ok(wordXml.includes('w:bCs'));
   assert.ok(wordXml.includes('b91c1c')); assert.ok(wordXml.includes('Tahoma'));
   assert.ok(wordXml.includes('عنوان')); assert.ok(wordXml.includes('کالا'));
+  assert.ok(wordXml.includes('<w:tbl>')); assert.ok(wordXml.includes('w:bidiVisual'));
+  assert.ok(wordXml.includes('w:tblHeader'));
+  assert.ok(!wordPrepared.warnings.some(w => w.includes('جدول پیچیده')));
   assert.ok(wordXml.includes('یک')); assert.ok(wordXml.includes('دو'));
   assert.ok(wordXml.includes('w:br')); assert.ok(!wordXml.includes('data:image'));
   assert.ok(!Object.keys(wordZip).some(name => name.startsWith('word/media/')));
   const wordWithoutImages = createDemoWordDocument(letterSchema.nodeFromJSON(demoLetterDocumentFromText('متن')));
   assert.equal(wordWithoutImages.warnings.some(w => w.includes('تصاویر')), false);
+  const styledWordTable = letterSchema.nodeFromJSON({ type: 'doc', content: [{ type: 'table', content: [
+    { type: 'tableRow', content: [
+      { type: 'tableHeader', attrs: { demoCellBackground: 'teal', demoCellBorder: 'thick', demoCellVerticalAlign: 'middle' }, content: [{ type: 'paragraph', content: [{ type: 'text', text: 'سرستون' }] }] },
+      { type: 'tableHeader', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'عنوان دوم' }] }] },
+    ] },
+    { type: 'tableRow', content: [tableCell('tableCell', 'الف'), tableCell('tableCell', 'ب')] },
+  ] }] }); styledWordTable.check();
+  const styledWordBlob = await makeDemoWordBlob(styledWordTable);
+  const styledWordZip = unzipSync(new Uint8Array(await styledWordBlob.blob.arrayBuffer()));
+  const styledWordXml = strFromU8(styledWordZip['word/document.xml']);
+  assert.ok(styledWordXml.includes('<w:tbl>'));
+  assert.ok(styledWordXml.includes('ccfbf1'));
+  assert.ok(styledWordXml.includes('w:vAlign') && styledWordXml.includes('center'));
+  assert.ok(styledWordXml.includes('w:sz="18"'));
+  assert.ok(styledWordXml.includes('w:bCs'));
+  assert.equal(styledWordBlob.warnings.some(w => w.includes('جدول پیچیده')), false);
+  const mergedWordTable = letterSchema.nodeFromJSON({ type: 'doc', content: [{ type: 'table', content: [
+    { type: 'tableRow', content: [{ type: 'tableCell', attrs: { colspan: 2, rowspan: 1 }, content: [{ type: 'paragraph', content: [{ type: 'text', text: 'خانه ادغام' }] }] }] },
+    { type: 'tableRow', content: [tableCell('tableCell', 'اول'), tableCell('tableCell', 'دوم')] },
+  ] }] }); mergedWordTable.check();
+  const mergedWord = await makeDemoWordBlob(mergedWordTable);
+  const mergedXml = strFromU8(unzipSync(new Uint8Array(await mergedWord.blob.arrayBuffer()))['word/document.xml']);
+  assert.ok(mergedWord.warnings.some(w => w.includes('جدول پیچیده')));
+  assert.ok(!mergedXml.includes('<w:tbl>'));
+  assert.ok(mergedXml.includes('خانه ادغام') && mergedXml.includes('اول') && mergedXml.includes('دوم'));
+  const nestedWordTable = letterSchema.nodeFromJSON({ type: 'doc', content: [{ type: 'table', content: [{ type: 'tableRow', content: [{ type: 'tableCell', content: [{ type: 'bulletList', content: [{ type: 'listItem', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'فهرست داخل خانه' }] }] }] }] }] }] }] });
+  nestedWordTable.check();
+  const nestedWord = await makeDemoWordBlob(nestedWordTable);
+  const nestedXml = strFromU8(unzipSync(new Uint8Array(await nestedWord.blob.arrayBuffer()))['word/document.xml']);
+  assert.ok(nestedWord.warnings.some(w => w.includes('جدول پیچیده')));
+  assert.ok(nestedXml.includes('فهرست داخل خانه'));
+  assert.ok(!nestedXml.includes('<w:tbl>'));
+
+
   const invalidXmlDoc = letterSchema.nodeFromJSON(demoLetterDocumentFromText('الف' + String.fromCodePoint(1) + 'ب'));
   const invalidXmlWord = await makeDemoWordBlob(invalidXmlDoc);
   assert.ok(invalidXmlWord.warnings.some(w => w.includes('XML')));
