@@ -1,11 +1,12 @@
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model';
-import { AlignmentType, BorderStyle, Document, HeadingLevel, ImageRun, LevelFormat, LevelSuffix, Packer, Paragraph, Table, TableCell, TableRow, TextRun, VerticalAlignTable, WidthType, type IRunOptions, type NumberingDefinition } from 'docx';
+import { AlignmentType, BorderStyle, Document, Footer, Header, HeadingLevel, ImageRun, LevelFormat, LevelSuffix, PageOrientation, Packer, Paragraph, Table, TableCell, TableRow, TextRun, VerticalAlignTable, WidthType, type IRunOptions, type NumberingDefinition } from 'docx';
 import { DEMO_CELL_BACKGROUNDS } from './letterEditorSchema';
 import { demoWordImageSize, demoWordRaster } from './letterWordImageDemo';
+import { normalizeDemoPageLayout } from '../sim/letterPageLayoutDemo';
 
 const heading = { 1: HeadingLevel.HEADING_1, 2: HeadingLevel.HEADING_2, 3: HeadingLevel.HEADING_3 } as const;
 const alignments = { right: AlignmentType.RIGHT, left: AlignmentType.LEFT, center: AlignmentType.CENTER, justify: AlignmentType.JUSTIFIED } as const;
-export const DEMO_WORD_BASE_WARNING = 'صفحه‌آرایی، حاشیه‌ها، سربرگ، پابرگ و شماره صفحه در این خروجی منتقل نمی‌شوند؛ فایل امضا یا اعتبار رسمی ندارد.';
+export const DEMO_WORD_BASE_WARNING = 'شماره صفحه اضافه نمی‌شود؛ صفحه‌بندی Word و جای سربرگ و پانوشت ممکن است با پیش‌نمایش شماتیک تفاوت کند. فایل امضا یا اعتبار رسمی ندارد.';
 
 /** Remove XML-invalid code points, without interpreting text as HTML or XML. */
 function safeXmlText(text: string, warnings: Set<string>): string {
@@ -132,10 +133,11 @@ function fallbackListPrefix(list: ProseMirrorNode, index: number): string {
   return `${index}. `;
 }
 /** Local, deliberately partial conversion. Unsupported lists/tables are reported. */
-export function createDemoWordDocument(doc: ProseMirrorNode): { document: Document; warnings: string[] } {
+export function createDemoWordDocument(doc: ProseMirrorNode, pageLayout?: unknown): { document: Document; warnings: string[] } {
   const warnings = new Set<string>([DEMO_WORD_BASE_WARNING]);
   const paragraphs: (Paragraph | Table)[] = [];
   const numbering: NumberingDefinition[] = [];
+  const layout = normalizeDemoPageLayout(pageLayout);
   let totalImages = 0, exportedImages = 0;
   doc.descendants(node => { if (node.type.name === 'image') totalImages++; });
   const visit = (node: ProseMirrorNode, prefix = '') => {
@@ -186,9 +188,24 @@ export function createDemoWordDocument(doc: ProseMirrorNode): { document: Docume
   doc.forEach(node => visit(node));
   if (exportedImages < totalImages) warnings.add('برخی تصاویر در فایل Word وارد نمی‌شوند.');
   if (!paragraphs.length) paragraphs.push(new Paragraph(''));
-  return { document: new Document({ numbering: { config: numbering }, sections: [{ children: paragraphs }] }), warnings: [...warnings] };
+  const mmToTwips = (mm: number) => Math.round(mm * 1440 / 25.4);
+  const paper = layout.size === 'A5' ? { width: 148, height: 210 } : { width: 210, height: 297 };
+  const lineParagraph = (text: string) => {
+    const lines = safeXmlText(text, warnings).split(/\r\n?|\n/);
+    const children: TextRun[] = [];
+    lines.forEach((line, index) => { if (index) children.push(new TextRun({ break: 1 })); children.push(new TextRun({ text: line, rightToLeft: true })); });
+    return new Paragraph({ children, bidirectional: true, alignment: AlignmentType.RIGHT });
+  };
+  const headers = layout.header ? { default: new Header({ children: [lineParagraph(layout.header)] }) } : undefined;
+  const footers = layout.footer ? { default: new Footer({ children: [lineParagraph(layout.footer)] }) } : undefined;
+  return { document: new Document({ numbering: { config: numbering }, sections: [{
+    properties: { page: { size: { width: mmToTwips(paper.width), height: mmToTwips(paper.height), orientation: layout.orientation === 'landscape' ? PageOrientation.LANDSCAPE : PageOrientation.PORTRAIT }, margin: {
+      top: mmToTwips(layout.margins.top), right: mmToTwips(layout.margins.right), bottom: mmToTwips(layout.margins.bottom), left: mmToTwips(layout.margins.left),
+      header: mmToTwips(Math.min(layout.margins.top / 2, 10)), footer: mmToTwips(Math.min(layout.margins.bottom / 2, 10)),
+    } } }, headers, footers, children: paragraphs,
+  }] }), warnings: [...warnings] };
 }
-export async function makeDemoWordBlob(doc: ProseMirrorNode): Promise<{ blob: Blob; warnings: string[] }> {
-  const { document, warnings } = createDemoWordDocument(doc);
+export async function makeDemoWordBlob(doc: ProseMirrorNode, pageLayout?: unknown): Promise<{ blob: Blob; warnings: string[] }> {
+  const { document, warnings } = createDemoWordDocument(doc, pageLayout);
   return { blob: await Packer.toBlob(document), warnings };
 }

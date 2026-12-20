@@ -25,3 +25,7 @@ export function demoPageDimensions(layout: DemoPageLayout): { width: number; hei
   const [width, height] = layout.size === 'A5' ? [148, 210] : [210, 297];
   return layout.orientation === 'landscape' ? { width: height, height: width } : { width, height };
 }
+/** Canonical comparison for prepared-file freshness, not a signature or security hash. */
+export function demoPageLayoutKey(layout: unknown): string {
+  return JSON.stringify(normalizeDemoPageLayout(layout));
+}
