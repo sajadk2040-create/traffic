@@ -1,5 +1,5 @@
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model';
-import { AlignmentType, BorderStyle, Document, Footer, Header, HeadingLevel, ImageRun, LevelFormat, LevelSuffix, PageOrientation, Packer, Paragraph, Table, TableCell, TableRow, TextRun, VerticalAlignTable, WidthType, type IRunOptions, type NumberingDefinition } from 'docx';
+import { AlignmentType, BorderStyle, Document, Footer, Header, HeadingLevel, ImageRun, LevelFormat, LevelSuffix, PageNumber, PageOrientation, Packer, Paragraph, Table, TableCell, TableRow, TextRun, VerticalAlignTable, WidthType, type IRunOptions, type NumberingDefinition } from 'docx';
 import { DEMO_CELL_BACKGROUNDS } from './letterEditorSchema';
 import { demoWordImageSize, demoWordRaster } from './letterWordImageDemo';
 import { normalizeDemoPageLayout } from '../sim/letterPageLayoutDemo';
@@ -7,6 +7,7 @@ import { normalizeDemoPageLayout } from '../sim/letterPageLayoutDemo';
 const heading = { 1: HeadingLevel.HEADING_1, 2: HeadingLevel.HEADING_2, 3: HeadingLevel.HEADING_3 } as const;
 const alignments = { right: AlignmentType.RIGHT, left: AlignmentType.LEFT, center: AlignmentType.CENTER, justify: AlignmentType.JUSTIFIED } as const;
 export const DEMO_WORD_BASE_WARNING = 'شماره صفحه اضافه نمی‌شود؛ صفحه‌بندی Word و جای سربرگ و پانوشت ممکن است با پیش‌نمایش شماتیک تفاوت کند. فایل امضا یا اعتبار رسمی ندارد.';
+export const DEMO_WORD_PAGE_FIELD_WARNING = 'شماره صفحه میدان پویای Word است و نمایش آن به صفحه‌بندی و به‌روزرسانی میدان‌ها در برنامه مقصد وابسته است؛ ارقام ممکن است فارسی نباشند و چیدمان با پیش‌نمایش فرق کند. فایل امضا یا اعتبار رسمی ندارد.';
 
 /** Remove XML-invalid code points, without interpreting text as HTML or XML. */
 function safeXmlText(text: string, warnings: Set<string>): string {
@@ -134,10 +135,10 @@ function fallbackListPrefix(list: ProseMirrorNode, index: number): string {
 }
 /** Local, deliberately partial conversion. Unsupported lists/tables are reported. */
 export function createDemoWordDocument(doc: ProseMirrorNode, pageLayout?: unknown): { document: Document; warnings: string[] } {
-  const warnings = new Set<string>([DEMO_WORD_BASE_WARNING]);
+  const layout = normalizeDemoPageLayout(pageLayout);
+  const warnings = new Set<string>([layout.showPageNumber ? DEMO_WORD_PAGE_FIELD_WARNING : DEMO_WORD_BASE_WARNING]);
   const paragraphs: (Paragraph | Table)[] = [];
   const numbering: NumberingDefinition[] = [];
-  const layout = normalizeDemoPageLayout(pageLayout);
   let totalImages = 0, exportedImages = 0;
   doc.descendants(node => { if (node.type.name === 'image') totalImages++; });
   const visit = (node: ProseMirrorNode, prefix = '') => {
@@ -197,8 +198,11 @@ export function createDemoWordDocument(doc: ProseMirrorNode, pageLayout?: unknow
     return new Paragraph({ children, bidirectional: true, alignment: AlignmentType.RIGHT });
   };
   const headers = layout.header ? { default: new Header({ children: [lineParagraph(layout.header)] }) } : undefined;
-  const footers = layout.footer ? { default: new Footer({ children: [lineParagraph(layout.footer)] }) } : undefined;
-  return { document: new Document({ numbering: { config: numbering }, sections: [{
+  const footerChildren: Paragraph[] = [];
+  if (layout.footer) footerChildren.push(lineParagraph(layout.footer));
+  if (layout.showPageNumber) footerChildren.push(new Paragraph({ alignment: AlignmentType.CENTER, bidirectional: true, children: [new TextRun({ text: 'صفحه ', rightToLeft: true }), new TextRun({ children: [PageNumber.CURRENT], rightToLeft: true })] }));
+  const footers = footerChildren.length ? { default: new Footer({ children: footerChildren }) } : undefined;
+  return { document: new Document({ numbering: { config: numbering }, features: { updateFields: layout.showPageNumber }, sections: [{
     properties: { page: { size: { width: mmToTwips(paper.width), height: mmToTwips(paper.height), orientation: layout.orientation === 'landscape' ? PageOrientation.LANDSCAPE : PageOrientation.PORTRAIT }, margin: {
       top: mmToTwips(layout.margins.top), right: mmToTwips(layout.margins.right), bottom: mmToTwips(layout.margins.bottom), left: mmToTwips(layout.margins.left),
       header: mmToTwips(Math.min(layout.margins.top / 2, 10)), footer: mmToTwips(Math.min(layout.margins.bottom / 2, 10)),

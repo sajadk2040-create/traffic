@@ -3,10 +3,10 @@ export const DEMO_MARGIN_VALUES = [5, 10, 15, 20, 25, 30] as const;
 export type DemoPageLayout = {
   size: 'A4' | 'A5'; orientation: 'portrait' | 'landscape';
   margins: { top: number; right: number; bottom: number; left: number };
-  header: string; footer: string;
+  header: string; footer: string; showPageNumber: boolean;
 };
 export function defaultDemoPageLayout(): DemoPageLayout {
-  return { size: 'A4', orientation: 'portrait', margins: { top: 20, right: 20, bottom: 20, left: 20 }, header: '', footer: '' };
+  return { size: 'A4', orientation: 'portrait', margins: { top: 20, right: 20, bottom: 20, left: 20 }, header: '', footer: '', showPageNumber: false };
 }
 export function normalizeDemoPageLayout(input: unknown): DemoPageLayout {
   const defaults = defaultDemoPageLayout();
@@ -19,6 +19,7 @@ export function normalizeDemoPageLayout(input: unknown): DemoPageLayout {
     margins: { top: margin(margins.top, defaults.margins.top), right: margin(margins.right, defaults.margins.right), bottom: margin(margins.bottom, defaults.margins.bottom), left: margin(margins.left, defaults.margins.left) },
     header: typeof data.header === 'string' ? data.header.slice(0, 120) : '',
     footer: typeof data.footer === 'string' ? data.footer.slice(0, 120) : '',
+    showPageNumber: data.showPageNumber === true,
   };
 }
 export function demoPageDimensions(layout: DemoPageLayout): { width: number; height: number } {

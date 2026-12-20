@@ -598,7 +598,7 @@ import { findDemoLetterMatches, replaceDemoLetterMatches, normalizeDemoSearch, n
 import { demoTextStats, demoDocumentText, demoSelectedText } from '${path.join(ROOT, 'src/components/letterEditorStats.ts')}';
 import { demoSearchHighlightPlugin, demoSearchHighlightKey } from '${path.join(ROOT, 'src/components/letterEditorSearchHighlight.ts')}';
 import { decodeDemoPlainText, exportDemoPlainText, DEMO_TEXT_FILE_MAX_BYTES, DEMO_TEXT_FILE_MAX_LINES } from '${path.join(ROOT, 'src/components/letterPlainTextDemo.ts')}';
-import { makeDemoWordBlob, createDemoWordDocument, DEMO_WORD_BASE_WARNING } from '${path.join(ROOT, 'src/components/letterWordExportDemo.ts')}';
+import { makeDemoWordBlob, createDemoWordDocument, DEMO_WORD_BASE_WARNING, DEMO_WORD_PAGE_FIELD_WARNING } from '${path.join(ROOT, 'src/components/letterWordExportDemo.ts')}';
 import { demoWordRaster, demoWordImageSize } from '${path.join(ROOT, 'src/components/letterWordImageDemo.ts')}';
 import { demoWordSnapshotCurrent } from '${path.join(ROOT, 'src/components/letterWordExportFreshness.ts')}';
 import { unzipSync, strFromU8 } from '${path.join(ROOT, 'node_modules/fflate/esm/index.mjs')}';
@@ -1475,6 +1475,12 @@ function memStore() {
   assert.equal(inboxDemoCanOpenAttachments(inboxDemoItems, ['missing']), false);
   assert.equal(inboxDemoCanOpenAttachments(inboxDemoItems, ['letter-1', 'letter-image']), false);
   const defaultPage = defaultDemoPageLayout();
+  assert.equal(defaultPage.showPageNumber, false);
+  assert.equal(normalizeDemoPageLayout({ showPageNumber: true }).showPageNumber, true);
+  assert.equal(normalizeDemoPageLayout({ showPageNumber: 'true' }).showPageNumber, false);
+  assert.equal(normalizeDemoPageLayout({ showPageNumber: 1 }).showPageNumber, false);
+  assert.notEqual(demoPageLayoutKey(defaultPage), demoPageLayoutKey({ ...defaultPage, showPageNumber: true }));
+
   assert.deepEqual(demoPageDimensions(defaultPage), { width: 210, height: 297 });
   const customizedPage = normalizeDemoPageLayout({ size: 'A5', orientation: 'landscape', margins: { top: 5, right: 30, bottom: 15, left: 10 }, header: 'سربرگ فرضی', footer: 'پانوشت فرضی' });
   assert.deepEqual(demoPageDimensions(customizedPage), { width: 210, height: 148 });
@@ -1496,6 +1502,11 @@ function memStore() {
   assert.equal(editInboxDemoDraft(signedLetter, fakeEdit), signedLetter);
   const pagedDraft = editInboxDemoDraft(draftLetter, { ...fakeEdit, pageLayout: customizedPage });
   assert.deepEqual(pagedDraft.resource.pageLayout, customizedPage);
+  const pageNumberDraft = editInboxDemoDraft(draftLetter, { ...fakeEdit, pageLayout: { ...customizedPage, showPageNumber: true } });
+  assert.equal(pageNumberDraft.resource.pageLayout.showPageNumber, true);
+  assert.equal(normalizeDemoPageLayout(JSON.parse(JSON.stringify(pageNumberDraft.resource.pageLayout))).showPageNumber, true);
+  assert.equal(editInboxDemoDraft(signedLetter, { ...fakeEdit, pageLayout: { ...customizedPage, showPageNumber: true } }), signedLetter);
+
   assert.deepEqual(editInboxDemoDraft(pagedDraft, fakeEdit).resource.pageLayout, customizedPage);
   assert.equal(editInboxDemoDraft(signedLetter, { ...fakeEdit, pageLayout: customizedPage }), signedLetter);
   assert.equal(editInboxDemoDraft(imageLetter, { ...fakeEdit, pageLayout: customizedPage }).resource.pageLayout, undefined);
@@ -1752,6 +1763,7 @@ function memStore() {
   assert.equal(demoWordSnapshotCurrent(wordSnapshot, checkedDoc, { ...customizedPage, margins: { ...customizedPage.margins } }), true);
   assert.equal(demoWordSnapshotCurrent(wordSnapshot, letterSchema.nodeFromJSON(tableDocument), customizedPage), false);
   assert.equal(demoWordSnapshotCurrent(wordSnapshot, checkedDoc, { ...customizedPage, footer: 'تغییر' }), false);
+  assert.equal(demoWordSnapshotCurrent(wordSnapshot, checkedDoc, { ...customizedPage, showPageNumber: true }), false);
   assert.equal(demoWordSnapshotCurrent(wordSnapshot, checkedDoc, { ...customizedPage, margins: { ...customizedPage.margins, left: 25 } }), false);
 
   const wordSample = letterSchema.nodeFromJSON({ type: 'doc', content: [
@@ -1793,6 +1805,28 @@ function memStore() {
   assert.ok(pageHeaderXml.includes('w:bidi') && pageFooterXml.includes('w:bidi'));
   assert.ok(!pageHeaderXml.includes(String.fromCodePoint(1)));
   assert.ok(!pageFooterXml.includes('w:fldChar') && !pageFooterXml.includes('w:instrText'));
+  const numberedLayout = { ...customizedPage, footer: 'پانوشت ثابت', showPageNumber: true };
+  const numberedResult = await makeDemoWordBlob(wordSample, numberedLayout);
+  assert.ok(numberedResult.warnings.includes(DEMO_WORD_PAGE_FIELD_WARNING));
+  assert.ok(!numberedResult.warnings.includes(DEMO_WORD_BASE_WARNING));
+  const numberedZip = unzipSync(new Uint8Array(await numberedResult.blob.arrayBuffer()));
+  const numberedFooter = strFromU8(numberedZip['word/footer1.xml']);
+  const numberedSettings = strFromU8(numberedZip['word/settings.xml']);
+  assert.ok(numberedFooter.includes('پانوشت ثابت'));
+  assert.ok(numberedFooter.includes('صفحه '));
+  assert.ok(numberedFooter.includes('w:instrText') && numberedFooter.includes('PAGE'));
+  assert.ok(numberedFooter.includes('w:fldCharType="begin"'));
+  assert.ok(numberedFooter.includes('w:fldCharType="end"'));
+  assert.ok(numberedSettings.includes('w:updateFields'));
+  const justNumber = await makeDemoWordBlob(wordSample, { ...defaultPage, showPageNumber: true });
+  const justNumberZip = unzipSync(new Uint8Array(await justNumber.blob.arrayBuffer()));
+  const justNumberFooter = strFromU8(justNumberZip['word/footer1.xml']);
+  assert.ok(justNumberFooter.includes('PAGE'));
+  assert.ok(!justNumberFooter.includes('>۱<') && !justNumberFooter.includes('>1<'));
+  const disabledNumber = await makeDemoWordBlob(wordSample, { ...defaultPage, showPageNumber: false });
+  const disabledZip = unzipSync(new Uint8Array(await disabledNumber.blob.arrayBuffer()));
+  assert.ok(!disabledZip['word/footer1.xml']);
+
 
   const wordXml = strFromU8(wordZip['word/document.xml']);
   assert.ok(wordXml.includes('نامه &lt;آزمایشی&gt; &amp;'));
