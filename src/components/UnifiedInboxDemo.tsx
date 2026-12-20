@@ -1,6 +1,6 @@
 import React, { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { INBOX_DRAG_MARKER_Z_INDEX, INBOX_DRAG_GHOST_Z_INDEX } from '../utils/inboxLayers';
+import { INBOX_DRAG_GHOST_Z_INDEX } from '../utils/inboxLayers';
 import { CheckCircle2, ClipboardList, Clock3, FileText, Inbox, Plus, Search, SlidersHorizontal, X, Send, PenTool, Paperclip, History, Info, FolderOpen, ChevronUp, ChevronDown, Mail, RotateCcw } from 'lucide-react';
 import { INBOX_COLUMNS, INBOX_COLUMN_MIN_WIDTH, INBOX_COLUMN_MAX_WIDTH, INBOX_CHECKBOX_WIDTH, INBOX_ROW_NUMBER_WIDTH, clampInboxWidth, defaultInboxLayout, normalizeInboxLayout, moveInboxColumn, previewInboxColumn, sortInboxItems, type InboxColumn, type InboxLayout, type InboxSort } from '../sim/inboxTableLayout';
 import { initialDemoReferrals, openDemoReferral, markDemoReferralUnread, demoInboxRowTone, type DemoReferral } from '../sim/inboxReferralDemo';
@@ -35,31 +35,22 @@ function SortableInboxHeader({ id, label, sort, setSort, preview, finishPreview,
   const button = useRef<HTMLButtonElement>(null);
   const latest = useRef({ preview, finishPreview, setDraggedColumn, scrollRef }); latest.current = { preview, finishPreview, setDraggedColumn, scrollRef };
   const suppressClickUntil = useRef(0);
-  const [dragState, setDragState] = useState<{ active: boolean; x: number; y: number; target: InboxColumn | null } | null>(null);
+  const [dragging, setDragging] = useState(false);
   useEffect(() => {
     const el = button.current; if (!el) return;
     let ghost: HTMLDivElement | null = null; let offsetX = 0, offsetY = 0;
-    let session: { type: 'mouse' | 'touch'; touchId: number; startX: number; startY: number; x: number; y: number; anchor: number; active: boolean; target: InboxColumn | null; timer: ReturnType<typeof setTimeout> | null; scrollTimer: ReturnType<typeof setInterval> | null } | null = null;
-    const targetAt = (x: number, y: number) => {
-      const box = latest.current.scrollRef.current, bounds = box?.getBoundingClientRect();
-      const header = el.closest('th')?.getBoundingClientRect();
-      if (!box || !bounds || !header || y < bounds.top || y > bounds.bottom || x < bounds.left || x > bounds.right) return null;
-      const node = document.elementFromPoint(x, header.top + header.height / 2)?.closest<HTMLElement>('[data-inbox-column]');
-      return node && box.contains(node) ? node.dataset.inboxColumn as InboxColumn : null;
-    };
+    let session: { type: 'mouse' | 'touch'; touchId: number; startX: number; startY: number; x: number; y: number; anchor: number; active: boolean; timer: ReturnType<typeof setTimeout> | null; scrollTimer: ReturnType<typeof setInterval> | null } | null = null;
     const render = () => {
       if (!session?.active) return;
       const box = latest.current.scrollRef.current;
       const left = session.x - offsetX;
       if (ghost) { ghost.style.left = `${left}px`; ghost.style.top = `${session.y - offsetY}px`; }
-      session.target = targetAt(session.x, session.y);
       const bounds = box?.getBoundingClientRect();
       const relativeX = session.x + (box?.scrollLeft ?? 0), delta = relativeX - session.anchor;
       if (ghost && bounds && session.y >= bounds.top && session.y <= bounds.bottom && Math.abs(delta) >= 8) {
         const moved = latest.current.preview(id, left, left + ghost.getBoundingClientRect().width, delta < 0 ? -1 : 1);
-        if (moved) { session.anchor = relativeX; session.target = moved; }
+        if (moved) session.anchor = relativeX;
       }
-      setDragState({ active: true, x: session.x, y: session.y, target: session.target });
     };
     const createGhost = () => {
       const box = latest.current.scrollRef.current, header = el.closest<HTMLElement>('th');
@@ -79,7 +70,7 @@ function SortableInboxHeader({ id, label, sort, setSort, preview, finishPreview,
       appendClone(header, 0, headerRect.height); document.body.appendChild(ghost);
     };
     const activate = () => {
-      if (!session) return; createGhost(); session.active = true; latest.current.setDraggedColumn(id); suppressClickUntil.current = Date.now() + 1200; render();
+      if (!session) return; createGhost(); session.active = true; setDragging(true); latest.current.setDraggedColumn(id); suppressClickUntil.current = Date.now() + 1200; render();
       session.scrollTimer = setInterval(() => {
         if (!session?.active) return;
         const box = latest.current.scrollRef.current, rect = box?.getBoundingClientRect();
@@ -104,7 +95,7 @@ function SortableInboxHeader({ id, label, sort, setSort, preview, finishPreview,
           animation.onfinish = () => departing.remove(); animation.oncancel = () => departing.remove();
         });
       }
-      session = null; setDragState(null);
+      session = null; setDragging(false);
       window.removeEventListener('mousemove', mouseMove); window.removeEventListener('mouseup', mouseUp);
       window.removeEventListener('touchmove', touchMove); window.removeEventListener('touchend', touchEnd); window.removeEventListener('touchcancel', touchCancel);
       window.removeEventListener('keydown', keyDown, true); window.removeEventListener('blur', cancel);
@@ -130,7 +121,7 @@ function SortableInboxHeader({ id, label, sort, setSort, preview, finishPreview,
     const touchCancel = () => finish(false);
     const start = (type: 'mouse' | 'touch', x: number, y: number, touchId = -1) => {
       if (session) finish(false);
-      session = { type, touchId, startX: x, startY: y, x, y, anchor: x + (latest.current.scrollRef.current?.scrollLeft ?? 0), active: false, target: null, timer: null, scrollTimer: null };
+      session = { type, touchId, startX: x, startY: y, x, y, anchor: x + (latest.current.scrollRef.current?.scrollLeft ?? 0), active: false, timer: null, scrollTimer: null };
       if (type === 'touch') { session.timer = setTimeout(activate, 450); window.addEventListener('touchmove', touchMove, { passive: false }); window.addEventListener('touchend', touchEnd); window.addEventListener('touchcancel', touchCancel); }
       else { window.addEventListener('mousemove', mouseMove); window.addEventListener('mouseup', mouseUp); }
       window.addEventListener('keydown', keyDown, true); window.addEventListener('blur', cancel);
@@ -141,18 +132,11 @@ function SortableInboxHeader({ id, label, sort, setSort, preview, finishPreview,
     el.addEventListener('mousedown', mouseDown); el.addEventListener('touchstart', touchStart, { passive: true }); el.addEventListener('contextmenu', contextMenu);
     return () => { finish(false); el.removeEventListener('mousedown', mouseDown); el.removeEventListener('touchstart', touchStart); el.removeEventListener('contextmenu', contextMenu); };
   }, [id]);
-  return <th scope="col" data-inbox-column={id} aria-sort={sort?.column === id ? (sort.direction === 'asc' ? 'ascending' : 'descending') : 'none'} className={`sticky top-0 z-20 overflow-hidden whitespace-nowrap bg-slate-100 p-1 pl-7 ${dragState?.active ? 'ring-2 ring-inset ring-sky-600 bg-sky-50' : ''}`}>
-    <button ref={button} type="button" className={`${control} inline-flex w-full select-none items-center justify-center gap-1 overflow-hidden text-center ${dragState?.active ? 'invisible' : ''}`} onClick={() => { if (Date.now() < suppressClickUntil.current) return; setSort(prev => ({ column: id, direction: prev?.column === id && prev.direction === 'asc' ? 'desc' : 'asc' })); }} title="برای مرتب‌سازی بزنید؛ برای جابه‌جایی بکشید (لمس: ابتدا نگه دارید)">{label}{sort?.column === id && (sort.direction === 'asc' ? <ChevronUp size={15} aria-hidden="true" /> : <ChevronDown size={15} aria-hidden="true" />)}</button>
+  return <th scope="col" data-inbox-column={id} aria-sort={sort?.column === id ? (sort.direction === 'asc' ? 'ascending' : 'descending') : 'none'} className={`sticky top-0 z-20 overflow-hidden whitespace-nowrap bg-slate-100 p-1 pl-7 ${dragging ? 'ring-2 ring-inset ring-sky-600 bg-sky-50' : ''}`}>
+    <button ref={button} type="button" className={`${control} inline-flex w-full select-none items-center justify-center gap-1 overflow-hidden text-center ${dragging ? 'invisible' : ''}`} onClick={() => { if (Date.now() < suppressClickUntil.current) return; setSort(prev => ({ column: id, direction: prev?.column === id && prev.direction === 'asc' ? 'desc' : 'asc' })); }} title="برای مرتب‌سازی بزنید؛ برای جابه‌جایی بکشید (لمس: ابتدا نگه دارید)">{label}{sort?.column === id && (sort.direction === 'asc' ? <ChevronUp size={15} aria-hidden="true" /> : <ChevronDown size={15} aria-hidden="true" />)}</button>
     <ColumnResizeHandle id={id} label={label} width={width} onPreview={onWidthPreview} onFinish={onWidthFinish} />
-    {dragState?.active && createPortal(<DragTargetMarker target={dragState.target} scrollRef={scrollRef} />, document.body)}
   </th>;
 }
-function DragTargetMarker({ target, scrollRef }: { target: InboxColumn | null; scrollRef: React.RefObject<HTMLDivElement> }) {
-  const el = target ? scrollRef.current?.querySelector<HTMLElement>(`[data-inbox-column="${target}"]`) : null;
-  const rect = el?.getBoundingClientRect();
-  return rect ? <div aria-hidden="true" className="pointer-events-none fixed rounded border-2 border-dashed border-sky-600 bg-sky-200/40" style={{ zIndex: INBOX_DRAG_MARKER_Z_INDEX, left: rect.left, top: rect.top, width: rect.width, height: rect.height }} /> : null;
-}
-
 function ItemDetail({ item, close, save, referrals }: { item: InboxDemoItem; close: () => void; save: (item: InboxDemoItem) => void; referrals: DemoReferral[] }) {
   const [editing, setEditing] = useState(false); const [sender, setSender] = useState(item.sender); const [recipient, setRecipient] = useState(item.recipient);
   const [subject, setSubject] = useState(item.resource.kind === 'letter' ? item.resource.subject : ''); const [body, setBody] = useState(item.resource.kind === 'letter' ? item.resource.body : ''); const [cc, setCc] = useState(item.resource.kind === 'letter' ? item.resource.cc ?? '' : ''); const [error, setError] = useState('');
