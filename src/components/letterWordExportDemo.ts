@@ -1,6 +1,6 @@
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model';
-import { AlignmentType, BorderStyle, Document, Footer, Header, HeadingLevel, ImageRun, LevelFormat, LevelSuffix, PageNumber, PageOrientation, Packer, Paragraph, Table, TableCell, TableRow, TextRun, VerticalAlignTable, WidthType, type IRunOptions, type NumberingDefinition } from 'docx';
-import { DEMO_CELL_BACKGROUNDS } from './letterEditorSchema';
+import { AlignmentType, BorderStyle, Document, Footer, Header, HeadingLevel, ImageRun, LevelFormat, LevelSuffix, LineRuleType, PageNumber, PageOrientation, Packer, Paragraph, Table, TableCell, TableRow, TextRun, VerticalAlignTable, WidthType, type IRunOptions, type ISpacingProperties, type NumberingDefinition } from 'docx';
+import { DEMO_CELL_BACKGROUNDS, DEMO_LINE_HEIGHTS, DEMO_PARAGRAPH_SPACING } from './letterEditorSchema';
 import { demoWordImageSize, demoWordRaster } from './letterWordImageDemo';
 import { normalizeDemoPageLayout } from '../sim/letterPageLayoutDemo';
 
@@ -53,12 +53,30 @@ function runsFor(block: ProseMirrorNode, warnings: Set<string>, prefix = '', hea
   });
   return runs;
 }
+/** Approximate CSS px at 96 dpi as twips, and line-height multiples as 240ths. */
+export function demoWordParagraphSpacing(attrs: Record<string, unknown>): { spacing?: ISpacingProperties; approximate: boolean; invalid: boolean } {
+  const valid = (value: unknown, values: readonly string[]) => typeof value === 'string' && values.includes(value);
+  const provided = (value: unknown) => value !== null && value !== undefined;
+  const beforeValue = attrs.demoSpaceBefore, afterValue = attrs.demoSpaceAfter, lineValue = attrs.demoLineHeight;
+  const before = valid(beforeValue, DEMO_PARAGRAPH_SPACING) ? Number.parseInt(beforeValue as string, 10) * 15 : undefined;
+  const after = valid(afterValue, DEMO_PARAGRAPH_SPACING) ? Number.parseInt(afterValue as string, 10) * 15 : undefined;
+  const line = valid(lineValue, DEMO_LINE_HEIGHTS) ? Math.round(Number(lineValue) * 240) : undefined;
+  const invalid = (provided(beforeValue) && before === undefined) || (provided(afterValue) && after === undefined) || (provided(lineValue) && line === undefined);
+  const approximate = before !== undefined || after !== undefined || line !== undefined;
+  return { invalid, approximate, ...(approximate ? { spacing: {
+    ...(before !== undefined ? { before, beforeAutoSpacing: false } : {}),
+    ...(after !== undefined ? { after, afterAutoSpacing: false } : {}),
+    ...(line !== undefined ? { line, lineRule: LineRuleType.AUTO } : {}),
+  } } : {}) };
+}
 function paragraphFor(block: ProseMirrorNode, warnings: Set<string>, prefix = '', header = false, numbering?: { reference: string; level: number }): Paragraph {
-  if (block.attrs.demoLineHeight || block.attrs.demoSpaceBefore || block.attrs.demoSpaceAfter) warnings.add('فاصله خطوط و فاصله پیش و پس بند حفظ نمی‌شوند.');
+  const { spacing, approximate, invalid } = demoWordParagraphSpacing(block.attrs);
+  if (approximate) warnings.add('فاصله خطوط و فاصله بند در Word تقریبی است و ممکن است متفاوت نمایش داده شود.');
+  if (invalid) warnings.add('بعضی تنظیمات نامعتبر فاصله به Word منتقل نمی‌شوند.');
   const level = block.type.name === 'heading' && [1, 2, 3].includes(block.attrs.level) ? heading[block.attrs.level as 1 | 2 | 3] : undefined;
   if (block.type.name === 'heading' && !level) warnings.add('بعضی سبک‌های عنوان به متن عادی تبدیل می‌شوند.');
   const alignment = alignments[block.attrs.textAlign as keyof typeof alignments];
-  return new Paragraph({ children: runsFor(block, warnings, prefix, header), heading: level, numbering, bidirectional: block.attrs.demoDirection !== 'ltr', alignment });
+  return new Paragraph({ children: runsFor(block, warnings, prefix, header), heading: level, numbering, spacing, bidirectional: block.attrs.demoDirection !== 'ltr', alignment });
 }
 const borderSizes = { thin: 6, medium: 12, thick: 18 } as const;
 const cellVertical = { top: VerticalAlignTable.TOP, middle: VerticalAlignTable.CENTER, bottom: VerticalAlignTable.BOTTOM } as const;

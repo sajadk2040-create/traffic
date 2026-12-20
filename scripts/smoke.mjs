@@ -598,7 +598,7 @@ import { findDemoLetterMatches, replaceDemoLetterMatches, normalizeDemoSearch, n
 import { demoTextStats, demoDocumentText, demoSelectedText } from '${path.join(ROOT, 'src/components/letterEditorStats.ts')}';
 import { demoSearchHighlightPlugin, demoSearchHighlightKey } from '${path.join(ROOT, 'src/components/letterEditorSearchHighlight.ts')}';
 import { decodeDemoPlainText, exportDemoPlainText, DEMO_TEXT_FILE_MAX_BYTES, DEMO_TEXT_FILE_MAX_LINES } from '${path.join(ROOT, 'src/components/letterPlainTextDemo.ts')}';
-import { makeDemoWordBlob, createDemoWordDocument, DEMO_WORD_BASE_WARNING, DEMO_WORD_PAGE_FIELD_WARNING } from '${path.join(ROOT, 'src/components/letterWordExportDemo.ts')}';
+import { makeDemoWordBlob, createDemoWordDocument, demoWordParagraphSpacing, DEMO_WORD_BASE_WARNING, DEMO_WORD_PAGE_FIELD_WARNING } from '${path.join(ROOT, 'src/components/letterWordExportDemo.ts')}';
 import { demoWordRaster, demoWordImageSize } from '${path.join(ROOT, 'src/components/letterWordImageDemo.ts')}';
 import { demoWordSnapshotCurrent } from '${path.join(ROOT, 'src/components/letterWordExportFreshness.ts')}';
 import { unzipSync, strFromU8 } from '${path.join(ROOT, 'node_modules/fflate/esm/index.mjs')}';
@@ -1830,6 +1830,7 @@ function memStore() {
 
   const wordXml = strFromU8(wordZip['word/document.xml']);
   assert.ok(wordXml.includes('نامه &lt;آزمایشی&gt; &amp;'));
+  assert.ok(wordXml.includes('w:line="360"') && wordXml.includes('w:lineRule="auto"'));
   assert.ok(wordXml.includes('w:bidi')); assert.ok(wordXml.includes('w:bCs'));
   assert.ok(wordXml.includes('b91c1c')); assert.ok(wordXml.includes('Tahoma'));
   assert.ok(wordXml.includes('عنوان')); assert.ok(wordXml.includes('کالا'));
@@ -1842,6 +1843,34 @@ function memStore() {
   assert.ok(wordNumbering.includes('w:val="bullet"'));
   assert.ok(wordXml.includes('w:br')); assert.ok(!wordXml.includes('data:image'));
   assert.ok(!Object.keys(wordZip).some(name => name.startsWith('word/media/')));
+  assert.deepEqual(demoWordParagraphSpacing({}), { invalid: false, approximate: false });
+  assert.deepEqual(demoWordParagraphSpacing({ demoLineHeight: '1.15', demoSpaceBefore: '0px', demoSpaceAfter: '8px' }), { invalid: false, approximate: true, spacing: { before: 0, beforeAutoSpacing: false, after: 120, afterAutoSpacing: false, line: 276, lineRule: 'auto' } });
+  assert.deepEqual(demoWordParagraphSpacing({ demoLineHeight: '99', demoSpaceBefore: '-10px', demoSpaceAfter: '24px' }), { invalid: true, approximate: true, spacing: { after: 360, afterAutoSpacing: false } });
+  assert.equal(demoWordParagraphSpacing({ demoLineHeight: '1' }).spacing.line, 240);
+  assert.equal(demoWordParagraphSpacing({ demoLineHeight: '2' }).spacing.line, 480);
+  const spacingDoc = letterSchema.nodeFromJSON({ type: 'doc', content: [
+    { type: 'heading', attrs: { level: 2, demoLineHeight: '1.5', demoSpaceBefore: '8px', demoSpaceAfter: '16px' }, content: [{ type: 'text', text: 'بند عنوان' }] },
+    { type: 'paragraph', content: [{ type: 'text', text: 'بند پیش‌فرض' }] },
+    { type: 'paragraph', attrs: { demoLineHeight: '99', demoSpaceBefore: '-10px', demoSpaceAfter: '24px' }, content: [{ type: 'text', text: 'بند نامعتبر' }] },
+    { type: 'bulletList', content: [{ type: 'listItem', content: [{ type: 'paragraph', attrs: { demoLineHeight: '1.15', demoSpaceBefore: '4px' }, content: [{ type: 'text', text: 'بند فهرست' }] }] }] },
+    { type: 'table', content: [{ type: 'tableRow', content: [{ type: 'tableCell', content: [{ type: 'paragraph', attrs: { demoLineHeight: '2', demoSpaceBefore: '0px', demoSpaceAfter: '24px' }, content: [{ type: 'text', text: 'بند خانه' }] }] }] }] },
+  ] }); spacingDoc.check();
+  const spacingWord = await makeDemoWordBlob(spacingDoc);
+  const spacingXml = strFromU8(unzipSync(new Uint8Array(await spacingWord.blob.arrayBuffer()))['word/document.xml']);
+  const paragraphXml = text => { const pos = spacingXml.indexOf(text); assert.ok(pos >= 0); const start = spacingXml.lastIndexOf('<w:p>', pos); const end = spacingXml.indexOf('</w:p>', pos); assert.ok(start >= 0 && end > pos); return spacingXml.slice(start, end + 6); };
+  const titleSpacingXml = paragraphXml('بند عنوان');
+  assert.ok(titleSpacingXml.includes('w:line="360"') && titleSpacingXml.includes('w:before="120"') && titleSpacingXml.includes('w:after="240"'));
+  const defaultSpacingXml = paragraphXml('بند پیش‌فرض');
+  assert.ok(!defaultSpacingXml.includes('<w:spacing'));
+  const invalidSpacingXml = paragraphXml('بند نامعتبر');
+  assert.ok(!invalidSpacingXml.includes('w:line=') && !invalidSpacingXml.includes('w:before=') && invalidSpacingXml.includes('w:after="360"'));
+  const listSpacingXml = paragraphXml('بند فهرست');
+  assert.ok(listSpacingXml.includes('w:numPr') && listSpacingXml.includes('w:line="276"') && listSpacingXml.includes('w:before="60"'));
+  const cellSpacingXml = paragraphXml('بند خانه');
+  assert.ok(cellSpacingXml.includes('w:line="480"') && cellSpacingXml.includes('w:before="0"') && cellSpacingXml.includes('w:after="360"'));
+  assert.ok(spacingWord.warnings.some(w => w.includes('تقریبی')));
+  assert.ok(spacingWord.warnings.some(w => w.includes('نامعتبر فاصله')));
+
   const listItem = text => ({ type: 'listItem', content: [{ type: 'paragraph', content: [{ type: 'text', text, marks: [{ type: 'bold' }] }] }] });
   const wordListsDoc = letterSchema.nodeFromJSON({ type: 'doc', content: [
     { type: 'orderedList', attrs: { start: 7, demoListStyle: 'decimal' }, content: [listItem('اول'), listItem('دوم')] },
