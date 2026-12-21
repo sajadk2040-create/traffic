@@ -22,6 +22,7 @@ import { readLetterViewPreferences, writeLetterViewPreferences, type LetterEdito
 import { LetterPlainTextDemo } from './LetterPlainTextDemo';
 import { LetterWordExportDemo } from './LetterWordExportDemo';
 import { demoDocumentText, demoSelectedText, demoTextStats } from './letterEditorStats';
+import { LetterFormatPanel } from './LetterFormatPanel';
 import { LetterCellBorderControls } from './LetterCellBorderControls';
 import { LetterTableGrid } from './LetterTableGrid';
 import { LetterImageInsertDemo } from './LetterImageInsertDemo';
@@ -51,7 +52,7 @@ function RichToolbar({ openSearchRef, openTableMenu, viewPreferences, setViewPre
   const editRef = useRef<HTMLDivElement>(null);
   const [searchRequest, setSearchRequest] = useState(0);
   const inTable = editor.isActive('table');
-  const tabs = [{ id: 'home', label: 'خانه' }, { id: 'edit', label: 'ویرایش' }, { id: 'insert', label: 'درج' }, { id: 'layout', label: 'چیدمان صفحه' }, { id: 'view', label: 'نمایش' }, { id: 'files', label: 'ابزارها و فایل' }, ...(inTable ? [{ id: 'table', label: 'جدول جاری' }] : [])];
+  const tabs = [{ id: 'home', label: 'خانه' }, { id: 'edit', label: 'ویرایش' }, { id: 'insert', label: 'درج' }, { id: 'format', label: 'قالب‌بندی' }, { id: 'layout', label: 'چیدمان صفحه' }, { id: 'view', label: 'نمایش' }, { id: 'files', label: 'ابزارها و فایل' }, ...(inTable ? [{ id: 'table', label: 'جدول جاری' }] : [])];
   const activeTab = selectedTab === 'table' && !inTable ? 'home' : selectedTab;
   React.useEffect(() => { if (!inTable && selectedTab === 'table') setSelectedTab('home'); }, [inTable, selectedTab]);
   const selectTab = (id: string) => {
@@ -123,6 +124,7 @@ function RichToolbar({ openSearchRef, openTableMenu, viewPreferences, setViewPre
       </div>
       <p className="text-xs leading-6 text-slate-600">برای برش، کپی و چسباندن از میانبرها یا منوی مرورگر استفاده کنید. در متن ویرایشگر، Ctrl+H جست‌وجو را باز می‌کند؛ در برخی مرورگرها میانبر ممکن است در اختیار مرورگر باشد.</p>
     </div>
+    <div role="tabpanel" id={`${tabId}-format-panel`} aria-labelledby={`${tabId}-format`} hidden={activeTab !== 'format'}><LetterFormatPanel editor={editor} /></div>
     <div role="tabpanel" id={`${tabId}-insert-panel`} aria-labelledby={`${tabId}-insert`} hidden={activeTab !== 'insert'}>
       <div className="flex flex-wrap items-start gap-2">
     <LetterImageInsertDemo editor={editor} />
