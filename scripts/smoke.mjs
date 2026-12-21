@@ -2638,12 +2638,46 @@ function memStore() {
   assert.throws(() => insertDemoInlineReference(linkCursor.tr, 1, 4, 'متن', linkNumberRef));
   assert.throws(() => reattachDemoInlineReference(linkCursor.tr.setSelection(TextSelection.create(linkedDoc, 1, 4)), linkNumberRef));
   const linkedWord = await makeDemoWordBlob(linkedDoc);
-  assert.ok(linkedWord.warnings.some(warning => warning.includes('پیوند متن به نشانه در Word منتقل نمی‌شود')));
+  assert.ok(!linkedWord.warnings.some(warning => warning.includes('پیوندهای متن به نشانه در Word منتقل نمی‌شوند')));
   const linkedXml = strFromU8(unzipSync(new Uint8Array(await linkedWord.blob.arrayBuffer()))['word/document.xml']);
-  assert.ok(linkedXml.includes('w:name="LetterMark_1"') && !linkedXml.includes('w:hyperlink') && linkedXml.includes('متن'));
+  assert.ok(linkedXml.includes('w:name="LetterMark_1"') && linkedXml.includes('w:anchor="LetterMark_1"') && linkedXml.includes('متن'));
   const hiddenLinkTableJson = fallbackDoc.toJSON(); hiddenLinkTableJson.content[0].content[0].content[0].content[0].content[0].marks = [{ type: 'demoBookmarkLink', attrs: { targetId: bookmarkLinkId } }];
   const hiddenLinkWord = await makeDemoWordBlob(letterSchema.nodeFromJSON(hiddenLinkTableJson));
-  assert.ok(hiddenLinkWord.warnings.some(warning => warning.includes('پیوند متن به نشانه در Word منتقل نمی‌شود')));
+  assert.ok(hiddenLinkWord.warnings.some(warning => warning.includes('پیوندهای متن به نشانه در Word منتقل نمی‌شوند')));
+  const missingWord = await makeDemoWordBlob(letterSchema.node('doc', null, [linkedDoc.child(0)]));
+  const missingXml = strFromU8(unzipSync(new Uint8Array(await missingWord.blob.arrayBuffer()))['word/document.xml']);
+  assert.ok(missingWord.warnings.some(w => w.includes('پیوندهای متن به نشانه در Word منتقل نمی‌شوند')) && !missingXml.includes('w:hyperlink') && missingXml.includes('متن'));
+  const duplicatedWord = await makeDemoWordBlob(letterSchema.node('doc', null, [linkedDoc.child(0), linkedDoc.child(1), linkedDoc.child(1)]));
+  const duplicatedXml = strFromU8(unzipSync(new Uint8Array(await duplicatedWord.blob.arrayBuffer()))['word/document.xml']);
+  assert.ok(duplicatedWord.warnings.some(w => w.includes('پیوندهای متن به نشانه در Word منتقل نمی‌شوند')) && !duplicatedXml.includes('w:hyperlink'));
+  // A valid target inside a flattened table is not an exported Word bookmark.
+  const targetInFallback = fallbackDoc.toJSON();
+  targetInFallback.content[0].content[0].content[0].content[0].content.push({ type: 'demoBookmark', attrs: { name: 'هدف', bookmarkId: bookmarkLinkId } });
+  const fallbackTargetDoc = letterSchema.node('doc', null, [linkedDoc.child(0), letterSchema.nodeFromJSON(targetInFallback).child(0)]);
+  const fallbackTargetWord = await makeDemoWordBlob(fallbackTargetDoc);
+  const fallbackTargetXml = strFromU8(unzipSync(new Uint8Array(await fallbackTargetWord.blob.arrayBuffer()))['word/document.xml']);
+  assert.ok(fallbackTargetWord.warnings.some(w => w.includes('پیوندهای متن به نشانه در Word منتقل نمی‌شوند')) && !fallbackTargetXml.includes('w:hyperlink'));
+  const nestedLinksDoc = letterSchema.nodeFromJSON({ type: 'doc', content: [
+    { type: 'table', content: [{ type: 'tableRow', content: [{ type: 'tableCell', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'جدول', marks: [{ type: 'bold' }, { type: 'demoBookmarkLink', attrs: { targetId: bookmarkLinkId } }] }] }] }] }] },
+    { type: 'bulletList', content: [{ type: 'listItem', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'فهرست', marks: [{ type: 'demoBookmarkLink', attrs: { targetId: bookmarkLinkId } }] }] }] }] },
+    linkedDoc.toJSON().content[1]
+  ] });
+  const nestedLinksWord = await makeDemoWordBlob(nestedLinksDoc);
+  const nestedLinksXml = strFromU8(unzipSync(new Uint8Array(await nestedLinksWord.blob.arrayBuffer()))['word/document.xml']);
+  assert.equal((nestedLinksXml.match(/w:anchor="LetterMark_1"/g) || []).length, 2);
+  assert.ok(nestedLinksXml.includes('<w:b/>') && !nestedLinksWord.warnings.some(w => w.includes('پیوندهای متن به نشانه در Word منتقل نمی‌شوند')));
+  for (const targetContainer of [
+    { type: 'table', content: [{ type: 'tableRow', content: [{ type: 'tableCell', content: [linkedDoc.toJSON().content[1]] }] }] },
+    { type: 'bulletList', content: [{ type: 'listItem', content: [linkedDoc.toJSON().content[1]] }] }
+  ]) {
+    const destinationDoc = letterSchema.nodeFromJSON({ type: 'doc', content: [linkedDoc.toJSON().content[0], targetContainer] });
+    const destinationWord = await makeDemoWordBlob(destinationDoc);
+    const destinationXml = strFromU8(unzipSync(new Uint8Array(await destinationWord.blob.arrayBuffer()))['word/document.xml']);
+    assert.ok(destinationXml.includes('w:anchor="LetterMark_1"') && destinationXml.includes('w:name="LetterMark_1"'));
+    assert.ok(!destinationWord.warnings.some(w => w.includes('پیوندهای متن به نشانه در Word منتقل نمی‌شوند')));
+  }
+
+
 
   assert.deepEqual(letterSchema.nodeFromJSON(linkedDoc.toJSON()).toJSON(), linkedDoc.toJSON());
   assert.equal(removeDemoBookmarkLink(bookmarkLinkView), true); assert.equal(selectedDemoBookmarkLink(bookmarkLinkState), null);

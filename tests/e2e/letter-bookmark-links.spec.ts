@@ -1,5 +1,7 @@
 // @ts-nocheck — Run with Playwright CLI when @playwright/test is installed.
 import { test, expect } from '@playwright/test';
+import { readFile } from 'node:fs/promises';
+import { unzipSync, strFromU8 } from 'fflate';
 
 test('bookmark links navigate, retain identity and do not retarget a recreated marker', async ({ page }, testInfo) => {
   test.skip(testInfo.project.name === 'mobile-rtl', 'Desktop keyboard and pointer coverage.'); test.setTimeout(100_000);
@@ -19,6 +21,12 @@ test('bookmark links navigate, retain identity and do not retarget a recreated m
   await page.keyboard.press('Control+z'); await expect(link).toHaveCount(0); await page.keyboard.press('Control+Shift+z'); await expect(link).toHaveCount(1);
   await link.click({ modifiers: ['Control'] }); await expect(editor).toBeFocused();
   await link.click(); await dialog.getByRole('button', { name: 'رفتن به مقصد پیوند' }).click();
+  await dialog.getByRole('tab', { name: 'ابزارها و فایل' }).click(); await dialog.getByText('خروجی Word آزمایشی', { exact: true }).click();
+  await dialog.getByRole('button', { name: 'آماده‌سازی و بررسی محدودیت‌ها' }).click();
+  const [download] = await Promise.all([page.waitForEvent('download'), dialog.getByRole('button', { name: 'دریافت Word آزمایشی' }).click()]);
+  const xml = strFromU8(unzipSync(new Uint8Array(await readFile(await download.path())))['word/document.xml']);
+  expect(xml).toContain('w:name="LetterMark_1"'); expect(xml).toContain('w:anchor="LetterMark_1"');
+
   await dialog.getByRole('button', { name: 'ثبت تغییر محلی' }).click();
   const preview = dialog.locator('.letter-rich-content:not([contenteditable=true])'), previewLink = preview.getByRole('link', { name: 'رفتن به نشانه: عبارت' }); await expect(previewLink).toBeVisible();
   await page.evaluate(() => { const old = HTMLElement.prototype.scrollIntoView; HTMLElement.prototype.scrollIntoView = function (...args) { if (this.matches?.('[data-demo-bookmark]')) window.__bookmarkScrolled = true; return old.apply(this, args); }; });
@@ -30,7 +38,7 @@ test('bookmark links navigate, retain identity and do not retarget a recreated m
   await expect(marker).toHaveCount(1); await expect(dialog.getByText(/مقصد پیوند پیدا نشد یا تکراری است/)).toBeVisible(); await expect(link).toHaveAttribute('data-demo-bookmark-link', id);
   await dialog.getByRole('tab', { name: 'ابزارها و فایل' }).click(); await dialog.getByText('خروجی Word آزمایشی', { exact: true }).click();
   await dialog.getByRole('button', { name: 'آماده‌سازی و بررسی محدودیت‌ها' }).click();
-  await expect(dialog.getByText(/پیوند متن به نشانه در Word منتقل نمی‌شود/)).toBeVisible();
+  await expect(dialog.getByText(/پیوندهای متن به نشانه در Word منتقل نمی‌شوند/)).toBeVisible();
   await dialog.getByRole('button', { name: 'ثبت تغییر محلی' }).click();
   const staleLink = dialog.locator('.letter-rich-content:not([contenteditable=true]) [data-demo-bookmark-link]');
   await expect(staleLink).toHaveClass(/demo-bookmark-link-invalid/); await expect(staleLink).not.toHaveAttribute('role', 'link');
