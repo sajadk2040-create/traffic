@@ -601,9 +601,10 @@ import { decodeDemoPlainText, exportDemoPlainText, DEMO_TEXT_FILE_MAX_BYTES, DEM
 import { makeDemoWordBlob, createDemoWordDocument, demoWordParagraphSpacing, DEMO_WORD_BASE_WARNING, DEMO_WORD_PAGE_FIELD_WARNING } from '${path.join(ROOT, 'src/components/letterWordExportDemo.ts')}';
 import { demoWordRaster, demoWordImageSize } from '${path.join(ROOT, 'src/components/letterWordImageDemo.ts')}';
 import { demoWordSnapshotCurrent } from '${path.join(ROOT, 'src/components/letterWordExportFreshness.ts')}';
+import { canMoveDemoTable, moveDemoTable } from '${path.join(ROOT, 'src/components/letterTableMove.ts')}';
 import { unzipSync, strFromU8 } from '${path.join(ROOT, 'node_modules/fflate/esm/index.mjs')}';
 import { demoLetterSchema, demoLetterDocumentFromText, setDemoBlockAttribute, setDemoBlockStyle, getDemoBlockStyle, getDemoCellAttribute, setDemoCellAttribute, selectDemoTableRange, DEMO_SYMBOLS } from '${path.join(ROOT, 'src/components/letterEditorSchema.ts')}';
-import { EditorState, TextSelection, Plugin } from '${path.join(ROOT, 'node_modules/@tiptap/pm/state/index.ts')}';
+import { EditorState, TextSelection, NodeSelection, Plugin } from '${path.join(ROOT, 'node_modules/@tiptap/pm/state/index.ts')}';
 import { sinkListItem, liftListItem } from '${path.join(ROOT, 'node_modules/@tiptap/pm/schema-list/index.ts')}';
 import { history, undo, redo, closeHistory } from '${path.join(ROOT, 'node_modules/@tiptap/pm/history/index.ts')}';
 import { addRowAfter, addColumnAfter, deleteRow, CellSelection, setCellAttr, toggleHeader, mergeCells } from '${path.join(ROOT, 'node_modules/@tiptap/pm/tables/index.ts')}';
@@ -2644,6 +2645,66 @@ function memStore() {
   const outsideTable = EditorState.create({ doc: checkedDoc, selection: TextSelection.create(checkedDoc, 1) });
   assert.equal(selectDemoTableRange(outsideTable, outsideTable.tr, 'table'), false);
 
+  const moveDoc = letterSchema.nodeFromJSON({ type: 'doc', content: [
+    { type: 'paragraph', content: [{ type: 'text', text: 'پیش از جدول' }] }, tableDocument.content[1],
+    { type: 'paragraph', content: [{ type: 'text', text: 'پس از جدول' }] },
+  ] });
+  const moveCells = []; moveDoc.descendants((node, pos) => { if (['tableCell', 'tableHeader'].includes(node.type.name)) moveCells.push(pos); });
+  for (const selection of [TextSelection.create(moveDoc, moveCells[3] + 2), CellSelection.create(moveDoc, moveCells[0], moveCells[3])]) {
+    let state = EditorState.create({ doc: moveDoc, selection, plugins: [history()] });
+    const view = { editable: true, get state() { return state; }, dispatch(tr) { state = state.apply(tr); } };
+    assert.equal(canMoveDemoTable(state, -1), true);
+    assert.equal(moveDemoTable(view, -1), true);
+    assert.equal(state.doc.firstChild.type.name, 'table');
+    assert.equal(state.doc.child(1).textContent, 'پیش از جدول');
+    assert.equal(state.selection.constructor, selection.constructor);
+    assert.equal(state.selection.anchor, selection.anchor - moveDoc.firstChild.nodeSize);
+    assert.equal(state.selection.head, selection.head - moveDoc.firstChild.nodeSize);
+    if (state.selection instanceof CellSelection) assert.equal(state.doc.nodeAt(state.selection.$anchorCell.pos)?.type.spec.tableRole, 'header_cell');
+    state.doc.check();
+    assert.equal(canMoveDemoTable(state, -1), false);
+    const moved = state.doc.toJSON();
+    assert.equal(undo(state, tr => { state = state.apply(tr); }), true); assert.deepEqual(state.doc.toJSON(), moveDoc.toJSON());
+    assert.equal(redo(state, tr => { state = state.apply(tr); }), true); assert.deepEqual(state.doc.toJSON(), moved);
+    assert.equal(moveDemoTable(view, 1), true); assert.deepEqual(state.doc.toJSON(), moveDoc.toJSON());
+    view.editable = false; assert.equal(moveDemoTable(view, 1), false);
+  }
+  const styledMoveTable = JSON.parse(JSON.stringify(tableDocument.content[1]));
+  styledMoveTable.content[0].attrs = { demoRowHeight: 90 };
+  styledMoveTable.content[0].content[0].attrs = { colwidth: [180], demoCellBackground: 'teal' };
+  styledMoveTable.content[0].content[0].content.push({ type: 'image', attrs: { src: pngUri, alt: 'تصویر در جدول', width: 160 } });
+  const styledMoveDoc = letterSchema.nodeFromJSON({ type: 'doc', content: [{ type: 'paragraph' }, styledMoveTable, { type: 'paragraph', content: [{ type: 'text', text: 'پس' }] }] });
+  let imagePosition = -1; styledMoveDoc.descendants((node, pos) => { if (node.type.name === 'image') imagePosition = pos; });
+  let nodeMoveState = EditorState.create({ doc: styledMoveDoc, selection: NodeSelection.create(styledMoveDoc, imagePosition), plugins: [history()] });
+  const nodeMoveView = { editable: true, get state() { return nodeMoveState; }, dispatch(tr) { nodeMoveState = nodeMoveState.apply(tr); } };
+  assert.equal(moveDemoTable(nodeMoveView, -1), true);
+  assert.ok(nodeMoveState.doc.firstChild.eq(styledMoveDoc.child(1)));
+  assert.equal(nodeMoveState.selection.node.attrs.alt, 'تصویر در جدول');
+  assert.equal(undo(nodeMoveState, tr => { nodeMoveState = nodeMoveState.apply(tr); }), true);
+  assert.deepEqual(nodeMoveState.doc.toJSON(), styledMoveDoc.toJSON());
+  const nestedMoveDoc = letterSchema.nodeFromJSON({ type: 'doc', content: [
+    { type: 'bulletList', content: [{ type: 'listItem', content: [
+      { type: 'paragraph', content: [{ type: 'text', text: 'بند فهرست' }] }, tableDocument.content[1],
+      { type: 'paragraph', content: [{ type: 'text', text: 'بعد در فهرست' }] },
+    ] }] }, { type: 'paragraph' },
+  ] });
+  let nestedCellPos = -1; nestedMoveDoc.descendants((node, pos) => { if (nestedCellPos < 0 && node.type.name === 'tableCell') nestedCellPos = pos; });
+  let nestedMoveState = EditorState.create({ doc: nestedMoveDoc, selection: TextSelection.create(nestedMoveDoc, nestedCellPos + 2), plugins: [history()] });
+  const nestedMoveView = { editable: true, get state() { return nestedMoveState; }, dispatch(tr) { nestedMoveState = nestedMoveState.apply(tr); } };
+  assert.equal(canMoveDemoTable(nestedMoveState, -1), false);
+  assert.equal(moveDemoTable(nestedMoveView, 1), true);
+  assert.equal(nestedMoveState.doc.firstChild.firstChild.lastChild.type.name, 'table');
+  assert.equal(nestedMoveState.doc.lastChild.type.name, 'paragraph');
+  assert.equal(undo(nestedMoveState, tr => { nestedMoveState = nestedMoveState.apply(tr); }), true);
+  assert.deepEqual(nestedMoveState.doc.toJSON(), nestedMoveDoc.toJSON());
+  const trailingState = EditorState.create({ doc: checkedDoc, selection: TextSelection.create(checkedDoc, tableCells[3] + 2) });
+  assert.equal(canMoveDemoTable(trailingState, 1), false);
+  let tableReordered = EditorState.create({ doc: moveDoc, selection: TextSelection.create(moveDoc, moveCells[3] + 2), plugins: [history()] });
+  const reorderView = { editable: true, get state() { return tableReordered; }, dispatch(tr) { tableReordered = tableReordered.apply(tr); } };
+  assert.equal(moveDemoTable(reorderView, -1), true);
+  const tableReorderedWord = await makeDemoWordBlob(tableReordered.doc);
+  const tableReorderedXml = strFromU8(unzipSync(new Uint8Array(await tableReorderedWord.blob.arrayBuffer()))['word/document.xml']);
+  assert.ok(tableReorderedXml.indexOf('<w:tbl>') < tableReorderedXml.indexOf('پیش از جدول'));
   let mergedEditorState = EditorState.create({ doc: checkedDoc, selection: CellSelection.create(checkedDoc, tableCells[0], tableCells[3]), plugins: [history()] });
   assert.equal(mergeCells(mergedEditorState, transaction => { mergedEditorState = mergedEditorState.apply(transaction); }), true);
   mergedEditorState.doc.check();

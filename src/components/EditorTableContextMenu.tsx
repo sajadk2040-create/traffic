@@ -3,6 +3,7 @@ import type { Editor } from '@tiptap/react';
 import { CellSelection, cellAround, isInTable } from '@tiptap/pm/tables';
 import type { EditorView } from '@tiptap/pm/view';
 import { getDemoCellAttribute, selectDemoTableRange, setDemoCellAttribute } from './letterEditorSchema';
+import { canMoveDemoTable, moveDemoTable } from './letterTableMove';
 
 export type TableMenuPosition = { x: number; y: number };
 /** Keep a multi-cell selection when right-clicking it; otherwise target the clicked cell. */
@@ -44,6 +45,8 @@ export function EditorTableContextMenu({ editor, position, close }: { editor: Ed
       <button type="button" className={buttonClass} onClick={() => action(() => { chooseRange('row'); })}>انتخاب ردیف</button>
       <button type="button" className={buttonClass} onClick={() => action(() => { chooseRange('column'); })}>انتخاب ستون</button>
       <button type="button" className={buttonClass} onClick={() => action(() => { chooseRange('table'); })}>انتخاب جدول</button>
+      <button type="button" className={buttonClass} disabled={!canMoveDemoTable(editor.state, -1)} onClick={() => action(() => { moveDemoTable(editor.view, -1); })}>جدول بالاتر</button>
+      <button type="button" className={buttonClass} disabled={!canMoveDemoTable(editor.state, 1)} onClick={() => action(() => { moveDemoTable(editor.view, 1); })}>جدول پایین‌تر</button>
       <button type="button" className={buttonClass} disabled={!editor.can().mergeCells()} onClick={() => action(() => { editor.chain().focus().mergeCells().run(); })}>ادغام خانه‌ها</button>
       <button type="button" className={buttonClass} disabled={!editor.can().splitCell()} onClick={() => action(() => { editor.chain().focus().splitCell().run(); })}>تقسیم خانه</button>
       <button type="button" className={buttonClass} onClick={() => action(() => { editor.chain().focus().addRowAfter().run(); })}>افزودن ردیف</button>

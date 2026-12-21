@@ -5,6 +5,7 @@ import { closeHistory } from '@tiptap/pm/history';
 import { DemoRecipientHistoryStep } from './letterInlineRecipient';
 import { EditorInlineReferences, type InlineReferenceController } from './EditorInlineReferences';
 import { EditorTableContextMenu, prepareDemoTableContext, type TableMenuPosition } from './EditorTableContextMenu';
+import { canMoveDemoTable, moveDemoTable } from './letterTableMove';
 import { isInTable } from '@tiptap/pm/tables';
 import { DemoInlineReferenceStep, applyDemoInlineReferenceHistory, demoInlineReferenceMatches, demoInlineReferenceDateStatus, syncDemoInlineReferenceAccessibility } from './letterInlineReference';
 import type { DemoInlineReference } from '../sim/letterInlineReferenceDemo';
@@ -152,11 +153,13 @@ function RichToolbar({ openTableMenu, viewPreferences, setViewPreferences, cc, s
       <ToolButton label="انتخاب ردیف جاری" action={() => { editor.chain().focus().command(({ state, tr }) => selectDemoTableRange(state, tr, 'row')).run(); }}>انتخاب ردیف</ToolButton>
       <ToolButton label="انتخاب ستون جاری" action={() => { editor.chain().focus().command(({ state, tr }) => selectDemoTableRange(state, tr, 'column')).run(); }}>انتخاب ستون</ToolButton>
       <ToolButton label="انتخاب کل جدول" action={() => { editor.chain().focus().command(({ state, tr }) => selectDemoTableRange(state, tr, 'table')).run(); }}>انتخاب جدول</ToolButton>
+      <ToolButton label="انتقال جدول پیش از بلوک قبلی" disabled={!canMoveDemoTable(editor.state, -1)} action={() => { moveDemoTable(editor.view, -1); editor.view.focus(); }}>جدول بالاتر</ToolButton>
+      <ToolButton label="انتقال جدول پس از بلوک بعدی" disabled={!canMoveDemoTable(editor.state, 1)} action={() => { moveDemoTable(editor.view, 1); editor.view.focus(); }}>جدول پایین‌تر</ToolButton>
       <ToolButton label="افزودن ردیف پس از ردیف جاری" disabled={!editor.isActive('table')} action={() => { editor.chain().focus().addRowAfter().run(); }}>ردیف بعد</ToolButton>
       <ToolButton label="افزودن ستون پس از ستون جاری" disabled={!editor.isActive('table')} action={() => { editor.chain().focus().addColumnAfter().run(); }}>ستون بعد</ToolButton>
       <ToolButton label="ادغام خانه‌های انتخاب‌شده" disabled={!editor.can().mergeCells()} action={() => { editor.chain().focus().mergeCells().run(); }}>ادغام خانه‌ها</ToolButton>
       <ToolButton label="تقسیم خانه ادغام‌شده" disabled={!editor.can().splitCell()} action={() => { editor.chain().focus().splitCell().run(); }}>تقسیم خانه</ToolButton>
-      <span className="px-1 text-xs text-teal-900">برای تغییر عرض، لبه چپ خانه و برای حداقل ارتفاع، لبه پایین ردیف را بکشید؛ متن بلند ردیف را گسترش می‌دهد. مرزهای کاملاً ادغام‌شده دستگیره ندارند.</span>
+      <span className="px-1 text-xs text-teal-900">برای تغییر عرض، لبه چپ خانه و برای حداقل ارتفاع، لبه پایین ردیف را بکشید؛ متن بلند ردیف را گسترش می‌دهد. مرزهای کاملاً ادغام‌شده دستگیره ندارند. جابه‌جایی جدول فقط در جریان متن است.</span>
     </div></div>}
   </div>;
 }

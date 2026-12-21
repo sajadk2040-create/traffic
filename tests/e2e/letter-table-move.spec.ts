@@ -1,0 +1,46 @@
+// @ts-nocheck — Executed by Playwright CLI when @playwright/test is installed.
+import { test, expect } from '@playwright/test';
+
+test('table moves in text flow while preserving its range and history', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name === 'mobile-rtl', 'Desktop pointer and keyboard coverage.');
+  test.setTimeout(90_000);
+  await page.goto('/');
+  await page.getByRole('button', { name: 'فرایندهای نمونه', exact: true }).click();
+  await page.getByText('نمونه کارتابل مشترک نامه و فرایند').click();
+  await page.locator('tbody tr').filter({ hasText: 'پیش‌نویس فرضی درخواست' }).first().dblclick();
+  const dialog = page.getByRole('dialog', { name: 'پیش‌نویس فرضی درخواست' });
+  await dialog.getByRole('button', { name: 'ویرایش پیش‌نویس فرضی' }).click();
+  const editor = dialog.locator('.letter-rich-content[contenteditable=true]');
+  await expect(editor).toBeVisible();
+  await dialog.getByRole('tab', { name: 'درج' }).click();
+  await dialog.getByText('جدول', { exact: true }).first().click();
+  await dialog.getByRole('button', { name: 'درج جدول سه در سه' }).click();
+  await dialog.getByRole('tab', { name: 'جدول جاری' }).click();
+  const table = editor.locator('table');
+  const order = () => editor.evaluate(el => Array.from(el.children).map(node => node.classList.contains('tableWrapper') ? 'TABLE' : node.textContent.trim().slice(0, 20)));
+  const initial = await order();
+  await dialog.getByRole('button', { name: 'انتخاب ردیف جاری' }).click();
+  await expect(table.locator('.selectedCell')).toHaveCount(3);
+  const down = dialog.getByRole('button', { name: 'انتقال جدول پس از بلوک بعدی' });
+  await expect(dialog.getByRole('button', { name: 'انتقال جدول پیش از بلوک قبلی' })).toBeDisabled();
+  await down.click();
+  const moved = await order();
+  expect(moved.indexOf('TABLE')).toBe(initial.indexOf('TABLE') + 1);
+  await expect(table.locator('.selectedCell')).toHaveCount(3);
+  await expect(down).toBeDisabled();
+  await page.keyboard.press('Control+z');
+  expect(await order()).toEqual(initial);
+  await expect(table.locator('.selectedCell')).toHaveCount(3);
+  await page.keyboard.press('Control+Shift+z');
+  expect(await order()).toEqual(moved);
+  await expect(table.locator('.selectedCell')).toHaveCount(3);
+  await table.locator('th,td').nth(1).click({ button: 'right' });
+  const menu = dialog.getByRole('dialog', { name: 'تنظیمات جدول' });
+  await menu.getByRole('button', { name: 'جدول بالاتر' }).click();
+  expect((await order()).slice(0, initial.length)).toEqual(initial);
+  await down.click();
+  expect(await order()).toEqual(moved);
+  await dialog.getByRole('button', { name: 'ثبت تغییر محلی' }).click();
+  await dialog.getByRole('button', { name: 'ویرایش پیش‌نویس فرضی' }).click();
+  expect(await order()).toEqual(moved);
+});
