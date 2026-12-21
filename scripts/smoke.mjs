@@ -607,7 +607,7 @@ import { demoBookmarks, validDemoBookmarkName, canInsertDemoBookmark } from '${p
 import { demoDocumentOutline, goToDemoOutlineEntry, DEMO_OUTLINE_LIMIT } from '${path.join(ROOT, 'src/components/letterOutlineModel.ts')}';
 import { planDemoTableOfContents, insertDemoTableOfContents } from '${path.join(ROOT, 'src/components/letterTableOfContents.ts')}';
 import { canInsertDemoHorizontalRule } from '${path.join(ROOT, 'src/components/letterHorizontalRule.ts')}';
-import { selectedDemoImage, sameDemoImageTarget, replaceDemoSelectedImage, setDemoImageDescription } from '${path.join(ROOT, 'src/components/letterImageReplace.ts')}';
+import { selectedDemoImage, sameDemoImageTarget, replaceDemoSelectedImage, setDemoImageDescription, parseDemoImageWidth, setDemoImageWidth } from '${path.join(ROOT, 'src/components/letterImageReplace.ts')}';
 import { demoTableSortInfo, sortDemoTable, parseDemoTableDecimal, compareDemoTableDecimals, parseDemoJalaliSortDate, parseDemoGregorianSortDate } from '${path.join(ROOT, 'src/components/letterTableSort.ts')}';
 import { canMoveDemoTable, moveDemoTable, moveDemoTableToBoundary } from '${path.join(ROOT, 'src/components/letterTableMove.ts')}';
 import { unzipSync, strFromU8 } from '${path.join(ROOT, 'node_modules/fflate/esm/index.mjs')}';
@@ -2928,12 +2928,27 @@ function memStore() {
   assert.equal(demoTableSortInfo(imageSortState).ok, false);
   const selectedSortState = EditorState.create({ doc: sortDoc, selection: TextSelection.create(sortDoc, cursor - 1, cursor + 1) });
   assert.equal(demoTableSortInfo(selectedSortState).ok, false);
+  assert.equal(parseDemoImageWidth(' ۳۷۵ '), 375); assert.equal(parseDemoImageWidth('٤٠'), 40); assert.equal(parseDemoImageWidth('480'), 480);
+  for (const value of ['', '۳۹', '۴۸۱', '-40', '40.5', '۴۰ پیکسل', '1e2', '4 0', '00040']) assert.equal(parseDemoImageWidth(value), null);
+  const widthDoc = letterSchema.nodeFromJSON({ type: 'doc', content: [{ type: 'image', attrs: { src: pngUri, alt: 'تصویر اندازه', width: 220, height: 100 } }, { type: 'paragraph' }] }); widthDoc.check();
+  let widthState = EditorState.create({ doc: widthDoc, selection: NodeSelection.create(widthDoc, 0), plugins: [history()] });
+  const widthView = { editable: true, get state() { return widthState; }, dispatch(tr) { widthState = widthState.apply(tr); } };
+  const widthTarget = selectedDemoImage(widthView); assert.equal(setDemoImageWidth(widthView, widthTarget, '۴۸۱'), false);
+  assert.equal(setDemoImageWidth(widthView, widthTarget, '۳۷۵'), true);
+  assert.equal(widthState.doc.firstChild.attrs.width, 375); assert.equal(widthState.doc.firstChild.attrs.height, null);
+  assert.equal(widthState.doc.firstChild.attrs.src, pngUri); assert.equal(widthState.doc.firstChild.attrs.alt, 'تصویر اندازه');
+  assert.equal(widthState.selection instanceof NodeSelection, true); assert.equal(setDemoImageWidth(widthView, widthTarget, '۲۸۰'), false);
+  const widthWord = await makeDemoWordBlob(widthState.doc); const widthXml = strFromU8(unzipSync(new Uint8Array(await widthWord.blob.arrayBuffer()))['word/document.xml']);
+  assert.ok(widthXml.includes('cx="3571875"') && widthXml.includes('cy="3571875"'));
+  assert.equal(undo(widthState, tr => { widthState = widthState.apply(tr); }), true); assert.deepEqual(widthState.doc.toJSON(), widthDoc.toJSON());
+  assert.equal(redo(widthState, tr => { widthState = widthState.apply(tr); }), true); assert.equal(widthState.doc.firstChild.attrs.width, 375);
+  widthView.editable = false; assert.equal(setDemoImageWidth(widthView, selectedDemoImage(widthView), '۲۸۰'), false);
   const replaceDoc = letterSchema.nodeFromJSON({ type: 'doc', content: [
     { type: 'image', attrs: { src: pngUri, alt: 'قدیم', title: 'عنوان قدیم', width: 220, height: null, demoFloatPosition: { x: 4200, y: 3000 } } }, { type: 'paragraph', content: [{ type: 'text', text: 'متن' }] }
   ] }); replaceDoc.check();
   let imageState = EditorState.create({ doc: replaceDoc, selection: NodeSelection.create(replaceDoc, 0), plugins: [history()] });
   const imageView = { editable: true, get state() { return imageState; }, dispatch(tr) { imageState = imageState.apply(tr); } };
-  const target = selectedDemoImage(imageView); assert.ok(target); assert.equal(sameDemoImageTarget(imageView, target), true);
+  const target = selectedDemoImage(imageView); assert.ok(target); assert.equal(setDemoImageWidth(imageView, target, '۳۷۵'), false); assert.equal(sameDemoImageTarget(imageView, target), true);
   assert.equal(replaceDemoSelectedImage(imageView, target, 'https://example.test/x.png', 'توضیح'), false);
   assert.equal(replaceDemoSelectedImage(imageView, target, jpegUri, '  '), false);
   assert.equal(replaceDemoSelectedImage(imageView, target, jpegUri, 'الف'.repeat(121)), false);
@@ -2973,6 +2988,7 @@ function memStore() {
   assert.equal(sameDemoImageTarget(otherView, originalTarget), false);
   assert.equal(replaceDemoSelectedImage(otherView, originalTarget, jpegUri, 'نامناسب'), false);
   assert.equal(setDemoImageDescription(otherView, originalTarget, 'نامناسب'), false);
+  assert.equal(setDemoImageWidth(otherView, originalTarget, '۳۷۵'), false);
   otherView.editable = false; assert.equal(setDemoImageDescription(otherView, selectedDemoImage(otherView), 'متن'), false); otherView.editable = true;
   assert.deepEqual(otherState.doc.toJSON(), otherImageDoc.toJSON());
   const replacedWord = await makeDemoWordBlob(imageState.doc);

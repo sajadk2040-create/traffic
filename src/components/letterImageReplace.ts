@@ -32,3 +32,19 @@ export function setDemoImageDescription(view: EditorView, target: DemoImageTarge
   tr.setSelection(NodeSelection.create(tr.doc, target.pos));
   view.dispatch(tr); view.dispatch(closeHistory(view.state.tr)); return true;
 }
+
+/** Parse a whole-pixel width in the same range as the resize handle. */
+export function parseDemoImageWidth(value: string): number | null {
+  const text = value.trim().replace(/[۰-۹]/g, c => String(c.charCodeAt(0) - 0x6f0)).replace(/[٠-٩]/g, c => String(c.charCodeAt(0) - 0x660));
+  if (!/^\d{1,3}$/.test(text)) return null;
+  const width = Number(text);
+  return width >= 40 && width <= 480 ? width : null;
+}
+/** Set only the original selected flow image; floating geometry needs its own constraints. */
+export function setDemoImageWidth(view: EditorView, target: DemoImageTarget | null, value: string): boolean {
+  const width = parseDemoImageWidth(value);
+  if (width === null || !sameDemoImageTarget(view, target) || !target || target.node.attrs.demoFloatPosition != null || (target.node.attrs.width === width && target.node.attrs.height == null)) return false;
+  const tr = closeHistory(view.state.tr).setNodeMarkup(target.pos, undefined, { ...target.node.attrs, width, height: null });
+  tr.setSelection(NodeSelection.create(tr.doc, target.pos));
+  view.dispatch(tr); view.dispatch(closeHistory(view.state.tr)); return true;
+}
