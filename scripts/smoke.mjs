@@ -2892,20 +2892,30 @@ function memStore() {
   const edgeValues = () => tableCells.map(pos => edgeState.doc.nodeAt(pos).attrs.demoCellEdges);
   assert.equal(canApplyDemoEdgePreset(edgeState), true);
   assert.equal(applyDemoEdgePreset(edgeView, 'outer'), true);
-  assert.deepEqual(edgeValues(), ['1001', '1100', '0011', '0110']);
+  assert.deepEqual(edgeValues(), ['1100', '1001', '0110', '0011']);
   assert.equal(edgeState.selection instanceof CellSelection, true);
   const edgeHTML = letterSchema.nodes.tableHeader.spec.toDOM(edgeState.doc.nodeAt(tableCells[0]));
-  assert.ok(edgeHTML[1].style.includes('border-right-style: none') && edgeHTML[1].style.includes('border-bottom-style: none'));
-  assert.equal(edgeHTML[1]['data-demo-cell-edges'], '1001');
+  assert.ok(edgeHTML[1].style.includes('border-left-style: none') && edgeHTML[1].style.includes('border-bottom-style: none'));
+  assert.equal(edgeHTML[1]['data-demo-cell-edges'], '1100');
   const edgeWord = await makeDemoWordBlob(edgeState.doc);
   const edgeXml = strFromU8(unzipSync(new Uint8Array(await edgeWord.blob.arrayBuffer()))['word/document.xml']);
   assert.ok(edgeXml.includes('w:val="nil"') && edgeXml.includes('w:val="single"'));
   const firstBorders = edgeXml.slice(edgeXml.indexOf('<w:tcBorders>'), edgeXml.indexOf('</w:tcBorders>'));
-  assert.ok(firstBorders.includes('<w:top w:val="single"') && firstBorders.includes('<w:right w:val="nil"') && firstBorders.includes('<w:bottom w:val="nil"') && firstBorders.includes('<w:left w:val="single"'));
+  assert.ok(firstBorders.includes('<w:top w:val="single"') && firstBorders.includes('<w:right w:val="single"') && firstBorders.includes('<w:bottom w:val="nil"') && firstBorders.includes('<w:left w:val="nil"'));
   assert.ok(edgeWord.warnings.some(w => w.includes('مرز مشترک')));
   assert.equal(undo(edgeState, tr => { edgeState = edgeState.apply(tr); }), true); assert.deepEqual(edgeState.doc.toJSON(), checkedDoc.toJSON());
-  assert.equal(redo(edgeState, tr => { edgeState = edgeState.apply(tr); }), true); assert.deepEqual(edgeValues(), ['1001', '1100', '0011', '0110']);
-  assert.equal(applyDemoEdgePreset(edgeView, 'inner'), true); assert.deepEqual(edgeValues(), ['0110', '0011', '1100', '1001']);
+  assert.equal(redo(edgeState, tr => { edgeState = edgeState.apply(tr); }), true); assert.deepEqual(edgeValues(), ['1100', '1001', '0110', '0011']);
+  assert.equal(applyDemoEdgePreset(edgeView, 'inner'), true); assert.deepEqual(edgeValues(), ['0011', '0110', '1001', '1100']);
+  for (const [side, expected] of [
+    ['top', ['1000', '1000', '0000', '0000']],
+    ['right', ['0100', '0000', '0100', '0000']],
+    ['bottom', ['0000', '0000', '0010', '0010']],
+    ['left', ['0000', '0001', '0000', '0001']],
+  ]) {
+    assert.equal(applyDemoEdgePreset(edgeView, side), true);
+    assert.deepEqual(edgeValues(), expected);
+    assert.equal(edgeState.selection instanceof CellSelection, true);
+  }
   assert.equal(applyDemoEdgePreset(edgeView, 'none'), true); assert.deepEqual(edgeValues(), ['0000', '0000', '0000', '0000']);
   assert.equal(applyDemoEdgePreset(edgeView, 'all'), true); assert.deepEqual(edgeValues(), ['1111', '1111', '1111', '1111']);
   assert.equal(applyDemoEdgePreset(edgeView, 'all'), false);
@@ -2930,6 +2940,16 @@ function memStore() {
   assert.equal(undo(subsetState, tr => { subsetState = subsetState.apply(tr); }), true);
   assert.equal(undo(subsetState, tr => { subsetState = subsetState.apply(tr); }), true);
   assert.deepEqual(subsetState.doc.toJSON(), checkedDoc.toJSON());
+  let reversedState = EditorState.create({ doc: checkedDoc, selection: CellSelection.create(checkedDoc, tableCells[3], tableCells[0]), plugins: [history()] });
+  const reversedView = { editable: true, get state() { return reversedState; }, dispatch(tr) { reversedState = reversedState.apply(tr); } };
+  assert.equal(applyDemoEdgePreset(reversedView, 'right'), true);
+  assert.deepEqual(tableCells.map(pos => reversedState.doc.nodeAt(pos).attrs.demoCellEdges), ['0100', '0000', '0100', '0000']);
+  const rightWord = await makeDemoWordBlob(reversedState.doc);
+  const rightXml = strFromU8(unzipSync(new Uint8Array(await rightWord.blob.arrayBuffer()))['word/document.xml']);
+  const rightFirst = rightXml.slice(rightXml.indexOf('<w:tcBorders>'), rightXml.indexOf('</w:tcBorders>'));
+  assert.ok(rightFirst.includes('<w:right w:val="single"') && rightFirst.includes('<w:left w:val="nil"'));
+  assert.equal(undo(reversedState, tr => { reversedState = reversedState.apply(tr); }), true);
+  assert.deepEqual(reversedState.doc.toJSON(), checkedDoc.toJSON());
   const oneEdgeState = EditorState.create({ doc: checkedDoc, selection: TextSelection.create(checkedDoc, tableCells[0] + 2) });
   assert.equal(canApplyDemoEdgePreset(oneEdgeState), true);
   let formatState = EditorState.create({ doc: checkedDoc, selection: CellSelection.create(checkedDoc, tableCells[1], tableCells[3]), plugins: [history()] });
