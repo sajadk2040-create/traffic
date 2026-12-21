@@ -11,7 +11,7 @@ export type DemoTableSortMode = 'text' | 'numeric' | 'jalali' | 'gregorian';
 type Decimal = { negative: boolean; integer: string; fraction: string };
 type Plan = { table: PMNode; pos: number; column: number; header: number; selectedRow: number; rowPos: number; rows: PMNode[] };
 export type DemoTableSortInfo = { ok: true; column: number; header: boolean } | { ok: false; reason: string };
-const unsupported = 'مرتب‌سازی فقط برای جدول ساده با خانه‌های متنی، بدون ادغام، تصویر یا ارجاع درون‌متنی و با عنوان کامل یا بدون عنوان فعال است.';
+const unsupported = 'مرتب‌سازی فقط برای جدول ساده با خانه‌های متنی، بدون ادغام، تصویر، نشانه یا ارجاع درون‌متنی و با عنوان کامل یا بدون عنوان فعال است.';
 function planSort(state: EditorState): Plan | string {
   if (!isInTable(state)) return 'ابتدا مکان‌نما را در خانه‌ای از ستون موردنظر قرار دهید.';
   if (!(state.selection instanceof TextSelection) || !state.selection.empty) return 'برای مرتب‌سازی، انتخاب گسترده را بردارید و مکان‌نما را در یک خانه بگذارید.';

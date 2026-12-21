@@ -603,6 +603,7 @@ import { demoWordRaster, demoWordImageSize } from '${path.join(ROOT, 'src/compon
 import { demoWordSnapshotCurrent } from '${path.join(ROOT, 'src/components/letterWordExportFreshness.ts')}';
 import { canApplyDemoEdgePreset, applyDemoEdgePreset, validDemoCellEdges } from '${path.join(ROOT, 'src/components/letterTableBorders.ts')}';
 import { canInsertDemoPageBreak } from '${path.join(ROOT, 'src/components/letterPageBreak.ts')}';
+import { demoBookmarks, validDemoBookmarkName, canInsertDemoBookmark } from '${path.join(ROOT, 'src/components/letterBookmark.ts')}';
 import { canInsertDemoHorizontalRule } from '${path.join(ROOT, 'src/components/letterHorizontalRule.ts')}';
 import { selectedDemoImage, sameDemoImageTarget, replaceDemoSelectedImage, setDemoImageDescription } from '${path.join(ROOT, 'src/components/letterImageReplace.ts')}';
 import { demoTableSortInfo, sortDemoTable, parseDemoTableDecimal, compareDemoTableDecimals, parseDemoJalaliSortDate, parseDemoGregorianSortDate } from '${path.join(ROOT, 'src/components/letterTableSort.ts')}';
@@ -2475,6 +2476,19 @@ function memStore() {
 
 
 
+  const bookmarkDoc = letterSchema.nodeFromJSON({ type: 'doc', content: [{ type: 'paragraph', content: [
+    { type: 'text', text: 'متن پیش ' }, { type: 'demoBookmark', attrs: { name: 'آغاز نامه' } }, { type: 'text', text: ' متن پس' }
+  ] }] }); bookmarkDoc.check();
+  assert.equal(validDemoBookmarkName('آغاز نامه'), true);
+  for (const invalid of ['', ' الف ', 'a'.repeat(41), 'نام\u202e']) assert.equal(validDemoBookmarkName(invalid), false);
+  assert.equal(demoBookmarks(bookmarkDoc).length, 1);
+  assert.equal(demoBookmarks(bookmarkDoc)[0].name, 'آغاز نامه');
+  assert.equal(canInsertDemoBookmark(EditorState.create({ doc: bookmarkDoc, selection: TextSelection.create(bookmarkDoc, 2) })), true);
+  assert.equal(canInsertDemoBookmark(EditorState.create({ doc: bookmarkDoc, selection: TextSelection.create(bookmarkDoc, 2, 4) })), false);
+  const bookmarkRoundtrip = letterSchema.nodeFromJSON(bookmarkDoc.toJSON()); bookmarkRoundtrip.check(); assert.deepEqual(bookmarkRoundtrip.toJSON(), bookmarkDoc.toJSON());
+  const bookmarkWord = await makeDemoWordBlob(bookmarkDoc); assert.ok(bookmarkWord.warnings.some(warning => warning.includes('نشانه‌های متن به Word منتقل نمی‌شوند')));
+  const bookmarkXml = strFromU8(unzipSync(new Uint8Array(await bookmarkWord.blob.arrayBuffer()))['word/document.xml']);
+  assert.ok(bookmarkXml.includes('متن پیش') && bookmarkXml.includes('متن پس')); assert.ok(!bookmarkXml.includes('آغاز نامه'));
   const pageBreakDoc = letterSchema.nodeFromJSON({ type: 'doc', content: [
     { type: 'paragraph', content: [{ type: 'text', text: 'بند قبل شکست' }] }, { type: 'demoPageBreak' },
     { type: 'paragraph', content: [{ type: 'text', text: 'بند بعد شکست' }] },

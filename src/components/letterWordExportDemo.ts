@@ -28,6 +28,7 @@ function runsFor(block: ProseMirrorNode, warnings: Set<string>, prefix = '', hea
   const rtl = block.attrs.demoDirection !== 'ltr';
   const runs = prefix ? [new TextRun({ text: prefix, rightToLeft: rtl })] : [];
   block.forEach(child => {
+    if (child.type.name === 'demoBookmark') { warnings.add('نشانه‌های متن به Word منتقل نمی‌شوند.'); return; }
     if (child.type.name === 'hardBreak') { runs.push(new TextRun({ break: 1 })); return; }
     if (!child.isText) { warnings.add('اشیای درون متن به فایل منتقل نمی‌شوند.'); return; }
     const options: IRunOptions & { text: string } = { text: safeXmlText(child.text ?? '', warnings), rightToLeft: rtl };
@@ -233,6 +234,7 @@ export function createDemoWordDocument(doc: ProseMirrorNode, pageLayout?: unknow
   let totalImages = 0, exportedImages = 0;
   doc.descendants((node, pos) => {
     if (node.type.name === 'image') totalImages++;
+    if (node.type.name === 'demoBookmark') warnings.add('نشانه‌های متن به Word منتقل نمی‌شوند.');
     if (node.type.name === 'demoPageBreak' && doc.resolve(pos).depth !== 0) warnings.add('شکست صفحه خارج از بدنه اصلی به Word منتقل نمی‌شود.');
   });
   const imageParagraph = (node: ProseMirrorNode, maxWidth = 480, allowFloat = false): Paragraph | null => {
