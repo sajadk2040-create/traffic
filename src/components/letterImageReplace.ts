@@ -48,3 +48,13 @@ export function setDemoImageWidth(view: EditorView, target: DemoImageTarget | nu
   tr.setSelection(NodeSelection.create(tr.doc, target.pos));
   view.dispatch(tr); view.dispatch(closeHistory(view.state.tr)); return true;
 }
+
+/** Calculate a proportional width from a desired pixel height, respecting flow-image limits. */
+export function demoImageWidthForHeight(value: string, naturalWidth: number, naturalHeight: number): number | null {
+  const text = value.trim().replace(/[۰-۹]/g, c => String(c.charCodeAt(0) - 0x6f0)).replace(/[٠-٩]/g, c => String(c.charCodeAt(0) - 0x660));
+  if (!/^\d{1,11}$/.test(text) || !Number.isSafeInteger(naturalWidth) || !Number.isSafeInteger(naturalHeight) || naturalWidth < 1 || naturalHeight < 1) return null;
+  const height = Number(text);
+  if (!height) return null;
+  const width = Math.round(height * naturalWidth / naturalHeight);
+  return width >= 40 && width <= 480 ? width : null;
+}
