@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import type { Editor } from '@tiptap/core';
-import { demoDocumentOutline, goToDemoOutlineEntry } from './letterDocumentOutline';
+import { demoDocumentOutline, goToDemoOutlineEntry } from './letterOutlineModel';
 
 export function LetterDocumentOutline({ editor }: { editor: Editor }) {
   const [message, setMessage] = useState('');

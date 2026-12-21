@@ -25,6 +25,7 @@ import { LetterWordExportDemo } from './LetterWordExportDemo';
 import { demoDocumentText, demoSelectedText, demoTextStats } from './letterEditorStats';
 import { LetterBookmarks } from './LetterBookmarks';
 import { LetterDocumentOutline } from './LetterDocumentOutline';
+import { insertDemoTableOfContents, planDemoTableOfContents } from './letterTableOfContents';
 import { canInsertDemoPageBreak, insertDemoPageBreak } from './letterPageBreak';
 import { canInsertDemoHorizontalRule, insertDemoHorizontalRule } from './letterHorizontalRule';
 import { LetterFormatPanel } from './LetterFormatPanel';
@@ -61,6 +62,7 @@ function RichToolbar({ openSearchRef, openTableMenu, viewPreferences, setViewPre
   const inTable = editor.isActive('table');
   const tabs = [{ id: 'home', label: 'خانه' }, { id: 'edit', label: 'ویرایش' }, { id: 'insert', label: 'درج' }, { id: 'format', label: 'قالب‌بندی' }, { id: 'layout', label: 'چیدمان صفحه' }, { id: 'view', label: 'نمایش' }, { id: 'files', label: 'ابزارها و فایل' }, ...(inTable ? [{ id: 'table', label: 'جدول جاری' }] : [])];
   const activeTab = selectedTab === 'table' && !inTable ? 'home' : selectedTab;
+  const contentsInfo = activeTab === 'insert' ? planDemoTableOfContents(editor.state) : null;
   const sortInfo = activeTab === 'table' ? demoTableSortInfo(editor.state, sortMode) : { ok: false as const, reason: '' };
   React.useEffect(() => { if (!inTable && selectedTab === 'table') setSelectedTab('home'); }, [inTable, selectedTab]);
   const selectTab = (id: string) => {
@@ -137,6 +139,7 @@ function RichToolbar({ openSearchRef, openTableMenu, viewPreferences, setViewPre
       <div className="flex flex-wrap items-start gap-2">
     <LetterImageInsertDemo editor={editor} />
     <LetterBookmarks editor={editor} />
+    <div className="flex max-w-xs flex-col gap-1"><ToolButton label="درج فهرست مطالب ثابت" disabled={!editor.isEditable || !contentsInfo?.ok} action={() => { insertDemoTableOfContents(editor); }}>درج فهرست مطالب ثابت</ToolButton><span className="text-xs leading-5 text-slate-600">رونوشت متنی عنوان‌های ۱ تا ۳، شامل عنوان‌های جدول؛ بندهای معمولی و قابل ویرایش در Word، بدون پیوند، شماره صفحه یا به‌روزرسانی خودکار. عنوان‌های خالی نادیده گرفته می‌شوند؛ برای تازه‌سازی، فهرست قبلی را حذف و دوباره درج کنید.</span>{contentsInfo && !contentsInfo.ok && <span role="status" className="text-xs leading-5 text-amber-800">{contentsInfo.reason}</span>}</div>
     <div className="flex max-w-xs flex-col gap-1"><ToolButton label="درج خط افقی" disabled={!canInsertDemoHorizontalRule(editor.state) || !editor.can().setHorizontalRule()} action={() => { insertDemoHorizontalRule(editor); }}>درج خط افقی</ToolButton><span className="text-xs leading-5 text-slate-600">مکان‌نما را در یک بند متن یا خانهٔ جدول بگذارید. خط، جداکننده است و شکست صفحه نیست.</span></div>
     <div className="flex max-w-xs flex-col gap-1"><ToolButton label="درج شکست صفحه دستی" disabled={!canInsertDemoPageBreak(editor.state) || !editor.can().insertContent({ type: 'demoPageBreak' })} action={() => { insertDemoPageBreak(editor); }}>شکست صفحه</ToolButton><span className="text-xs leading-5 text-slate-600">فقط در بند اصلی؛ در Word محتوای بعدی از صفحه بعد شروع می‌شود. نمای ویرایش فقط نشانگر است و صفحه‌بندی واقعی ندارد.</span></div>
     <details className="rounded-lg border border-slate-200 bg-white p-1"><summary className="flex min-h-[44px] cursor-pointer items-center gap-1 px-2 text-sm font-bold text-slate-700"><Table2 size={17} aria-hidden="true" />جدول</summary><div role="group" aria-label="عملیات جدول" className="flex max-w-xl flex-wrap gap-1 border-t pt-2">

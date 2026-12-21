@@ -604,7 +604,8 @@ import { demoWordSnapshotCurrent } from '${path.join(ROOT, 'src/components/lette
 import { canApplyDemoEdgePreset, applyDemoEdgePreset, validDemoCellEdges } from '${path.join(ROOT, 'src/components/letterTableBorders.ts')}';
 import { canInsertDemoPageBreak } from '${path.join(ROOT, 'src/components/letterPageBreak.ts')}';
 import { demoBookmarks, validDemoBookmarkName, canInsertDemoBookmark } from '${path.join(ROOT, 'src/components/letterBookmark.ts')}';
-import { demoDocumentOutline, goToDemoOutlineEntry, DEMO_OUTLINE_LIMIT } from '${path.join(ROOT, 'src/components/letterDocumentOutline.ts')}';
+import { demoDocumentOutline, goToDemoOutlineEntry, DEMO_OUTLINE_LIMIT } from '${path.join(ROOT, 'src/components/letterOutlineModel.ts')}';
+import { planDemoTableOfContents, insertDemoTableOfContents } from '${path.join(ROOT, 'src/components/letterTableOfContents.ts')}';
 import { canInsertDemoHorizontalRule } from '${path.join(ROOT, 'src/components/letterHorizontalRule.ts')}';
 import { selectedDemoImage, sameDemoImageTarget, replaceDemoSelectedImage, setDemoImageDescription } from '${path.join(ROOT, 'src/components/letterImageReplace.ts')}';
 import { demoTableSortInfo, sortDemoTable, parseDemoTableDecimal, compareDemoTableDecimals, parseDemoJalaliSortDate, parseDemoGregorianSortDate } from '${path.join(ROOT, 'src/components/letterTableSort.ts')}';
@@ -2498,6 +2499,27 @@ function memStore() {
   outlineEditor.isDestroyed = true; assert.equal(goToDemoOutlineEntry(outlineEditor, outline.entries[0]), false);
   const manyHeadings = letterSchema.node('doc', null, Array.from({ length: DEMO_OUTLINE_LIMIT + 1 }, () => letterSchema.node('heading', { level: 1 })));
   const limitedOutline = demoDocumentOutline(manyHeadings); assert.equal(limitedOutline.entries.length, DEMO_OUTLINE_LIMIT); assert.equal(limitedOutline.truncated, true);
+  const tocDoc = letterSchema.node('doc', null, [...outlineDoc.content.content, letterSchema.node('paragraph')]); tocDoc.check();
+  let tocState = EditorState.create({ doc: tocDoc, selection: TextSelection.create(tocDoc, tocDoc.content.size - 1), plugins: [history()] });
+  const tocPlan = planDemoTableOfContents(tocState); assert.equal(tocPlan.ok, true); assert.deepEqual(tocPlan.items.map(item => item.level), [1, 2, 3, 2]);
+  assert.equal(tocPlan.items[3].text, 'ن'.repeat(121)); // no truncation from outline preview
+  let tocFocused = false; const tocEditor = { isDestroyed: false, isEditable: true, get state() { return tocState; }, view: { dispatch(tr) { tocState = tocState.apply(tr); }, focus() { tocFocused = true; } } };
+  assert.equal(insertDemoTableOfContents(tocEditor), true); assert.equal(tocFocused, true); tocState.doc.check();
+  const tocText = tocState.doc.textBetween(0, tocState.doc.content.size, '\\n');
+  assert.ok(tocText.includes('فهرست مطالب\\nسطح ۱ — عنوان اول\\nسطح ۲ — تکراری\\nسطح ۳ — تکراری'));
+  assert.equal(demoDocumentOutline(tocState.doc).entries.length, outline.entries.length);
+  const tocWord = await makeDemoWordBlob(tocState.doc); const tocXml = strFromU8(unzipSync(new Uint8Array(await tocWord.blob.arrayBuffer()))['word/document.xml']);
+  assert.ok(tocXml.includes('فهرست مطالب') && tocXml.includes('سطح ۳ — تکراری')); assert.ok(!tocXml.includes(' TOC '));
+  assert.equal(undo(tocState, tr => { tocState = tocState.apply(tr); }), true); assert.deepEqual(tocState.doc.toJSON(), tocDoc.toJSON());
+  assert.equal(redo(tocState, tr => { tocState = tocState.apply(tr); }), true); assert.ok(tocState.doc.textContent.includes('فهرست مطالب'));
+  assert.equal(planDemoTableOfContents(EditorState.create({ doc: outlineDoc, selection: TextSelection.create(outlineDoc, 2) })).ok, false);
+  const noHeadingDoc = letterSchema.node('doc', null, [letterSchema.node('paragraph')]);
+  assert.equal(planDemoTableOfContents(EditorState.create({ doc: noHeadingDoc, selection: TextSelection.create(noHeadingDoc, 1) })).ok, false);
+  const tooManyDoc = letterSchema.node('doc', null, [...manyHeadings.content.content, letterSchema.node('paragraph')]);
+  assert.equal(planDemoTableOfContents(EditorState.create({ doc: tooManyDoc, selection: TextSelection.create(tooManyDoc, tooManyDoc.content.size - 1) })).ok, false);
+  const tooLongDoc = letterSchema.node('doc', null, [letterSchema.node('heading', { level: 1 }, letterSchema.text('ن'.repeat(1001))), letterSchema.node('paragraph')]);
+  assert.equal(planDemoTableOfContents(EditorState.create({ doc: tooLongDoc, selection: TextSelection.create(tooLongDoc, tooLongDoc.content.size - 1) })).ok, false);
+  tocEditor.isEditable = false; assert.equal(insertDemoTableOfContents(tocEditor), false);
   const bookmarkDoc = letterSchema.nodeFromJSON({ type: 'doc', content: [{ type: 'paragraph', content: [
     { type: 'text', text: 'متن پیش ' }, { type: 'demoBookmark', attrs: { name: 'آغاز نامه' } }, { type: 'text', text: ' متن پس' }
   ] }] }); bookmarkDoc.check();
