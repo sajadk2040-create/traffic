@@ -16,6 +16,7 @@ import { DemoInlineReferenceMark } from './letterInlineReference';
 import { DemoTableColumnResize, DemoTableView } from './letterTableResize';
 import { DemoTableRowResize } from './letterTableRowResize';
 import { DemoPageBreak } from './letterPageBreak';
+import { DemoWordTableOfContents } from './letterWordTableOfContents';
 import { demoImageAlignment } from './letterImageAlignment';
 import { DemoBookmark } from './letterBookmark';
 import { validDemoCellEdges } from './letterTableBorders';
@@ -155,7 +156,7 @@ export const demoLetterExtensions = [
   StarterKit.configure({ link: false, horizontalRule: { HTMLAttributes: { 'aria-label': 'خط افقی' } }, dropcursor: { color: false, width: 2, class: 'letter-drop-marker' } }), DemoInlineReferenceMark, TextStyle, FontSize, FontFamily, Color,
   Highlight.configure({ multicolor: true }), Subscript.extend({ excludes: 'superscript' }), Superscript.extend({ excludes: 'subscript' }),
   Extension.create({ name: 'demoSearchHighlight', addProseMirrorPlugins: () => [demoSearchHighlightPlugin()] }),
-  DemoParagraphFormat, DemoListFormatting, DemoPageBreak, DemoBookmark, TextAlign.configure({ types: ['heading', 'paragraph'] }),
+  DemoParagraphFormat, DemoListFormatting, DemoPageBreak, DemoWordTableOfContents, DemoBookmark, TextAlign.configure({ types: ['heading', 'paragraph'] }),
   TableKit.configure({ table: { resizable: false, renderWrapper: true, cellMinWidth: 80, View: DemoTableView } }), DemoCellFormatting, DemoTableColumnResize, DemoTableRowResize, DemoTableDrag, DemoTableQuickInsert, DemoLocalImage,
 ];
 export const demoLetterSchema = () => getSchema(demoLetterExtensions);

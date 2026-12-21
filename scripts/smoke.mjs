@@ -603,6 +603,7 @@ import { demoWordRaster, demoWordImageSize } from '${path.join(ROOT, 'src/compon
 import { demoWordSnapshotCurrent } from '${path.join(ROOT, 'src/components/letterWordExportFreshness.ts')}';
 import { canApplyDemoEdgePreset, applyDemoEdgePreset, validDemoCellEdges } from '${path.join(ROOT, 'src/components/letterTableBorders.ts')}';
 import { canInsertDemoPageBreak } from '${path.join(ROOT, 'src/components/letterPageBreak.ts')}';
+import { canInsertDemoWordToc, insertDemoWordToc } from '${path.join(ROOT, 'src/components/letterWordTableOfContents.ts')}';
 import { demoBookmarks, validDemoBookmarkName, canInsertDemoBookmark, demoWordBookmarkNames } from '${path.join(ROOT, 'src/components/letterBookmark.ts')}';
 import { demoDocumentOutline, goToDemoOutlineEntry, DEMO_OUTLINE_LIMIT } from '${path.join(ROOT, 'src/components/letterOutlineModel.ts')}';
 import { planDemoTableOfContents, insertDemoTableOfContents } from '${path.join(ROOT, 'src/components/letterTableOfContents.ts')}';
@@ -2577,6 +2578,41 @@ function memStore() {
 
 
 
+  const dynamicTocDoc = letterSchema.nodeFromJSON({ type: 'doc', content: [{ type: 'paragraph' },
+    { type: 'heading', attrs: { level: 1 }, content: [{ type: 'text', text: 'عنوان بخش یک' }, { type: 'demoBookmark', attrs: { name: 'مرجع' } }] },
+    { type: 'heading', attrs: { level: 2 }, content: [{ type: 'text', text: 'عنوان بخش دو' }] }
+  ] }); dynamicTocDoc.check();
+  let dynamicState = EditorState.create({ doc: dynamicTocDoc, selection: TextSelection.create(dynamicTocDoc, 1), plugins: [history()] });
+  let dynamicFocused = false; const dynamicEditor = { isDestroyed: false, isEditable: true, get state() { return dynamicState; }, view: { dispatch(tr) { dynamicState = dynamicState.apply(tr); }, focus() { dynamicFocused = true; } } };
+  assert.equal(canInsertDemoWordToc(dynamicState), true); assert.equal(insertDemoWordToc(dynamicEditor), true); assert.equal(dynamicFocused, true); dynamicState.doc.check();
+  assert.equal(dynamicState.doc.firstChild.type.name, 'demoWordTableOfContents'); assert.equal(dynamicState.doc.child(1).type.name, 'paragraph');
+  assert.equal(dynamicState.selection.$from.parent.type.name, 'paragraph');
+  const dynamicRoundtrip = letterSchema.nodeFromJSON(dynamicState.doc.toJSON()); dynamicRoundtrip.check(); assert.deepEqual(dynamicRoundtrip.toJSON(), dynamicState.doc.toJSON());
+  assert.equal(demoDocumentOutline(dynamicState.doc).entries.length, 2);
+  const dynamicWord = await makeDemoWordBlob(dynamicState.doc); assert.ok(dynamicWord.warnings.some(warning => warning.includes('فهرست پویا به‌صورت میدان Word')));
+  const dynamicZip = unzipSync(new Uint8Array(await dynamicWord.blob.arrayBuffer()));
+  const dynamicXml = strFromU8(dynamicZip['word/document.xml']), dynamicSettings = strFromU8(dynamicZip['word/settings.xml']);
+  const slash = String.fromCharCode(92);
+  assert.ok(dynamicXml.includes('TOC ' + slash + 'h ' + slash + 'o &quot;1-3&quot;'));
+  assert.ok(dynamicXml.includes('<w:fldChar w:fldCharType="begin" w:dirty="true"/>'));
+  assert.ok(dynamicXml.includes('<w:fldChar w:fldCharType="separate"/>') && dynamicXml.includes('<w:fldChar w:fldCharType="end"/>'));
+  assert.ok(dynamicXml.includes('<w:sdt>') && dynamicSettings.includes('<w:updateFields/>'));
+  const originalWord = await makeDemoWordBlob(dynamicTocDoc); const originalZip = unzipSync(new Uint8Array(await originalWord.blob.arrayBuffer()));
+  assert.ok(!strFromU8(originalZip['word/settings.xml']).includes('<w:updateFields/>'));
+
+  assert.ok(dynamicXml.indexOf('فهرست مطالب') < dynamicXml.indexOf('عنوان بخش یک'));
+  assert.ok(dynamicXml.includes('برای نمایش فهرست') && dynamicXml.includes('w:name="LetterMark_1"'));
+  assert.equal(undo(dynamicState, tr => { dynamicState = dynamicState.apply(tr); }), true); assert.deepEqual(dynamicState.doc.toJSON(), dynamicTocDoc.toJSON());
+  assert.equal(redo(dynamicState, tr => { dynamicState = dynamicState.apply(tr); }), true); assert.equal(dynamicState.doc.firstChild.type.name, 'demoWordTableOfContents');
+  assert.equal(canInsertDemoWordToc(EditorState.create({ doc: dynamicTocDoc, selection: TextSelection.create(dynamicTocDoc, 3) })), false);
+  assert.equal(canInsertDemoWordToc(EditorState.create({ doc: dynamicTocDoc, selection: TextSelection.create(dynamicTocDoc, 3, 5) })), false);
+  dynamicEditor.isEditable = false; assert.equal(insertDemoWordToc(dynamicEditor), false);
+  const nestedWordToc = letterSchema.nodeFromJSON({ type: 'doc', content: [{ type: 'table', content: [{ type: 'tableRow', content: [{ type: 'tableCell', content: [{ type: 'paragraph' }, { type: 'demoWordTableOfContents' }] }] }] }] }); nestedWordToc.check();
+  let nestedWordTocPos = 0; nestedWordToc.descendants((node, pos) => { if (node.type.name === 'paragraph') nestedWordTocPos = pos + 1; });
+  assert.equal(canInsertDemoWordToc(EditorState.create({ doc: nestedWordToc, selection: TextSelection.create(nestedWordToc, nestedWordTocPos) })), false);
+  const nestedWordTocWord = await makeDemoWordBlob(nestedWordToc); assert.ok(nestedWordTocWord.warnings.some(warning => warning.includes('خارج از بدنهٔ اصلی منتقل نمی‌شود')));
+  const nestedWordTocXml = strFromU8(unzipSync(new Uint8Array(await nestedWordTocWord.blob.arrayBuffer()))['word/document.xml']); assert.ok(!nestedWordTocXml.includes('فهرست مطالب'));
+  assert.ok(!strFromU8(unzipSync(new Uint8Array(await nestedWordTocWord.blob.arrayBuffer()))['word/settings.xml']).includes('<w:updateFields/>'));
   const pageBreakDoc = letterSchema.nodeFromJSON({ type: 'doc', content: [
     { type: 'paragraph', content: [{ type: 'text', text: 'بند قبل شکست' }] }, { type: 'demoPageBreak' },
     { type: 'paragraph', content: [{ type: 'text', text: 'بند بعد شکست' }] },

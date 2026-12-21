@@ -263,6 +263,8 @@ input[type='range'].studio-range::-moz-range-thumb {
 .letter-rich-content .demo-table-quick-row { bottom: 2px; left: 3px; }
 .letter-rich-content .demo-table-quick-column { top: 2px; left: 50%; transform: translateX(-50%); }
 .letter-rich-content hr { border: 0; border-top: 1px solid #94a3b8; margin: 1em 0; }
+.letter-rich-content .demo-word-toc { display: block; margin: 1em 0; padding: 8px; border: 1px dashed #0e7490; border-radius: 4px; background: #ecfeff; color: #155e75; text-align: center; font-size: 12px; line-height: 1.6; user-select: none; }
+.letter-rich-content .demo-word-toc.ProseMirror-selectednode { outline: 2px solid #0284c7; outline-offset: 2px; }
 .letter-rich-content .demo-page-break { display: block; margin: 1.1em 0; padding: 5px 8px; border-block: 1px dashed #94a3b8; background: #f8fafc; color: #475569; text-align: center; font-size: 12px; line-height: 1.6; user-select: none; }
 .letter-rich-content .demo-page-break.ProseMirror-selectednode { outline: 2px solid #0284c7; outline-offset: 2px; }
 
