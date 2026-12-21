@@ -143,7 +143,7 @@ const DemoLocalImage = Image.extend({
 
 /** In-memory illustration only; not a security validator or production import format. */
 export const demoLetterExtensions = [
-  StarterKit.configure({ link: false, dropcursor: { color: false, width: 2, class: 'letter-drop-marker' } }), DemoInlineReferenceMark, TextStyle, FontSize, FontFamily, Color,
+  StarterKit.configure({ link: false, horizontalRule: { HTMLAttributes: { 'aria-label': 'خط افقی' } }, dropcursor: { color: false, width: 2, class: 'letter-drop-marker' } }), DemoInlineReferenceMark, TextStyle, FontSize, FontFamily, Color,
   Highlight.configure({ multicolor: true }), Subscript.extend({ excludes: 'superscript' }), Superscript.extend({ excludes: 'subscript' }),
   Extension.create({ name: 'demoSearchHighlight', addProseMirrorPlugins: () => [demoSearchHighlightPlugin()] }),
   DemoParagraphFormat, DemoListFormatting, TextAlign.configure({ types: ['heading', 'paragraph'] }),

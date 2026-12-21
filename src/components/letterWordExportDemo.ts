@@ -85,6 +85,11 @@ function paragraphFor(block: ProseMirrorNode, warnings: Set<string>, prefix = ''
   const alignment = alignments[block.attrs.textAlign as keyof typeof alignments];
   return new Paragraph({ children: runsFor(block, warnings, prefix, header), heading: level, numbering, spacing, bidirectional: block.attrs.demoDirection !== 'ltr', alignment });
 }
+function wordHorizontalRule(warnings: Set<string>): Paragraph {
+  warnings.add('ظاهر خط افقی و فاصلهٔ آن در Word ممکن است با پیش‌نمایش متفاوت باشد.');
+  const border = { style: BorderStyle.SINGLE, size: 6, color: '94a3b8' };
+  return new Paragraph({ border: { bottom: border, between: border }, spacing: { before: 80, after: 80 }, bidirectional: true });
+}
 const borderSizes = { thin: 6, medium: 12, thick: 18 } as const;
 const borderStyles = { solid: BorderStyle.SINGLE, dashed: BorderStyle.DASHED, dotted: BorderStyle.DOTTED } as const;
 const cellVertical = { top: VerticalAlignTable.TOP, middle: VerticalAlignTable.CENTER, bottom: VerticalAlignTable.BOTTOM } as const;
@@ -102,7 +107,7 @@ function isExportableTable(table: ProseMirrorNode): boolean {
       if (!['tableCell', 'tableHeader'].includes(cell.type.name) || !Number.isSafeInteger(colspan) || colspan < 1 || colspan > 100 || !Number.isSafeInteger(rowspan) || rowspan < 1 || rowspan > 100 || rowIndex + rowspan > table.childCount) valid = false;
       else for (let target = rowIndex; target < rowIndex + rowspan; target++) { coverage[target] += colspan; if (coverage[target] > 100) valid = false; }
       cell.forEach(block => {
-        if (['paragraph', 'heading', 'image'].includes(block.type.name)) return;
+        if (['paragraph', 'heading', 'image', 'horizontalRule'].includes(block.type.name)) return;
         if ((block.type.name === 'bulletList' || block.type.name === 'orderedList') && supportedCellList(block)) return;
         valid = false;
       });
@@ -151,7 +156,8 @@ function makeWordTable(table: ProseMirrorNode, warnings: Set<string>, usablePage
       const children: Paragraph[] = [];
       const maxWidth = Math.max(1, Math.floor((cellWidth === null ? usablePageWidth * cell.attrs.colspan / gridColumns : cellWidth / 15) - 12));
       cell.forEach(block => {
-        if (block.type.name === 'image') {
+        if (block.type.name === 'horizontalRule') children.push(wordHorizontalRule(warnings));
+        else if (block.type.name === 'image') {
           // Approximate the width available inside the cell, leaving room for Word's padding.
           const rendered = imageParagraph(block, maxWidth);
           if (rendered) children.push(rendered);
@@ -272,6 +278,7 @@ export function createDemoWordDocument(doc: ProseMirrorNode, pageLayout?: unknow
   };
   const visit = (node: ProseMirrorNode, prefix = '', topLevel = false) => {
     if (node.type.name === 'paragraph' || node.type.name === 'heading') { paragraphs.push(paragraphFor(node, warnings, prefix)); return; }
+    if (node.type.name === 'horizontalRule') { paragraphs.push(wordHorizontalRule(warnings)); return; }
     if (node.type.name === 'image') {
       const rendered = imageParagraph(node, 480, topLevel);
       if (rendered) { paragraphs.push(rendered); exportedImages++; }

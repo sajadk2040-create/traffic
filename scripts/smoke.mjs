@@ -601,6 +601,7 @@ import { decodeDemoPlainText, exportDemoPlainText, DEMO_TEXT_FILE_MAX_BYTES, DEM
 import { makeDemoWordBlob, createDemoWordDocument, demoWordParagraphSpacing, DEMO_WORD_BASE_WARNING, DEMO_WORD_PAGE_FIELD_WARNING } from '${path.join(ROOT, 'src/components/letterWordExportDemo.ts')}';
 import { demoWordRaster, demoWordImageSize } from '${path.join(ROOT, 'src/components/letterWordImageDemo.ts')}';
 import { demoWordSnapshotCurrent } from '${path.join(ROOT, 'src/components/letterWordExportFreshness.ts')}';
+import { canInsertDemoHorizontalRule } from '${path.join(ROOT, 'src/components/letterHorizontalRule.ts')}';
 import { selectedDemoImage, sameDemoImageTarget, replaceDemoSelectedImage, setDemoImageDescription } from '${path.join(ROOT, 'src/components/letterImageReplace.ts')}';
 import { demoTableSortInfo, sortDemoTable } from '${path.join(ROOT, 'src/components/letterTableSort.ts')}';
 import { canMoveDemoTable, moveDemoTable, moveDemoTableToBoundary } from '${path.join(ROOT, 'src/components/letterTableMove.ts')}';
@@ -2472,6 +2473,27 @@ function memStore() {
 
 
 
+  const hrCell = { type: 'tableCell', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'قبل خانه' }] }, { type: 'horizontalRule' }, { type: 'paragraph', content: [{ type: 'text', text: 'بعد خانه' }] }] };
+  const hrDoc = letterSchema.nodeFromJSON({ type: 'doc', content: [
+    { type: 'paragraph', content: [{ type: 'text', text: 'قبل خط' }] }, { type: 'horizontalRule' },
+    { type: 'paragraph', content: [{ type: 'text', text: 'بعد خط' }] }, { type: 'table', content: [{ type: 'tableRow', content: [hrCell] }] },
+  ] }); hrDoc.check();
+  const hrWord = await makeDemoWordBlob(hrDoc);
+  const hrXml = strFromU8(unzipSync(new Uint8Array(await hrWord.blob.arrayBuffer()))['word/document.xml']);
+  assert.ok(hrXml.indexOf('قبل خط') < hrXml.indexOf('<w:pBdr>') && hrXml.indexOf('<w:pBdr>') < hrXml.indexOf('بعد خط'));
+  assert.equal((hrXml.match(/<w:pBdr>/g) || []).length, 2);
+  assert.ok(hrXml.includes('<w:tc>') && hrXml.includes('قبل خانه') && hrXml.includes('بعد خانه'));
+  assert.equal(hrWord.warnings.some(w => w.includes('جدول پیچیده')), false);
+  assert.ok(hrWord.warnings.some(w => w.includes('خط افقی')));
+  let hrTextPos = 0, hrCellPos = 0; hrDoc.descendants((node, pos) => { if (node.isText && node.text === 'قبل خط') hrTextPos = pos + 1; if (node.isText && node.text === 'قبل خانه') hrCellPos = pos + 1; });
+  assert.equal(canInsertDemoHorizontalRule(EditorState.create({ doc: hrDoc, selection: TextSelection.create(hrDoc, hrTextPos) })), true);
+  assert.equal(canInsertDemoHorizontalRule(EditorState.create({ doc: hrDoc, selection: TextSelection.create(hrDoc, hrCellPos) })), true);
+  assert.equal(canInsertDemoHorizontalRule(EditorState.create({ doc: hrDoc, selection: TextSelection.create(hrDoc, hrTextPos, hrTextPos + 2) })), false);
+  const hrRef = letterSchema.nodeFromJSON({ type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: '۱۲۳', marks: [{ type: 'demoInlineReference', attrs: { occurrenceId: 'r', targetId: 'a' } }] }] }] });
+  assert.equal(canInsertDemoHorizontalRule(EditorState.create({ doc: hrRef, selection: TextSelection.create(hrRef, 2) })), false);
+  const hrList = letterSchema.nodeFromJSON({ type: 'doc', content: [{ type: 'bulletList', content: [{ type: 'listItem', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'فهرست' }] }] }] }] });
+  let hrListPos = 0; hrList.descendants((node, pos) => { if (node.isText) hrListPos = pos + 1; });
+  assert.equal(canInsertDemoHorizontalRule(EditorState.create({ doc: hrList, selection: TextSelection.create(hrList, hrListPos) })), false);
   const styledWordTable = letterSchema.nodeFromJSON({ type: 'doc', content: [{ type: 'table', content: [
     { type: 'tableRow', content: [
       { type: 'tableHeader', attrs: { demoCellBackground: 'teal', demoCellBorder: 'thick', demoCellBorderColor: 'blue', demoCellBorderStyle: 'dashed', demoCellVerticalAlign: 'middle' }, content: [{ type: 'paragraph', content: [{ type: 'text', text: 'سرستون' }] }] },
