@@ -6,6 +6,8 @@ import type { EditorView } from '@tiptap/pm/view';
 import { normalizeDemoSearch } from './letterEditorSearch';
 
 type Direction = 'ascending' | 'descending';
+export type DemoTableSortMode = 'text' | 'numeric';
+type Decimal = { negative: boolean; integer: string; fraction: string };
 type Plan = { table: PMNode; pos: number; column: number; header: number; selectedRow: number; rowPos: number; rows: PMNode[] };
 export type DemoTableSortInfo = { ok: true; column: number; header: boolean } | { ok: false; reason: string };
 const unsupported = 'مرتب‌سازی فقط برای جدول ساده با خانه‌های متنی، بدون ادغام، تصویر یا ارجاع درون‌متنی و با عنوان کامل یا بدون عنوان فعال است.';
@@ -43,20 +45,60 @@ function planSort(state: EditorState): Plan | string {
     return { table, pos, column, header, selectedRow, rowPos, rows };
   } catch { return unsupported; }
 }
-export function demoTableSortInfo(state: EditorState): DemoTableSortInfo {
+/** Parse only unambiguous signed decimals; never round via JavaScript Number. */
+export function parseDemoTableDecimal(value: string): Decimal | null {
+  const text = normalizeDemoSearch(value.trim());
+  if (!text || text.length > 128) return null;
+  let body = text, negative = false;
+  if (/^[+−-]/.test(body)) { negative = body[0] !== '+'; body = body.slice(1); }
+  const parts = body.split(/[.٫]/);
+  if (parts.length > 2 || (parts.length === 2 && !/^[0-9]+$/.test(parts[1]))) return null;
+  const rawInteger = parts[0];
+  if (!rawInteger && parts.length !== 2) return null;
+  if (rawInteger && !/^(?:[0-9]+|[0-9]{1,3}(?:,[0-9]{3})+|[0-9]{1,3}(?:٬[0-9]{3})+)$/.test(rawInteger)) return null;
+  const integer = (rawInteger.replace(/[,٬]/g, '').replace(/^0+/, '') || '0');
+  const fraction = (parts[1] || '').replace(/0+$/, '');
+  if (integer === '0' && !fraction) negative = false;
+  return { negative, integer, fraction };
+}
+export function compareDemoTableDecimals(a: Decimal, b: Decimal): number {
+  if (a.negative !== b.negative) return a.negative ? -1 : 1;
+  const sign = a.negative ? -1 : 1;
+  if (a.integer.length !== b.integer.length) return (a.integer.length < b.integer.length ? -1 : 1) * sign;
+  if (a.integer !== b.integer) return (a.integer < b.integer ? -1 : 1) * sign;
+  const width = Math.max(a.fraction.length, b.fraction.length);
+  const left = a.fraction.padEnd(width, '0'), right = b.fraction.padEnd(width, '0');
+  return (left === right ? 0 : left < right ? -1 : 1) * sign;
+}
+function cellValue(row: PMNode, column: number): string {
+  const cell = row.child(column); return cell.textBetween(0, cell.content.size, ' ', ' ').trim();
+}
+function validateMode(plan: Plan, mode: DemoTableSortMode): string | null {
+  if (!['text', 'numeric'].includes(mode)) return 'نوع مرتب‌سازی معتبر نیست.';
+  if (mode === 'numeric') {
+    for (let index = plan.header; index < plan.rows.length; index++) {
+      const value = cellValue(plan.rows[index], plan.column);
+      if (value && !parseDemoTableDecimal(value)) return `ردیف ${new Intl.NumberFormat('fa-IR').format(index + 1)} در ستون انتخاب‌شده عدد معتبر نیست؛ آن را اصلاح کنید یا مرتب‌سازی متنی را انتخاب کنید.`;
+    }
+  }
+  return null;
+}
+export function demoTableSortInfo(state: EditorState, mode: DemoTableSortMode = 'text'): DemoTableSortInfo {
   const plan = planSort(state);
-  return typeof plan === 'string' ? { ok: false, reason: plan } : { ok: true, column: plan.column + 1, header: !!plan.header };
+  if (typeof plan === 'string') return { ok: false, reason: plan };
+  const issue = validateMode(plan, mode);
+  return issue ? { ok: false, reason: issue } : { ok: true, column: plan.column + 1, header: !!plan.header };
 }
 /** Stable, locale-aware ordering; empty cells always remain after nonempty cells. */
-export function sortDemoTable(view: EditorView, direction: Direction): boolean {
+export function sortDemoTable(view: EditorView, direction: Direction, mode: DemoTableSortMode = 'text'): boolean {
   if (!view.editable || !['ascending', 'descending'].includes(direction)) return false;
-  const state = view.state, plan = planSort(state); if (typeof plan === 'string') return false;
+  const state = view.state, plan = planSort(state); if (typeof plan === 'string' || validateMode(plan, mode)) return false;
   const { table, pos, column, header, rows, selectedRow, rowPos } = plan;
   const collator = new Intl.Collator('fa', { numeric: true, sensitivity: 'base' });
-  const entries = rows.slice(header).map((row, offset) => ({ row, index: offset + header, value: normalizeDemoSearch(row.child(column).textBetween(0, row.child(column).content.size, ' ', ' ').trim()) }));
+  const entries = rows.slice(header).map((row, offset) => { const value = cellValue(row, column); return { row, index: offset + header, value: normalizeDemoSearch(value), decimal: mode === 'numeric' && value ? parseDemoTableDecimal(value) : null }; });
   entries.sort((a, b) => {
     if (!a.value || !b.value) return a.value ? -1 : b.value ? 1 : a.index - b.index;
-    const result = collator.compare(a.value, b.value) * (direction === 'ascending' ? 1 : -1);
+    const result = (mode === 'numeric' && a.decimal && b.decimal ? compareDemoTableDecimals(a.decimal, b.decimal) : collator.compare(a.value, b.value)) * (direction === 'ascending' ? 1 : -1);
     return result || a.index - b.index;
   });
   const reordered = [...rows.slice(0, header), ...entries.map(entry => entry.row)];

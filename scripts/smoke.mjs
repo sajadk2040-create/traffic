@@ -605,7 +605,7 @@ import { canApplyDemoEdgePreset, applyDemoEdgePreset, validDemoCellEdges } from 
 import { canInsertDemoPageBreak } from '${path.join(ROOT, 'src/components/letterPageBreak.ts')}';
 import { canInsertDemoHorizontalRule } from '${path.join(ROOT, 'src/components/letterHorizontalRule.ts')}';
 import { selectedDemoImage, sameDemoImageTarget, replaceDemoSelectedImage, setDemoImageDescription } from '${path.join(ROOT, 'src/components/letterImageReplace.ts')}';
-import { demoTableSortInfo, sortDemoTable } from '${path.join(ROOT, 'src/components/letterTableSort.ts')}';
+import { demoTableSortInfo, sortDemoTable, parseDemoTableDecimal, compareDemoTableDecimals } from '${path.join(ROOT, 'src/components/letterTableSort.ts')}';
 import { canMoveDemoTable, moveDemoTable, moveDemoTableToBoundary } from '${path.join(ROOT, 'src/components/letterTableMove.ts')}';
 import { unzipSync, strFromU8 } from '${path.join(ROOT, 'node_modules/fflate/esm/index.mjs')}';
 import { demoLetterSchema, demoLetterDocumentFromText, setDemoBlockAttribute, setDemoBlockStyle, getDemoBlockStyle, getDemoCellAttribute, setDemoCellAttribute, selectDemoTableRange, DEMO_SYMBOLS } from '${path.join(ROOT, 'src/components/letterEditorSchema.ts')}';
@@ -2760,6 +2760,38 @@ function memStore() {
   const sortedWord = await makeDemoWordBlob(sortState.doc);
   const sortedXml = strFromU8(unzipSync(new Uint8Array(await sortedWord.blob.arrayBuffer()))['word/document.xml']);
   assert.ok(sortedXml.indexOf('ده') < sortedXml.indexOf('دو-الف') && sortedXml.indexOf('دو-ب') < sortedXml.indexOf('خالی'));
+  const parseNum = text => { const value = parseDemoTableDecimal(text); assert.ok(value, text); return value; };
+  for (const text of ['عدد', '۱۲٪', '۱۲ ریال', '1,23', '1٬23', '1,234٬567', '1.2.3', '--1', '1e3', '1.', '1/2', '۱'.repeat(129)]) assert.equal(parseDemoTableDecimal(text), null);
+  assert.equal(compareDemoTableDecimals(parseNum('-۰'), parseNum('0.000')), 0);
+  assert.equal(compareDemoTableDecimals(parseNum('−٫۵'), parseNum('0')), -1);
+  assert.equal(compareDemoTableDecimals(parseNum('۱٬۲۳۴٫۵۰'), parseNum('1,234.5')), 0);
+  assert.equal(compareDemoTableDecimals(parseNum('9007199254740993'), parseNum('9007199254740992')), 1);
+  assert.equal(compareDemoTableDecimals(parseNum('-100000000000000000000.0001'), parseNum('-100000000000000000000')), -1);
+  const numericDoc = letterSchema.nodeFromJSON({ type: 'doc', content: [{ type: 'table', content: [
+    sortRow('عدد', 'عنوان', 'tableHeader'), sortRow('۱۰', 'ده'), sortRow('−۱۰٫۵', 'منفی'), sortRow('۱٫۵', 'یک و نیم اول'), sortRow('', 'خالی'), sortRow('+1.500', 'یک و نیم دوم'), sortRow('9007199254740993', 'بزرگتر'), sortRow('9007199254740992', 'بزرگ'), sortRow('۱٬۲۳۴٫۲۵', 'هزار'), sortRow('-۰', 'صفر')
+  ] }, { type: 'paragraph' }] }); numericDoc.check();
+  let numericCursor = 0; numericDoc.descendants((node, pos) => { if (node.isText && node.text === '۱۰') numericCursor = pos + 1; });
+  let numericState = EditorState.create({ doc: numericDoc, selection: TextSelection.create(numericDoc, numericCursor), plugins: [history()] });
+  const numericView = { editable: true, get state() { return numericState; }, dispatch(tr) { numericState = numericState.apply(tr); } };
+  const numericLabels = () => Array.from({ length: numericState.doc.firstChild.childCount }, (_, index) => numericState.doc.firstChild.child(index).child(1).textContent);
+  assert.equal(demoTableSortInfo(numericState, 'numeric').ok, true);
+  assert.equal(sortDemoTable(numericView, 'ascending', 'numeric'), true);
+  assert.deepEqual(numericLabels(), ['عنوان', 'منفی', 'صفر', 'یک و نیم اول', 'یک و نیم دوم', 'ده', 'هزار', 'بزرگ', 'بزرگتر', 'خالی']);
+  assert.equal(numericState.selection.$from.parent.textContent, '۱۰');
+  assert.equal(undo(numericState, tr => { numericState = numericState.apply(tr); }), true); assert.deepEqual(numericState.doc.toJSON(), numericDoc.toJSON());
+  assert.equal(redo(numericState, tr => { numericState = numericState.apply(tr); }), true);
+  assert.equal(sortDemoTable(numericView, 'descending', 'numeric'), true);
+  assert.deepEqual(numericLabels(), ['عنوان', 'بزرگتر', 'بزرگ', 'هزار', 'ده', 'یک و نیم اول', 'یک و نیم دوم', 'صفر', 'منفی', 'خالی']);
+  const invalidNumericJson = numericDoc.toJSON();
+  invalidNumericJson.content[0].content[1].content[0].content[0].content[0].text = '۱۰ ریال';
+  const invalidNumericDoc = letterSchema.nodeFromJSON(invalidNumericJson); invalidNumericDoc.check();
+  const invalidNumericState = EditorState.create({ doc: invalidNumericDoc, selection: TextSelection.create(invalidNumericDoc, numericCursor) });
+  const invalidInfo = demoTableSortInfo(invalidNumericState, 'numeric'); assert.equal(invalidInfo.ok, false); assert.ok(invalidInfo.reason.includes('ردیف ۲'));
+  assert.equal(demoTableSortInfo(invalidNumericState, 'text').ok, true);
+  assert.equal(sortDemoTable({ editable: true, state: invalidNumericState, dispatch() { throw new Error('unexpected dispatch'); } }, 'ascending', 'numeric'), false);
+  const numericWord = await makeDemoWordBlob(numericState.doc);
+  const numericXml = strFromU8(unzipSync(new Uint8Array(await numericWord.blob.arrayBuffer()))['word/document.xml']);
+  assert.ok(numericXml.indexOf('بزرگتر') < numericXml.indexOf('هزار') && numericXml.indexOf('منفی') < numericXml.indexOf('خالی'));
   const mergedSortDoc = letterSchema.nodeFromJSON({ type: 'doc', content: [{ type: 'table', content: [
     { type: 'tableRow', content: [sortCell('ادغام', { colspan: 2 })] }, sortRow('۱', 'ب')
   ] }] }); mergedSortDoc.check();
