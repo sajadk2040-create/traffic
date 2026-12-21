@@ -28,7 +28,7 @@ test('bookmarks support insertion, navigation, history and local save', async ({
   await expect(editor.locator('[data-demo-bookmark="آغاز"]')).toHaveCount(1);
 });
 
-test('Word bookmarks use displayed names and report nested omissions', async ({ page }, testInfo) => {
+test('Word bookmarks use displayed names in both body and table', async ({ page }, testInfo) => {
   test.skip(testInfo.project.name === 'mobile-rtl', 'Desktop coverage.'); test.setTimeout(100_000);
   await page.goto('/'); await page.getByRole('button', { name: 'فرایندهای نمونه', exact: true }).click();
   await page.getByText('نمونه کارتابل مشترک نامه و فرایند').click();
@@ -44,13 +44,13 @@ test('Word bookmarks use displayed names and report nested omissions', async ({ 
   await editor.locator('p').last().click(); await dialog.getByText('جدول', { exact: true }).first().click();
   await dialog.getByRole('button', { name: 'درج جدول سه در سه' }).click();
   await editor.locator('table td p').nth(4).click({ position: { x: 12, y: 10 } });
-  await input.fill('در جدول'); await add.click(); await expect(list.getByText('در Word منتقل نمی‌شود', { exact: true })).toBeVisible();
+  await input.fill('در جدول'); await add.click(); await expect(list.getByText('LetterMark_2', { exact: true })).toBeVisible();
   await dialog.getByRole('tab', { name: 'ابزارها و فایل' }).click(); await dialog.getByText('خروجی Word آزمایشی', { exact: true }).click();
   await dialog.getByRole('button', { name: 'آماده‌سازی و بررسی محدودیت‌ها' }).click();
   const download = dialog.getByRole('button', { name: 'دریافت Word آزمایشی' }); await expect(download).toBeEnabled();
-  await expect(dialog.getByText(/نشانه‌های داخل جدول یا فهرست/)).toBeVisible();
+  await expect(dialog.getByText(/نام اصلی منتقل نمی‌شود/)).toBeVisible();
   const [file] = await Promise.all([page.waitForEvent('download'), download.click()]);
   const { readFile } = await import('node:fs/promises'); const { unzipSync, strFromU8 } = await import('fflate');
   const xml = strFromU8(unzipSync(await readFile(await file.path()))['word/document.xml']);
-  expect(xml).toContain('w:name="LetterMark_1"'); expect(xml).not.toContain('w:name="LetterMark_2"'); expect(xml).toContain('w:bookmarkEnd');
+  expect(xml).toContain('w:name="LetterMark_1"'); expect(xml).toContain('w:name="LetterMark_2"'); expect(xml).toContain('w:bookmarkEnd');
 });

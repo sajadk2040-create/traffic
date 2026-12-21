@@ -2544,16 +2544,38 @@ function memStore() {
   const markHeading = letterSchema.nodeFromJSON({ type: 'heading', attrs: { level: 2 }, content: [{ type: 'text', text: 'تیتر' }, { type: 'demoBookmark', attrs: { name: 'آغاز نامه' } }] });
   const invalidBookmark = letterSchema.nodeFromJSON({ type: 'paragraph', content: [{ type: 'demoBookmark', attrs: { name: '' } }] });
   const multiBookmarkDoc = letterSchema.node('doc', null, [bookmarkDoc.firstChild, nestedBookmarkTable, bookmarkDoc.firstChild, markHeading, nestedBookmarkList, invalidBookmark]); multiBookmarkDoc.check();
-  const wordNames = demoWordBookmarkNames(multiBookmarkDoc); assert.deepEqual([...wordNames.values()], ['LetterMark_1', 'LetterMark_2', 'LetterMark_3']);
+  const wordNames = demoWordBookmarkNames(multiBookmarkDoc); assert.deepEqual([...wordNames.values()], ['LetterMark_1', 'LetterMark_2', 'LetterMark_3', 'LetterMark_4', 'LetterMark_5']);
   const visibleMarks = demoBookmarks(multiBookmarkDoc); assert.equal(visibleMarks.length, 5);
-  assert.deepEqual(visibleMarks.map(mark => wordNames.get(mark.pos) ?? null), ['LetterMark_1', null, 'LetterMark_2', 'LetterMark_3', null]);
-  const multiWord = await makeDemoWordBlob(multiBookmarkDoc); assert.ok(multiWord.warnings.some(warning => warning.includes('داخل جدول یا فهرست')));
+  assert.deepEqual(visibleMarks.map(mark => wordNames.get(mark.pos) ?? null), ['LetterMark_1', 'LetterMark_2', 'LetterMark_3', 'LetterMark_4', 'LetterMark_5']);
+  const multiWord = await makeDemoWordBlob(multiBookmarkDoc); assert.ok(multiWord.warnings.some(warning => warning.includes('نشانه‌های با نام نامعتبر')));
   const multiXml = strFromU8(unzipSync(new Uint8Array(await multiWord.blob.arrayBuffer()))['word/document.xml']);
   const starts = [...multiXml.matchAll(new RegExp('<w:bookmarkStart w:name="(LetterMark_[0-9]+)" w:id="([0-9]+)"', 'g'))];
-  assert.deepEqual(starts.map(match => match[1]), ['LetterMark_1', 'LetterMark_2', 'LetterMark_3']);
-  assert.equal(new Set(starts.map(match => match[2])).size, 3);
+  assert.deepEqual(starts.map(match => match[1]), ['LetterMark_1', 'LetterMark_2', 'LetterMark_3', 'LetterMark_4', 'LetterMark_5']);
+  assert.equal(new Set(starts.map(match => match[2])).size, 5);
   for (const match of starts) assert.equal(multiXml.split('<w:bookmarkEnd w:id="' + match[2] + '"/>').length - 1, 1);
   assert.ok(multiXml.includes('درون') && multiXml.includes('تیتر'));
+  const withinTable = multiXml.slice(multiXml.indexOf('<w:tbl>'), multiXml.indexOf('</w:tbl>'));
+  assert.ok(withinTable.includes('w:name="LetterMark_2"'));
+  assert.ok(multiXml.indexOf('تیتر') < multiXml.indexOf('w:name="LetterMark_4"'));
+  const fallbackTable = letterSchema.nodeFromJSON({ type: 'table', content: [{ type: 'tableRow', content: [{ type: 'tableCell', content: [nestedBookmark, nestedBookmarkTable.toJSON()] }] }] }); fallbackTable.check();
+  const fallbackDoc = letterSchema.node('doc', null, [fallbackTable, bookmarkDoc.firstChild]); fallbackDoc.check();
+  const fallbackWord = await makeDemoWordBlob(fallbackDoc); assert.ok(fallbackWord.warnings.some(warning => warning.includes('LetterMark_1') && warning.includes('ساختار تبدیل‌نشده')));
+  const fallbackXml = strFromU8(unzipSync(new Uint8Array(await fallbackWord.blob.arrayBuffer()))['word/document.xml']);
+  assert.ok(!fallbackXml.includes('w:name="LetterMark_1"') && !fallbackXml.includes('w:name="LetterMark_2"') && fallbackXml.includes('w:name="LetterMark_3"'));
+  const nestedListJson = { type: 'orderedList', content: [{ type: 'listItem', content: [nestedBookmark, { type: 'bulletList', content: [{ type: 'listItem', content: [nestedBookmark] }] }, nestedBookmark] }] };
+  const nestedListTable = letterSchema.nodeFromJSON({ type: 'table', content: [{ type: 'tableRow', content: [{ type: 'tableCell', content: [nestedBookmark, nestedListJson, nestedBookmark] }] }] }); nestedListTable.check();
+  const nestedTopList = letterSchema.nodeFromJSON(nestedListJson); nestedTopList.check();
+  const allNestedDoc = letterSchema.node('doc', null, [bookmarkDoc.firstChild, nestedListTable, nestedTopList, bookmarkDoc.firstChild]); allNestedDoc.check();
+  const allNestedNames = [...demoWordBookmarkNames(allNestedDoc).values()]; assert.equal(allNestedNames.length, 10);
+  const allNestedWord = await makeDemoWordBlob(allNestedDoc);
+  assert.equal(allNestedWord.warnings.some(warning => warning.includes('ساختار تبدیل‌نشده') || warning.includes('نام نامعتبر')), false);
+  const allNestedXml = strFromU8(unzipSync(new Uint8Array(await allNestedWord.blob.arrayBuffer()))['word/document.xml']);
+  const allNestedStarts = [...allNestedXml.matchAll(new RegExp('<w:bookmarkStart w:name="(LetterMark_[0-9]+)" w:id="([0-9]+)"', 'g'))];
+  assert.deepEqual(allNestedStarts.map(match => match[1]), allNestedNames);
+  assert.equal(new Set(allNestedStarts.map(match => match[2])).size, allNestedNames.length);
+  for (const match of allNestedStarts) assert.equal(allNestedXml.split('<w:bookmarkEnd w:id="' + match[2] + '"/>').length - 1, 1);
+
+
 
   const pageBreakDoc = letterSchema.nodeFromJSON({ type: 'doc', content: [
     { type: 'paragraph', content: [{ type: 'text', text: 'بند قبل شکست' }] }, { type: 'demoPageBreak' },

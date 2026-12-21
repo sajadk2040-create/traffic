@@ -26,13 +26,13 @@ function safeXmlText(text: string, warnings: Set<string>): string {
   if (result !== text) warnings.add('نویسه‌های نامعتبر XML از متن خروجی حذف شدند.');
   return result;
 }
-function runsFor(block: ProseMirrorNode, warnings: Set<string>, prefix = '', header = false, bookmarkNames?: ReadonlyMap<number, string>, blockPos?: number): ParagraphChild[] {
+function runsFor(block: ProseMirrorNode, warnings: Set<string>, prefix = '', header = false, bookmarkNames?: ReadonlyMap<number, string>, blockPos?: number, exportedBookmarks?: Set<number>): ParagraphChild[] {
   const rtl = block.attrs.demoDirection !== 'ltr';
   const runs: ParagraphChild[] = prefix ? [new TextRun({ text: prefix, rightToLeft: rtl })] : [];
   block.forEach((child, offset) => {
     if (child.type.name === 'demoBookmark') {
       const name = blockPos === undefined ? undefined : bookmarkNames?.get(blockPos + 1 + offset);
-      if (name) runs.push(new Bookmark({ id: name, children: [] }));
+      if (name && blockPos !== undefined) { runs.push(new Bookmark({ id: name, children: [] })); exportedBookmarks?.add(blockPos + 1 + offset); }
       return;
     }
     if (child.type.name === 'hardBreak') { runs.push(new TextRun({ break: 1 })); return; }
@@ -84,14 +84,14 @@ export function demoWordParagraphSpacing(attrs: Record<string, unknown>): { spac
     ...(line !== undefined ? { line, lineRule: LineRuleType.AUTO } : {}),
   } } : {}) };
 }
-function paragraphFor(block: ProseMirrorNode, warnings: Set<string>, prefix = '', header = false, numbering?: { reference: string; level: number }, bookmarkNames?: ReadonlyMap<number, string>, blockPos?: number): Paragraph {
+function paragraphFor(block: ProseMirrorNode, warnings: Set<string>, prefix = '', header = false, numbering?: { reference: string; level: number }, bookmarkNames?: ReadonlyMap<number, string>, blockPos?: number, exportedBookmarks?: Set<number>): Paragraph {
   const { spacing, approximate, invalid } = demoWordParagraphSpacing(block.attrs);
   if (approximate) warnings.add('فاصله خطوط و فاصله بند در Word تقریبی است و ممکن است متفاوت نمایش داده شود.');
   if (invalid) warnings.add('بعضی تنظیمات نامعتبر فاصله به Word منتقل نمی‌شوند.');
   const level = block.type.name === 'heading' && [1, 2, 3].includes(block.attrs.level) ? heading[block.attrs.level as 1 | 2 | 3] : undefined;
   if (block.type.name === 'heading' && !level) warnings.add('بعضی سبک‌های عنوان به متن عادی تبدیل می‌شوند.');
   const alignment = alignments[block.attrs.textAlign as keyof typeof alignments];
-  return new Paragraph({ children: runsFor(block, warnings, prefix, header, bookmarkNames, blockPos), heading: level, numbering, spacing, bidirectional: block.attrs.demoDirection !== 'ltr', alignment });
+  return new Paragraph({ children: runsFor(block, warnings, prefix, header, bookmarkNames, blockPos, exportedBookmarks), heading: level, numbering, spacing, bidirectional: block.attrs.demoDirection !== 'ltr', alignment });
 }
 function wordHorizontalRule(warnings: Set<string>): Paragraph {
   warnings.add('ظاهر خط افقی و فاصلهٔ آن در Word ممکن است با پیش‌نمایش متفاوت باشد.');
@@ -127,7 +127,7 @@ function isExportableTable(table: ProseMirrorNode): boolean {
     return map.width > 0 && map.width <= 100 && map.height === table.childCount && !map.problems?.length && map.map.every(position => position > 0);
   } catch { return false; }
 }
-function makeWordTable(table: ProseMirrorNode, warnings: Set<string>, usablePageWidth: number, imageParagraph: (image: ProseMirrorNode, maxWidth: number) => Paragraph | null, listParagraphs: (list: ProseMirrorNode, header: boolean, maxWidth: number, imageParagraph: (image: ProseMirrorNode, maxWidth: number) => Paragraph | null) => Paragraph[]): Table {
+function makeWordTable(table: ProseMirrorNode, tablePos: number, warnings: Set<string>, usablePageWidth: number, bookmarkNames: ReadonlyMap<number, string>, exportedBookmarks: Set<number>, imageParagraph: (image: ProseMirrorNode, maxWidth: number) => Paragraph | null, listParagraphs: (list: ProseMirrorNode, listPos: number, header: boolean, maxWidth: number, imageParagraph: (image: ProseMirrorNode, maxWidth: number) => Paragraph | null) => Paragraph[]): Table {
   const map = TableMap.get(table), gridColumns = map.width;
   // A resized table has complete logical-column widths in its first row. Fit an
   // oversized table to the printable page, preserving the relative proportions.
@@ -167,14 +167,15 @@ function makeWordTable(table: ProseMirrorNode, warnings: Set<string>, usablePage
       if (borders) warnings.add('ظاهر مرز مشترک خانه‌ها در Word ممکن است با ویرایشگر متفاوت باشد.');
       const children: Paragraph[] = [];
       const maxWidth = Math.max(1, Math.floor((cellWidth === null ? usablePageWidth * cell.attrs.colspan / gridColumns : cellWidth / 15) - 12));
-      cell.forEach(block => {
+      cell.forEach((block, blockOffset) => {
+        const blockPos = tablePos + 3 + rowOffset + cellOffset + blockOffset;
         if (block.type.name === 'horizontalRule') children.push(wordHorizontalRule(warnings));
         else if (block.type.name === 'image') {
           // Approximate the width available inside the cell, leaving room for Word's padding.
           const rendered = imageParagraph(block, maxWidth);
           if (rendered) children.push(rendered);
-        } else if (block.type.name === 'bulletList' || block.type.name === 'orderedList') listParagraphs(block, isHeader, maxWidth, imageParagraph).forEach(paragraph => children.push(paragraph));
-        else children.push(paragraphFor(block, warnings, '', isHeader));
+        } else if (block.type.name === 'bulletList' || block.type.name === 'orderedList') listParagraphs(block, blockPos, isHeader, maxWidth, imageParagraph).forEach(paragraph => children.push(paragraph));
+        else children.push(paragraphFor(block, warnings, '', isHeader, undefined, bookmarkNames, blockPos, exportedBookmarks));
       });
       if (!children.length) children.push(new Paragraph(''));
       cells.push(new TableCell({ children, columnSpan: cell.attrs.colspan, rowSpan: cell.attrs.rowspan, ...(cellWidth === null ? {} : { width: { size: cellWidth, type: WidthType.DXA } }), ...(fill ? { shading: { fill } } : {}), verticalAlign, ...(borders ? { borders } : {}) }));
@@ -238,14 +239,13 @@ export function createDemoWordDocument(doc: ProseMirrorNode, pageLayout?: unknow
   const paragraphs: (Paragraph | Table)[] = [];
   const numbering: NumberingDefinition[] = [];
   let totalImages = 0, exportedImages = 0, totalBookmarks = 0;
-  const bookmarkNames = demoWordBookmarkNames(doc);
+  const bookmarkNames = demoWordBookmarkNames(doc), exportedBookmarks = new Set<number>();
   doc.descendants((node, pos) => {
     if (node.type.name === 'image') totalImages++;
     if (node.type.name === 'demoBookmark') totalBookmarks++;
     if (node.type.name === 'demoPageBreak' && doc.resolve(pos).depth !== 0) warnings.add('شکست صفحه خارج از بدنه اصلی به Word منتقل نمی‌شود.');
   });
-  if (bookmarkNames.size) warnings.add('نشانه‌های بدنهٔ اصلی با نام‌های تولیدشدهٔ LetterMark_1، LetterMark_2 و غیره به Word منتقل می‌شوند؛ نام اصلی منتقل نمی‌شود و شماره‌ها با تغییر ترتیب نشانه‌ها ممکن است عوض شوند.');
-  if (totalBookmarks > bookmarkNames.size) warnings.add('نشانه‌های داخل جدول یا فهرست و نشانه‌های نامعتبر به Word منتقل نمی‌شوند.');
+  if (bookmarkNames.size) warnings.add('نشانه‌های منتقل‌شده با نام‌های تولیدشدهٔ LetterMark_1، LetterMark_2 و غیره در Word قرار می‌گیرند؛ نام اصلی منتقل نمی‌شود و شماره‌ها با تغییر ترتیب نشانه‌ها ممکن است عوض شوند.');
   const imageParagraph = (node: ProseMirrorNode, maxWidth = 480, allowFloat = false): Paragraph | null => {
     const image = demoWordRaster(node.attrs.src);
     if (!image) {
@@ -262,41 +262,42 @@ export function createDemoWordDocument(doc: ProseMirrorNode, pageLayout?: unknow
     if (offsets) warnings.add('تصویر شناور نسبت به برگهٔ محل لنگر در Word جای‌گذاری می‌شود؛ با تغییر صفحه‌بندی یا در برنامه‌های مختلف ممکن است جابه‌جا شود و روی متن قرار بگیرد.');
     return new Paragraph({ bidirectional: true, alignment: offsets ? AlignmentType.RIGHT : alignments[demoImageAlignment(node.attrs.demoImageAlign)], ...(offsets ? { spacing: { before: 0, after: 0, line: 20, lineRule: LineRuleType.EXACT } } : {}), children: [new ImageRun({ type: image.type, data: image.data, transformation: offsets ? { width: offsets.widthPx, height: offsets.heightPx } : size, ...(offsets ? { floating: { horizontalPosition: { relative: HorizontalPositionRelativeFrom.PAGE, offset: offsets.x }, verticalPosition: { relative: VerticalPositionRelativeFrom.PAGE, offset: offsets.y }, wrap: { type: TextWrappingType.NONE }, behindDocument: false, layoutInCell: false } } : {}), altText: { name: 'تصویر نامه نمونه', description: alt } })] });
   };
-  const listParagraphs = (list: ProseMirrorNode, header = false): Paragraph[] => {
+  const listParagraphs = (list: ProseMirrorNode, listPos: number, header = false): Paragraph[] => {
     const listStyle = simpleListStyle(list);
     if (!listStyle) throw new Error('unsupported list');
     warnings.add('ظاهر نشانه و تورفتگی فهرست در Word ممکن است با ویرایشگر متفاوت باشد.');
     const reference = `demo-list-${numbering.length + 1}`;
     numbering.push({ reference, levels: [{ level: 0, ...listStyle, alignment: AlignmentType.RIGHT, suffix: LevelSuffix.SPACE, style: { paragraph: { indent: { start: 720, hanging: 360 } } } }] });
     const result: Paragraph[] = [];
-    list.forEach(item => result.push(paragraphFor(item.child(0), warnings, '', header, { reference, level: 0 })));
+    list.forEach((item, itemOffset) => result.push(paragraphFor(item.child(0), warnings, '', header, { reference, level: 0 }, bookmarkNames, listPos + 2 + itemOffset, exportedBookmarks)));
     return result;
   };
-  const cellListParagraphs = (list: ProseMirrorNode, header: boolean, maxWidth: number, renderImage: (image: ProseMirrorNode, maxWidth: number) => Paragraph | null): Paragraph[] => {
-    if (simpleListStyle(list)) return listParagraphs(list, header);
+  const cellListParagraphs = (list: ProseMirrorNode, listPos: number, header: boolean, maxWidth: number, renderImage: (image: ProseMirrorNode, maxWidth: number) => Paragraph | null): Paragraph[] => {
+    if (simpleListStyle(list)) return listParagraphs(list, listPos, header);
     warnings.add('فهرست پیچیده یا شماره‌گذاری فارسی داخل جدول به بندهای متنی تبدیل می‌شود؛ سطح‌بندی و شماره‌گذاری خودکار Word حفظ نمی‌شود.');
     const result: Paragraph[] = [];
-    const flatten = (current: ProseMirrorNode, depth: number) => {
+    const flatten = (current: ProseMirrorNode, currentPos: number, depth: number) => {
       let index = Number.isSafeInteger(current.attrs.start) && current.attrs.start >= 0 ? current.attrs.start : 1;
-      current.forEach(item => {
+      current.forEach((item, itemOffset) => {
         let first = true;
-        item.forEach(block => {
+        item.forEach((block, blockOffset) => {
+          const blockPos = currentPos + 2 + itemOffset + blockOffset;
           if (block.type.name === 'paragraph' || block.type.name === 'heading') {
             const prefix = '\u2003'.repeat(depth) + (first ? fallbackListPrefix(current, index) : '\u2003');
-            result.push(paragraphFor(block, warnings, prefix, header));
+            result.push(paragraphFor(block, warnings, prefix, header, undefined, bookmarkNames, blockPos, exportedBookmarks));
           } else if (block.type.name === 'image') {
             const rendered = renderImage(block, maxWidth); if (rendered) result.push(rendered);
-          } else if (block.type.name === 'bulletList' || block.type.name === 'orderedList') flatten(block, depth + 1);
+          } else if (block.type.name === 'bulletList' || block.type.name === 'orderedList') flatten(block, blockPos, depth + 1);
           first = false;
         });
         index++;
       });
     };
-    flatten(list, 0);
+    flatten(list, listPos, 0);
     return result;
   };
   const visit = (node: ProseMirrorNode, prefix = '', topLevel = false, blockPos?: number) => {
-    if (node.type.name === 'paragraph' || node.type.name === 'heading') { paragraphs.push(paragraphFor(node, warnings, prefix, false, undefined, topLevel ? bookmarkNames : undefined, topLevel ? blockPos : undefined)); return; }
+    if (node.type.name === 'paragraph' || node.type.name === 'heading') { paragraphs.push(paragraphFor(node, warnings, prefix, false, undefined, bookmarkNames, blockPos, exportedBookmarks)); return; }
     if (node.type.name === 'horizontalRule') { paragraphs.push(wordHorizontalRule(warnings)); return; }
     if (node.type.name === 'demoPageBreak') {
       if (topLevel) { paragraphs.push(new Paragraph({ children: [new PageBreak()] })); warnings.add('شکست صفحه دستی در Word اعمال می‌شود؛ پیش‌نمایش شماتیک صفحه‌بندی واقعی ندارد.'); }
@@ -309,27 +310,27 @@ export function createDemoWordDocument(doc: ProseMirrorNode, pageLayout?: unknow
       return;
     }
     if (node.type.name === 'bulletList' || node.type.name === 'orderedList') {
-      if (simpleListStyle(node)) { listParagraphs(node).forEach(paragraph => paragraphs.push(paragraph)); return; }
+      if (simpleListStyle(node) && blockPos !== undefined) { listParagraphs(node, blockPos).forEach(paragraph => paragraphs.push(paragraph)); return; }
       warnings.add('بخش‌هایی از فهرست پیچیده یا سبک پشتیبانی‌نشده (از جمله شماره‌گذاری فارسی) به متن تبدیل می‌شوند؛ سطح‌بندی و شماره‌گذاری خودکار ممکن است حفظ نشوند.');
       let index = Number.isSafeInteger(node.attrs.start) && node.attrs.start >= 0 ? node.attrs.start : 1;
-      node.forEach(item => {
+      node.forEach((item, itemOffset) => {
         let first = true;
-        item.forEach(child => { const itemPrefix = first ? fallbackListPrefix(node, index) : ''; first = false; visit(child, itemPrefix); });
+        item.forEach((child, childOffset) => { const itemPrefix = first ? fallbackListPrefix(node, index) : ''; first = false; visit(child, itemPrefix, false, blockPos === undefined ? undefined : blockPos + 2 + itemOffset + childOffset); });
         index++;
       });
       return;
     }
     if (node.type.name === 'table') {
-      if (isExportableTable(node)) {
-        const numberingCheckpoint = numbering.length;
+      if (blockPos !== undefined && isExportableTable(node)) {
+        const numberingCheckpoint = numbering.length, bookmarksCheckpoint = new Set(exportedBookmarks);
         try {
           let tableImages = 0;
           const widthMm = demoPageDimensions(layout).width - layout.margins.left - layout.margins.right;
-          const table = makeWordTable(node, warnings, widthMm * 96 / 25.4, (image, maxWidth) => {
+          const table = makeWordTable(node, blockPos, warnings, widthMm * 96 / 25.4, bookmarkNames, exportedBookmarks, (image, maxWidth) => {
             const rendered = imageParagraph(image, maxWidth); if (rendered) tableImages++; return rendered;
           }, cellListParagraphs);
           paragraphs.push(table); exportedImages += tableImages; return;
-        } catch { numbering.length = numberingCheckpoint; /* Fall back without losing text or under-reporting images. */ }
+        } catch { numbering.length = numberingCheckpoint; exportedBookmarks.clear(); bookmarksCheckpoint.forEach(pos => exportedBookmarks.add(pos)); /* Fall back without losing text or under-reporting images. */ }
       }
       warnings.add('جدول پیچیده به متن ردیفی تبدیل می‌شود؛ ساختار، ادغام و قالب خانه‌ها حفظ نمی‌شوند.');
       node.forEach(row => {
@@ -344,6 +345,9 @@ export function createDemoWordDocument(doc: ProseMirrorNode, pageLayout?: unknow
   };
   doc.forEach((node, offset) => visit(node, '', true, offset));
   if (exportedImages < totalImages) warnings.add('برخی تصاویر در فایل Word وارد نمی‌شوند.');
+  const missingBookmarkNames = [...bookmarkNames].filter(([pos]) => !exportedBookmarks.has(pos)).map(([, name]) => name);
+  if (missingBookmarkNames.length) warnings.add(`نشانه‌های ${missingBookmarkNames.slice(0, 10).join('، ')}${missingBookmarkNames.length > 10 ? ' و موارد دیگر' : ''} به دلیل ساختار تبدیل‌نشده به Word منتقل نمی‌شوند.`);
+  if (totalBookmarks > bookmarkNames.size) warnings.add('نشانه‌های با نام نامعتبر به Word منتقل نمی‌شوند.');
   if (!paragraphs.length) paragraphs.push(new Paragraph(''));
   if (sender.trim()) {
     const senderText = safeXmlText(demoSenderDisplay(sender), warnings).replace(/\r\n?/g, '\n');
