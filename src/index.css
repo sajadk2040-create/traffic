@@ -248,3 +248,16 @@ input[type='range'].studio-range::-moz-range-thumb {
 .letter-rich-content .demo-table-drag:hover, .letter-rich-content .demo-table-drag:focus, .letter-rich-content .demo-table-drag.is-dragging { opacity: 1; border-color: #0284c7; }
 .letter-rich-content .demo-table-drag.is-dragging { cursor: grabbing; }
 .demo-table-drop-indicator { position: fixed; height: 3px; transform: translateY(-50%); border-radius: 2px; background: #0284c7; box-shadow: 0 0 0 1px white; z-index: 1000; pointer-events: none; }
+
+.letter-table-grid-picker { display: flex; flex-direction: column; gap: 6px; padding: 6px; }
+.letter-table-grid { display: flex; flex-direction: column; gap: 3px; width: max-content; }
+.letter-table-grid-row { display: flex; gap: 3px; }
+.letter-table-grid button { width: 28px; height: 28px; padding: 0; background: white; border: 1px solid #94a3b8; border-radius: 2px; }
+.letter-table-grid button.is-highlighted { background: #bae6fd; border-color: #0284c7; }
+.letter-table-grid button:focus-visible { outline: 2px solid #075985; outline-offset: 1px; }
+.letter-table-grid button:disabled { opacity: .4; }
+.letter-rich-content .demo-table-quick-insert { position: static; }
+.letter-rich-content .demo-table-quick-insert button { position: absolute; z-index: 5; width: 24px; height: 24px; padding: 0; border: 1px solid #94a3b8; border-radius: 50%; background: white; color: #075985; font: bold 18px/20px sans-serif; opacity: .55; }
+.letter-rich-content .demo-table-quick-insert button:hover, .letter-rich-content .demo-table-quick-insert button:focus-visible { opacity: 1; border-color: #0284c7; outline: 2px solid #bae6fd; }
+.letter-rich-content .demo-table-quick-row { bottom: 2px; left: 3px; }
+.letter-rich-content .demo-table-quick-column { top: 2px; left: 50%; transform: translateX(-50%); }

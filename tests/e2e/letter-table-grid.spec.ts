@@ -1,0 +1,40 @@
+// @ts-nocheck — Run with Playwright CLI when @playwright/test is installed.
+import { test, expect } from '@playwright/test';
+
+test('keyboard table size picker and contextual row and column insertion', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name === 'mobile-rtl', 'Desktop keyboard coverage.');
+  test.setTimeout(90_000);
+  await page.goto('/');
+  await page.getByRole('button', { name: 'فرایندهای نمونه', exact: true }).click();
+  await page.getByText('نمونه کارتابل مشترک نامه و فرایند').click();
+  await page.locator('tbody tr').filter({ hasText: 'پیش‌نویس فرضی درخواست' }).first().dblclick();
+  const dialog = page.getByRole('dialog', { name: 'پیش‌نویس فرضی درخواست' });
+  await dialog.getByRole('button', { name: 'ویرایش پیش‌نویس فرضی' }).click();
+  const editor = dialog.locator('.letter-rich-content[contenteditable=true]');
+  await expect(editor).toBeVisible();
+  await dialog.getByRole('tab', { name: 'درج' }).click();
+  await dialog.getByText('جدول', { exact: true }).first().click();
+  const grid = dialog.getByRole('grid', { name: 'ابعاد جدول؛ با کلیدهای جهت انتخاب کنید' });
+  await grid.getByRole('gridcell', { name: '1 ردیف و 1 ستون' }).focus();
+  await page.keyboard.press('ArrowDown'); await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowLeft'); await page.keyboard.press('ArrowLeft'); await page.keyboard.press('ArrowLeft');
+  await expect(grid.getByRole('gridcell', { name: '3 ردیف و 4 ستون' })).toHaveAttribute('aria-selected', 'true');
+  await page.keyboard.press('Enter');
+  const table = editor.locator('table');
+  await expect(table.locator('tr')).toHaveCount(3);
+  await expect(table.locator('tr').first().locator('th,td')).toHaveCount(4);
+  await table.locator('td').first().click();
+  await dialog.getByRole('button', { name: 'افزودن ردیف پس از انتخاب جدول' }).click();
+  await expect(table.locator('tr')).toHaveCount(4);
+  await page.keyboard.press('Control+z'); await expect(table.locator('tr')).toHaveCount(3);
+  await page.keyboard.press('Control+Shift+z'); await expect(table.locator('tr')).toHaveCount(4);
+  await dialog.getByRole('button', { name: 'افزودن ستون پس از انتخاب جدول' }).click();
+  await expect(table.locator('tr').first().locator('th,td')).toHaveCount(5);
+  await page.keyboard.press('Control+z'); await expect(table.locator('tr').first().locator('th,td')).toHaveCount(4);
+  await page.keyboard.press('Control+Shift+z'); await expect(table.locator('tr').first().locator('th,td')).toHaveCount(5);
+  await dialog.getByRole('button', { name: 'ثبت تغییر محلی' }).click();
+  await expect(dialog.getByRole('button', { name: 'افزودن ردیف پس از انتخاب جدول' })).toHaveCount(0);
+  await dialog.getByRole('button', { name: 'ویرایش پیش‌نویس فرضی' }).click();
+  await expect(table.locator('tr')).toHaveCount(4);
+  await expect(table.locator('tr').first().locator('th,td')).toHaveCount(5);
+});
