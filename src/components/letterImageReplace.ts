@@ -19,7 +19,7 @@ export function sameDemoImageTarget(view: EditorView, target: DemoImageTarget | 
 export function replaceDemoSelectedImage(view: EditorView, target: DemoImageTarget | null, src: unknown, description: string): boolean {
   const alt = description.trim();
   if (!sameDemoImageTarget(view, target) || !target || !demoImageDataUrlAllowed(src) || !alt || alt.length > 120) return false;
-  const tr = closeHistory(view.state.tr).setNodeMarkup(target.pos, undefined, { ...target.node.attrs, src, alt, title: null, height: null });
+  const tr = closeHistory(view.state.tr).setNodeMarkup(target.pos, undefined, { ...target.node.attrs, src, alt, title: null, height: null, demoCropOriginalSrc: null });
   tr.setSelection(NodeSelection.create(tr.doc, target.pos));
   view.dispatch(tr); view.dispatch(closeHistory(view.state.tr)); return true;
 }

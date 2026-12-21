@@ -4,6 +4,7 @@ import { ImagePlus } from 'lucide-react';
 import { LetterImageDescription } from './LetterImageDescription';
 import { LetterImageWidth } from './LetterImageWidth';
 import { LetterImageHeight } from './LetterImageHeight';
+import { LetterImageCrop } from './LetterImageCrop';
 import { demoImageAlignment, setDemoImageAlignment, type DemoImageAlignment } from './letterImageAlignment';
 import { replaceDemoSelectedImage, sameDemoImageTarget, selectedDemoImage, type DemoImageTarget } from './letterImageReplace';
 import { isDemoFloatingPosition } from './letterFloatingImageGeometry';
@@ -57,6 +58,7 @@ export function LetterImageInsertDemo({ editor }: { editor: Editor }) {
     {selectedImage && <div role="group" aria-label="تراز تصویر در جریان متن" className="flex flex-wrap items-center gap-2 rounded-lg border border-slate-200 p-2"><span className="w-full text-xs leading-5 text-slate-600">تراز فیزیکی تصویر در بند مستقل؛ برای تصویر شناور غیرفعال است و پس از بازگشت به متن حفظ می‌شود. محل در Word ممکن است متفاوت باشد.</span>{([['right', 'راست'], ['center', 'وسط'], ['left', 'چپ']] as [DemoImageAlignment, string][]).map(([value, label]) => <button key={value} type="button" className={control} aria-label={`تراز تصویر ${label}`} aria-pressed={demoImageAlignment(selectedImage.node.attrs.demoImageAlign) === value} disabled={selectedImage.node.attrs.demoFloatPosition != null} onMouseDown={event => event.preventDefault()} onClick={() => { if (setDemoImageAlignment(editor.view, selectedImage, value)) { editor.view.focus(); setNotice('تراز تصویر به‌روزرسانی شد؛ با بازگردانی قابل لغو است.'); } }}>{label}</button>)}</div>}
     {selectedImage && <LetterImageWidth editor={editor} selected={selectedImage} onNotice={setNotice} />}
     {selectedImage && <LetterImageHeight editor={editor} selected={selectedImage} onNotice={setNotice} />}
+    {selectedImage && <LetterImageCrop editor={editor} selected={selectedImage} onNotice={setNotice} />}
     {selectedImage && <LetterImageDescription editor={editor} selected={selectedImage} onNotice={setNotice} />}
     {editor.isActive('image') && <div className="flex flex-wrap items-center gap-2 rounded-lg border p-2"><label className="font-bold">عرض تصویر انتخاب‌شده<select aria-label="عرض تصویر انتخاب‌شده" disabled={isDemoFloatingPosition(editor.getAttributes('image').demoFloatPosition)} title="برای تصویر شناور از دستگیره گوشه پایین راست استفاده کنید" className="mr-2 min-h-[44px] rounded border bg-white p-2 disabled:opacity-40" value={[160, 320, 480].includes(Number(editor.getAttributes('image').width)) ? Number(editor.getAttributes('image').width) : "custom"} onChange={event => editor.chain().focus().updateAttributes('image', { width: Number(event.currentTarget.value), height: null }).run()}><option value="custom" disabled>اندازه دلخواه</option><option value={160}>کوچک</option><option value={320}>متوسط</option><option value={480}>بزرگ</option></select></label><button type="button" className={control} onMouseDown={event => event.preventDefault()} onClick={() => editor.chain().focus().deleteSelection().run()}>حذف تصویر انتخاب‌شده</button></div>}
   </div></details>;

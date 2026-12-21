@@ -149,7 +149,7 @@ const DemoLocalImage = Image.extend({
   parseHTML() { return []; },
   addInputRules() { return []; },
   addNodeView() { return ({ node, editor, getPos }) => demoImageNodeView(node, editor, getPos); },
-  addAttributes() { return { ...this.parent?.(), src: { default: null, renderHTML: attrs => demoImageDataUrlAllowed(attrs.src) ? { src: attrs.src } : {} }, demoImageAlign: { default: null, renderHTML: attrs => attrs.demoImageAlign == null ? {} : { 'data-demo-image-align': demoImageAlignment(attrs.demoImageAlign) } }, demoFloatPosition: { default: null, renderHTML: attrs => isDemoFloatingPosition(attrs.demoFloatPosition) ? { 'data-demo-float-x': String(attrs.demoFloatPosition.x), 'data-demo-float-y': String(attrs.demoFloatPosition.y) } : {} } }; },
+  addAttributes() { return { ...this.parent?.(), src: { default: null, renderHTML: attrs => demoImageDataUrlAllowed(attrs.src) ? { src: attrs.src } : {} }, demoCropOriginalSrc: { default: null, renderHTML: () => ({}) }, demoImageAlign: { default: null, renderHTML: attrs => attrs.demoImageAlign == null ? {} : { 'data-demo-image-align': demoImageAlignment(attrs.demoImageAlign) } }, demoFloatPosition: { default: null, renderHTML: attrs => isDemoFloatingPosition(attrs.demoFloatPosition) ? { 'data-demo-float-x': String(attrs.demoFloatPosition.x), 'data-demo-float-y': String(attrs.demoFloatPosition.y) } : {} } }; },
 }).configure({ allowBase64: true, resize: false });
 
 /** In-memory illustration only; not a security validator or production import format. */
