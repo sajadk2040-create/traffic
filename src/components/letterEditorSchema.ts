@@ -16,6 +16,7 @@ import { DemoInlineReferenceMark } from './letterInlineReference';
 import { DemoTableColumnResize, DemoTableView } from './letterTableResize';
 import { DemoTableRowResize } from './letterTableRowResize';
 import { DemoPageBreak } from './letterPageBreak';
+import { validDemoCellEdges } from './letterTableBorders';
 import { DemoTableDrag } from './letterTableDrag';
 import { DemoTableQuickInsert } from './letterTableQuickInsert';
 import { isDemoFloatingPosition } from './letterFloatingImageGeometry';
@@ -47,6 +48,11 @@ const DemoCellFormatting = Extension.create({
     demoCellBorder: { default: null, parseHTML: element => { const value = element.getAttribute('data-demo-cell-border'); return hasKey(DEMO_CELL_BORDERS, value) ? value : null; }, renderHTML: attrs => hasKey(DEMO_CELL_BORDERS, attrs.demoCellBorder) ? { 'data-demo-cell-border': attrs.demoCellBorder, style: `border-width: ${DEMO_CELL_BORDERS[attrs.demoCellBorder as keyof typeof DEMO_CELL_BORDERS]}` } : {} },
     demoCellBorderColor: { default: null, parseHTML: element => { const value = element.getAttribute('data-demo-cell-border-color'); return hasKey(DEMO_CELL_BORDER_COLORS, value) ? value : null; }, renderHTML: attrs => hasKey(DEMO_CELL_BORDER_COLORS, attrs.demoCellBorderColor) ? { 'data-demo-cell-border-color': attrs.demoCellBorderColor, style: `border-color: ${DEMO_CELL_BORDER_COLORS[attrs.demoCellBorderColor as keyof typeof DEMO_CELL_BORDER_COLORS]}` } : {} },
     demoCellBorderStyle: { default: null, parseHTML: element => { const value = element.getAttribute('data-demo-cell-border-style'); return hasKey(DEMO_CELL_BORDER_STYLES, value) ? value : null; }, renderHTML: attrs => hasKey(DEMO_CELL_BORDER_STYLES, attrs.demoCellBorderStyle) ? { 'data-demo-cell-border-style': attrs.demoCellBorderStyle, style: `border-style: ${DEMO_CELL_BORDER_STYLES[attrs.demoCellBorderStyle as keyof typeof DEMO_CELL_BORDER_STYLES]}` } : {} },
+    demoCellEdges: { default: null, parseHTML: element => { const value = element.getAttribute('data-demo-cell-edges'); return validDemoCellEdges(value) ? value : null; }, renderHTML: attrs => {
+      const value = attrs.demoCellEdges; if (!validDemoCellEdges(value)) return {};
+      const style = ['top', 'right', 'bottom', 'left'].filter((_edge, index) => value[index] === '0').map(edge => `border-${edge}-style: none`).join('; ');
+      return { 'data-demo-cell-edges': value, ...(style ? { style } : {}) };
+    } },
   } }]; },
 });
 /** Explicitly select a row, column or complete table without changing its contents. */

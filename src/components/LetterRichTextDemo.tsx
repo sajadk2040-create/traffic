@@ -26,6 +26,7 @@ import { demoDocumentText, demoSelectedText, demoTextStats } from './letterEdito
 import { canInsertDemoPageBreak, insertDemoPageBreak } from './letterPageBreak';
 import { canInsertDemoHorizontalRule, insertDemoHorizontalRule } from './letterHorizontalRule';
 import { LetterFormatPanel } from './LetterFormatPanel';
+import { LetterTableBorderPresets } from './LetterTableBorderPresets';
 import { LetterCellBorderControls } from './LetterCellBorderControls';
 import { LetterTableGrid } from './LetterTableGrid';
 import { LetterImageInsertDemo } from './LetterImageInsertDemo';
@@ -188,6 +189,7 @@ function RichToolbar({ openSearchRef, openTableMenu, viewPreferences, setViewPre
       <ToolButton label="مرتب‌سازی نزولی جدول بر اساس ستون جاری" disabled={!sortInfo.ok} action={() => { sortDemoTable(editor.view, 'descending'); editor.view.focus(); }}>مرتب‌سازی نزولی</ToolButton>
       <span className="px-1 text-xs leading-5 text-teal-900" role="status">{sortInfo.ok ? `ستون ${new Intl.NumberFormat('fa-IR').format(sortInfo.column)}؛ ${sortInfo.header ? 'ردیف عنوان ثابت می‌ماند' : 'بدون ردیف عنوان'}؛ همهٔ ردیف‌های داده مرتب می‌شوند و خانه‌های خالی در انتها می‌مانند. مقایسه متنی فارسی با ترتیب طبیعی رقم‌هاست، نه مرتب‌سازی عددی اعشاری یا تاریخ.` : sortInfo.reason}</span>
       <LetterCellBorderControls editor={editor} />
+      <LetterTableBorderPresets editor={editor} />
       <span className="px-1 text-xs text-teal-900">رنگ و نوع خط برای چهار ضلع خانه‌های انتخاب‌شده است؛ مرز مشترک ممکن است متفاوت نمایش داده شود.</span>
       <span className="px-1 text-xs text-teal-900">برای تغییر عرض، لبه چپ خانه و برای حداقل ارتفاع، لبه پایین ردیف را بکشید؛ متن بلند ردیف را گسترش می‌دهد. مرزهای کاملاً ادغام‌شده دستگیره ندارند. جدول سطح اصلی را از دستگیره بکشید یا از دکمه‌ها استفاده کنید؛ جابه‌جایی در جریان متن است.</span>
     </div></div>}

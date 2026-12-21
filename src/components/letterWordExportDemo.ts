@@ -4,6 +4,7 @@ import { demoSenderDisplay } from '../sim/letterSenderDemo';
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model';
 import { TableMap } from '@tiptap/pm/tables';
 import { AlignmentType, BorderStyle, Document, Footer, Header, HeadingLevel, HeightRule, HorizontalPositionRelativeFrom, VerticalPositionRelativeFrom, TextWrappingType, ImageRun, LevelFormat, LevelSuffix, LineRuleType, PageNumber, PageOrientation, PageBreak, Packer, Paragraph, Table, TableCell, TableRow, TableLayoutType, TextRun, VerticalAlignTable, WidthType, type IRunOptions, type ISpacingProperties, type NumberingDefinition } from 'docx';
+import { validDemoCellEdges } from './letterTableBorders';
 import { DEMO_CELL_BACKGROUNDS, DEMO_CELL_BORDER_COLORS, DEMO_LINE_HEIGHTS, DEMO_PARAGRAPH_SPACING } from './letterEditorSchema';
 import { demoWordImageSize, demoWordRaster } from './letterWordImageDemo';
 import { demoFloatingWordOffsets, isDemoFloatingPosition } from './letterFloatingImageGeometry';
@@ -152,7 +153,11 @@ function makeWordTable(table: ProseMirrorNode, warnings: Set<string>, usablePage
       const color = ownKey(DEMO_CELL_BORDER_COLORS, borderColor) ? DEMO_CELL_BORDER_COLORS[borderColor as keyof typeof DEMO_CELL_BORDER_COLORS].slice(1) : '94a3b8';
       const style = ownKey(borderStyles, borderStyle) ? borderStyles[borderStyle as keyof typeof borderStyles] : BorderStyle.SINGLE;
       const border = size || ownKey(DEMO_CELL_BORDER_COLORS, borderColor) || ownKey(borderStyles, borderStyle) ? { style, size: size ?? 6, color } : undefined;
-      if (border) warnings.add('ظاهر مرز مشترک خانه‌ها در Word ممکن است با ویرایشگر متفاوت باشد.');
+      const edges = cell.attrs.demoCellEdges;
+      const shown = border ?? { style: BorderStyle.SINGLE, size: 6, color: '94a3b8' };
+      const hidden = { style: BorderStyle.NIL };
+      const borders = validDemoCellEdges(edges) ? { top: edges[0] === '1' ? shown : hidden, right: edges[1] === '1' ? shown : hidden, bottom: edges[2] === '1' ? shown : hidden, left: edges[3] === '1' ? shown : hidden } : border ? { top: border, bottom: border, left: border, right: border } : undefined;
+      if (borders) warnings.add('ظاهر مرز مشترک خانه‌ها در Word ممکن است با ویرایشگر متفاوت باشد.');
       const children: Paragraph[] = [];
       const maxWidth = Math.max(1, Math.floor((cellWidth === null ? usablePageWidth * cell.attrs.colspan / gridColumns : cellWidth / 15) - 12));
       cell.forEach(block => {
@@ -165,7 +170,7 @@ function makeWordTable(table: ProseMirrorNode, warnings: Set<string>, usablePage
         else children.push(paragraphFor(block, warnings, '', isHeader));
       });
       if (!children.length) children.push(new Paragraph(''));
-      cells.push(new TableCell({ children, columnSpan: cell.attrs.colspan, rowSpan: cell.attrs.rowspan, ...(cellWidth === null ? {} : { width: { size: cellWidth, type: WidthType.DXA } }), ...(fill ? { shading: { fill } } : {}), verticalAlign, ...(border ? { borders: { top: border, bottom: border, left: border, right: border } } : {}) }));
+      cells.push(new TableCell({ children, columnSpan: cell.attrs.colspan, rowSpan: cell.attrs.rowspan, ...(cellWidth === null ? {} : { width: { size: cellWidth, type: WidthType.DXA } }), ...(fill ? { shading: { fill } } : {}), verticalAlign, ...(borders ? { borders } : {}) }));
     });
     const height = row.attrs.demoRowHeight;
     rows.push(new TableRow({ children: cells, tableHeader: rowIndex === 0 && fullHeader, ...(Number.isInteger(height) && height >= 24 && height <= 1000 ? { height: { value: height * 15, rule: HeightRule.ATLEAST } } : {}) }));
