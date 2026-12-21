@@ -5,6 +5,8 @@ import { NodeSelection } from '@tiptap/pm/state';
 import type { NodeView } from '@tiptap/pm/view';
 import { demoImageDataUrlAllowed } from '../sim/letterImageDemo';
 import { demoImageAlignmentTargets, snapDemoImageWidth } from './letterAlignmentGuide';
+import { demoFloatingGeometry, demoFloatingPositionFromPoint, isDemoFloatingPosition, type DemoFloatingPosition } from './letterFloatingImageGeometry';
+import { demoPageDimensions } from '../sim/letterPageLayoutDemo';
 
 const MIN_WIDTH = 40, MAX_WIDTH = 480;
 const fa = (value: number) => new Intl.NumberFormat('fa-IR').format(value);
@@ -25,16 +27,57 @@ export function demoImageNodeView(initial: PMNode, editor: Editor, getPos: () =>
   up.type = down.type = 'button'; up.textContent = '↑'; down.textContent = '↓';
   up.setAttribute('aria-label', 'بردن تصویر به بند قبل'); down.setAttribute('aria-label', 'بردن تصویر به بند بعد');
   up.title = 'انتقال تصویر به قبل'; down.title = 'انتقال تصویر به بعد';
-  actions.append(up, down); frame.append(img, handle, actions); dom.append(frame);
+  const mode = document.createElement('button'), floatMove = document.createElement('button');
+  mode.type = floatMove.type = 'button'; mode.className = 'demo-image-float-toggle'; floatMove.className = 'demo-image-float-move';
+  floatMove.textContent = '✥'; floatMove.setAttribute('aria-label', 'جابه‌جایی تصویر شناور');
+  floatMove.title = 'تصویر شناور را بکشید یا با کلیدهای جهت جابه‌جا کنید';
+  actions.append(up, down, mode, floatMove); frame.append(img, handle, actions); dom.append(frame);
   let drag: { pointer: number; startX: number; startWidth: number; width: number } | null = null;
   const limit = (width: number) => Math.max(MIN_WIDTH, Math.min(MAX_WIDTH, Math.round(width)));
-  const showWidth = (width: number) => { img.style.width = `${width}px`; handle.setAttribute('aria-valuenow', String(width)); handle.setAttribute('aria-valuetext', `${fa(width)} پیکسل`); };
+  let floatScale = 1;
+  const showWidth = (width: number) => { img.style.width = `${width * floatScale}px`; handle.setAttribute('aria-valuenow', String(width)); handle.setAttribute('aria-valuetext', `${fa(width)} پیکسل`); };
+  let moveDrag: { pointer: number; dx: number; dy: number; position: DemoFloatingPosition; expected: PMNode } | null = null;
+  const pageContext = () => {
+    const sheet = dom.closest<HTMLElement>('[data-page-size]'), page = dom.closest('.letter-ruler-page'), overlay = page?.querySelector<HTMLElement>('.letter-ruler-overlay');
+    if (!sheet || !overlay) return null;
+    const layout = { size: sheet.dataset.pageSize, orientation: sheet.dataset.pageOrientation };
+    return { sheet, overlay, layout };
+  };
+  const topLevel = () => { const pos = getPos(); return pos !== undefined && !editor.isDestroyed && editor.state.doc.resolve(pos).depth === 0; };
+  const geometry = (position: DemoFloatingPosition) => {
+    const ctx = pageContext(); if (!ctx || !img.naturalWidth || !img.naturalHeight) return null;
+    let width = limit(widthValue(node.attrs.width)), height = width * img.naturalHeight / img.naturalWidth;
+    if (height > 800) { width *= 800 / height; height = 800; }
+    const result = demoFloatingGeometry(ctx.layout, position, width, height), rect = ctx.overlay.getBoundingClientRect();
+    if (!result || !rect.width || !rect.height) return null;
+    const dimensions = demoPageDimensions(ctx.layout as Parameters<typeof demoPageDimensions>[0]);
+    return { ...ctx, result, rect, scale: rect.width / (dimensions.width * 96 / 25.4) };
+  };
+  const paintFloat = (position: DemoFloatingPosition) => {
+    const data = geometry(position); if (!data) return false;
+    dom.style.position = 'absolute'; dom.style.margin = '0'; dom.style.zIndex = '11';
+    const parent = dom.offsetParent as HTMLElement | null;
+    if (!parent) return false;
+    const parentRect = parent.getBoundingClientRect();
+    dom.style.left = `${data.rect.left - parentRect.left - parent.clientLeft + data.result.position.x / 10000 * data.rect.width}px`;
+    dom.style.top = `${data.rect.top - parentRect.top - parent.clientTop + data.result.position.y / 10000 * data.rect.height}px`;
+    dom.style.width = `${data.result.widthPx * data.scale}px`;
+    floatScale = data.scale * data.result.widthPx / limit(widthValue(node.attrs.width));
+    showWidth(limit(widthValue(node.attrs.width))); return true;
+  };
   const sync = () => {
-    if (demoImageDataUrlAllowed(node.attrs.src)) img.src = node.attrs.src; else img.removeAttribute('src');
+    if (demoImageDataUrlAllowed(node.attrs.src)) { if (img.getAttribute('src') !== node.attrs.src) img.src = node.attrs.src; } else img.removeAttribute('src');
     img.alt = typeof node.attrs.alt === 'string' ? node.attrs.alt : '';
     if (typeof node.attrs.title === 'string') img.title = node.attrs.title; else img.removeAttribute('title');
-    showWidth(limit(widthValue(node.attrs.width)));
-    handle.hidden = !editor.isEditable;
+    const floating = isDemoFloatingPosition(node.attrs.demoFloatPosition) && topLevel() && !!pageContext();
+    if (!floating) { dom.style.removeProperty('position'); dom.style.removeProperty('left'); dom.style.removeProperty('top'); dom.style.removeProperty('width'); dom.style.removeProperty('margin'); dom.style.removeProperty('z-index'); floatScale = 1; showWidth(limit(widthValue(node.attrs.width))); }
+    else paintFloat(node.attrs.demoFloatPosition);
+    dom.classList.toggle('is-floating', floating);
+    mode.textContent = floating ? 'بازگشت به متن' : 'شناور'; mode.setAttribute('aria-label', floating ? 'بازگشت تصویر به جریان متن' : 'شناور کردن تصویر');
+    mode.disabled = !floating && (!topLevel() || !pageContext() || !img.naturalWidth);
+    mode.title = floating ? 'بازگرداندن به جریان متن' : 'جای‌گذاری آزمایشی روی متن؛ صفحه‌بندی Word ممکن است متفاوت باشد';
+    floatMove.hidden = !floating; up.hidden = down.hidden = floating;
+    handle.hidden = !editor.isEditable || floating;
   };
   const select = () => { const pos = getPos(); if (pos !== undefined && editor.state.doc.nodeAt(pos)?.type === node.type) editor.view.dispatch(editor.state.tr.setSelection(NodeSelection.create(editor.state.doc, pos))); };
   const commit = (width: number) => {
@@ -58,7 +101,62 @@ export function demoImageNodeView(initial: PMNode, editor: Editor, getPos: () =>
     if (!parent.canReplace(first, first + 2, content)) return null;
     return { pos: direction < 0 ? from : pos + adjacent.nodeSize, from, to, content };
   };
-  const updateActions = () => { up.disabled = !moveInfo(-1); down.disabled = !moveInfo(1); actions.hidden = !editor.isEditable; };
+  const commitPosition = (value: DemoFloatingPosition | null, expected?: PMNode) => {
+    const pos = getPos(); if (pos === undefined || editor.isDestroyed) return;
+    const current = editor.state.doc.nodeAt(pos);
+    if (!current || current.type !== node.type || (expected && expected !== current)) { sync(); return; }
+    const old = current.attrs.demoFloatPosition;
+    if ((value === null && old === null) || (value && isDemoFloatingPosition(old) && old.x === value.x && old.y === value.y)) { sync(); return; }
+    const tr = closeHistory(editor.state.tr).setNodeMarkup(pos, undefined, { ...current.attrs, demoFloatPosition: value });
+    editor.view.dispatch(tr); editor.view.dispatch(closeHistory(editor.state.tr));
+  };
+  const toggleFloat = () => {
+    if (!editor.isEditable || !topLevel()) return;
+    if (isDemoFloatingPosition(node.attrs.demoFloatPosition)) { commitPosition(null); return; }
+    const ctx = pageContext(); if (!ctx) return;
+    const imageRect = img.getBoundingClientRect();
+    const position = demoFloatingPositionFromPoint(ctx.overlay.getBoundingClientRect(), imageRect.left, imageRect.top);
+    if (!position) return;
+    const data = geometry(position); if (data) commitPosition(data.result.position);
+  };
+  const moveCancel = () => { if (moveDrag) { moveDrag = null; sync(); } };
+  const floatingDown = (event: PointerEvent) => {
+    if (event.button !== 0 || !isDemoFloatingPosition(node.attrs.demoFloatPosition) || !editor.isEditable || moveDrag) return;
+    event.preventDefault(); event.stopPropagation(); select(); floatMove.focus();
+    const rect = img.getBoundingClientRect();
+    moveDrag = { pointer: event.pointerId, dx: event.clientX - rect.left, dy: event.clientY - rect.top, position: node.attrs.demoFloatPosition, expected: node };
+    floatMove.setPointerCapture(event.pointerId);
+  };
+  const floatingMove = (event: PointerEvent) => {
+    if (!moveDrag || event.pointerId !== moveDrag.pointer) return;
+    const ctx = pageContext(); if (!ctx) return;
+    const position = demoFloatingPositionFromPoint(ctx.overlay.getBoundingClientRect(), event.clientX - moveDrag.dx, event.clientY - moveDrag.dy);
+    const data = position && geometry(position);
+    if (data) { moveDrag.position = data.result.position; paintFloat(data.result.position); }
+  };
+  const floatingUp = (event: PointerEvent) => { if (!moveDrag || event.pointerId !== moveDrag.pointer) return; floatingMove(event); const current = moveDrag; moveDrag = null; commitPosition(current.position, current.expected); };
+  const floatingKey = (event: KeyboardEvent) => {
+    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'z') { event.preventDefault(); event.stopPropagation(); if (event.shiftKey) editor.commands.redo(); else editor.commands.undo(); return; }
+    if (event.key === 'Escape' && moveDrag) { event.preventDefault(); event.stopPropagation(); moveCancel(); return; }
+    if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(event.key) || !isDemoFloatingPosition(node.attrs.demoFloatPosition)) return;
+    event.preventDefault(); event.stopPropagation();
+    const step = event.shiftKey ? 500 : 50, old = node.attrs.demoFloatPosition;
+    const pos = { x: Math.min(10000, Math.max(0, old.x + (event.key === 'ArrowLeft' ? -step : event.key === 'ArrowRight' ? step : 0))), y: Math.min(10000, Math.max(0, old.y + (event.key === 'ArrowUp' ? -step : event.key === 'ArrowDown' ? step : 0))) };
+    const data = geometry(pos); if (data) commitPosition(data.result.position);
+  };
+  mode.addEventListener('click', toggleFloat); mode.addEventListener('mousedown', event => event.preventDefault());
+  floatMove.addEventListener('pointerdown', floatingDown); floatMove.addEventListener('pointermove', floatingMove); floatMove.addEventListener('pointerup', floatingUp);
+  floatMove.addEventListener('pointercancel', moveCancel); floatMove.addEventListener('lostpointercapture', moveCancel); floatMove.addEventListener('keydown', floatingKey);
+  img.addEventListener('load', sync);
+  const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(() => { if (!moveDrag && !drag) sync(); });
+  const attributeObserver = typeof MutationObserver === 'undefined' ? null : new MutationObserver(() => { if (!moveDrag && !drag) sync(); });
+  const observerFrame = typeof requestAnimationFrame === 'function' ? requestAnimationFrame(() => {
+    const ctx = pageContext();
+    if (ctx) { observer?.observe(ctx.overlay); observer?.observe(editor.view.dom); attributeObserver?.observe(ctx.sheet, { attributes: true, attributeFilter: ['data-page-size', 'data-page-orientation'] }); }
+    sync();
+  }) : null;
+  dom.addEventListener('dragstart', event => { if (isDemoFloatingPosition(node.attrs.demoFloatPosition)) event.preventDefault(); });
+  const updateActions = () => { up.disabled = !moveInfo(-1); down.disabled = !moveInfo(1); actions.hidden = !editor.isEditable; if (!moveDrag && isDemoFloatingPosition(node.attrs.demoFloatPosition)) sync(); };
   const move = (direction: -1 | 1) => {
     const info = moveInfo(direction); if (!info) return;
     const tr = closeHistory(editor.state.tr).replaceWith(info.from, info.to, info.content);
@@ -106,8 +204,8 @@ export function demoImageNodeView(initial: PMNode, editor: Editor, getPos: () =>
   return {
     dom,
     update(updated) { if (updated.type !== node.type) return false; node = updated; if (!drag) sync(); return true; },
-    stopEvent(event) { return event.target === handle || event.target === up || event.target === down; },
+    stopEvent(event) { return event.target === handle || event.target === up || event.target === down || event.target === mode || event.target === floatMove; },
     ignoreMutation() { return true; },
-    destroy() { editor.off('transaction', updateActions); up.removeEventListener('click', moveUp); down.removeEventListener('click', moveDown); up.removeEventListener('mousedown', preventMoveMouseDown); down.removeEventListener('mousedown', preventMoveMouseDown); handle.removeEventListener('pointerdown', onPointerDown); handle.removeEventListener('pointermove', onPointerMove); handle.removeEventListener('pointerup', onPointerUp); handle.removeEventListener('pointercancel', cancel); handle.removeEventListener('lostpointercapture', cancel); handle.removeEventListener('keydown', onKeyDown); },
+    destroy() { if (observerFrame !== null) cancelAnimationFrame(observerFrame); observer?.disconnect(); attributeObserver?.disconnect(); img.removeEventListener('load', sync); editor.off('transaction', updateActions); up.removeEventListener('click', moveUp); down.removeEventListener('click', moveDown); up.removeEventListener('mousedown', preventMoveMouseDown); down.removeEventListener('mousedown', preventMoveMouseDown); handle.removeEventListener('pointerdown', onPointerDown); handle.removeEventListener('pointermove', onPointerMove); handle.removeEventListener('pointerup', onPointerUp); handle.removeEventListener('pointercancel', cancel); handle.removeEventListener('lostpointercapture', cancel); handle.removeEventListener('keydown', onKeyDown); },
   };
 }

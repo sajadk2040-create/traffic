@@ -1,7 +1,7 @@
 import { demoPageDimensions, normalizeDemoPageLayout, type DemoPageLayout } from '../sim/letterPageLayoutDemo';
 
 /**
- * Experimental geometry for one nominal sheet, NOT yet wired into the editor.
+ * Experimental geometry for one nominal sheet.
  * Coordinates are integer ten-thousandths of the physical page from its top-left.
  * The page is schematic; a Word anchor belongs to the page containing its paragraph,
  * not necessarily page one. Text wrapping and real pagination are not modelled here.

@@ -2400,6 +2400,20 @@ function memStore() {
   assert.ok(imageXml.indexOf('قبل تصویر') < imageXml.indexOf('آزمایش &amp; تصویر'));
   assert.ok(imageXml.indexOf('تصویر دوم') < imageXml.indexOf('بعد تصویر'));
   assert.ok(imageXml.includes('cx="1524000"')); assert.ok(imageXml.includes('cy="4572000"'));
+  const floatingWordDoc = letterSchema.nodeFromJSON({ type: 'doc', content: [
+    { type: 'paragraph', content: [{ type: 'text', text: 'متن نامه' }] },
+    { type: 'image', attrs: { src: pngUri, alt: 'تصویر شناور', width: 160, demoFloatPosition: { x: 2500, y: 2000 } } },
+  ] });
+  const floatingWord = await makeDemoWordBlob(floatingWordDoc);
+  const floatingXml = strFromU8(unzipSync(new Uint8Array(await floatingWord.blob.arrayBuffer()))['word/document.xml']);
+  assert.ok(floatingXml.includes('<wp:anchor') && floatingXml.includes('<wp:wrapNone'));
+  assert.ok(floatingXml.includes('<wp:positionH relativeFrom="page"><wp:posOffset>1890000</wp:posOffset>'));
+  assert.ok(floatingXml.includes('<wp:positionV relativeFrom="page"><wp:posOffset>2138400</wp:posOffset>'));
+  assert.ok(floatingWord.warnings.some(w => w.includes('تصویر شناور')));
+  const badFloat = letterSchema.nodeFromJSON({ type: 'doc', content: [{ type: 'image', attrs: { src: pngUri, alt: 'نامعتبر', demoFloatPosition: { x: -1, y: 0 } } }] });
+  const badFloatWord = await makeDemoWordBlob(badFloat);
+  const badFloatXml = strFromU8(unzipSync(new Uint8Array(await badFloatWord.blob.arrayBuffer()))['word/document.xml']);
+  assert.ok(!badFloatXml.includes('<wp:anchor') && badFloatWord.warnings.some(w => w.includes('موقعیت شناور نامعتبر')));
   const mixedImages = letterSchema.nodeFromJSON({ type: 'doc', content: [
     { type: 'image', attrs: { src: pngUri, alt: 'درست', width: 160 } },
     { type: 'image', attrs: { src: 'data:image/webp;base64,' + pngBase64, alt: 'وب‌پی' } },

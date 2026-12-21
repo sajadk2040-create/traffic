@@ -3,9 +3,10 @@ import { demoLetterIdentifier } from '../sim/letterIdentifierDemo';
 import { demoSenderDisplay } from '../sim/letterSenderDemo';
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model';
 import { TableMap } from '@tiptap/pm/tables';
-import { AlignmentType, BorderStyle, Document, Footer, Header, HeadingLevel, HeightRule, ImageRun, LevelFormat, LevelSuffix, LineRuleType, PageNumber, PageOrientation, Packer, Paragraph, Table, TableCell, TableRow, TableLayoutType, TextRun, VerticalAlignTable, WidthType, type IRunOptions, type ISpacingProperties, type NumberingDefinition } from 'docx';
+import { AlignmentType, BorderStyle, Document, Footer, Header, HeadingLevel, HeightRule, HorizontalPositionRelativeFrom, VerticalPositionRelativeFrom, TextWrappingType, ImageRun, LevelFormat, LevelSuffix, LineRuleType, PageNumber, PageOrientation, Packer, Paragraph, Table, TableCell, TableRow, TableLayoutType, TextRun, VerticalAlignTable, WidthType, type IRunOptions, type ISpacingProperties, type NumberingDefinition } from 'docx';
 import { DEMO_CELL_BACKGROUNDS, DEMO_LINE_HEIGHTS, DEMO_PARAGRAPH_SPACING } from './letterEditorSchema';
 import { demoWordImageSize, demoWordRaster } from './letterWordImageDemo';
+import { demoFloatingWordOffsets, isDemoFloatingPosition } from './letterFloatingImageGeometry';
 import { demoPageDimensions, normalizeDemoPageLayout } from '../sim/letterPageLayoutDemo';
 
 const heading = { 1: HeadingLevel.HEADING_1, 2: HeadingLevel.HEADING_2, 3: HeadingLevel.HEADING_3 } as const;
@@ -215,7 +216,7 @@ export function createDemoWordDocument(doc: ProseMirrorNode, pageLayout?: unknow
   const numbering: NumberingDefinition[] = [];
   let totalImages = 0, exportedImages = 0;
   doc.descendants(node => { if (node.type.name === 'image') totalImages++; });
-  const imageParagraph = (node: ProseMirrorNode, maxWidth = 480): Paragraph | null => {
+  const imageParagraph = (node: ProseMirrorNode, maxWidth = 480, allowFloat = false): Paragraph | null => {
     const image = demoWordRaster(node.attrs.src);
     if (!image) {
       warnings.add('تصویر WebP یا تصویر نامعتبر یا پشتیبانی‌نشده در Word وارد نمی‌شود.');
@@ -224,7 +225,12 @@ export function createDemoWordDocument(doc: ProseMirrorNode, pageLayout?: unknow
     const alt = typeof node.attrs.alt === 'string' ? safeXmlText(node.attrs.alt.slice(0, 120), warnings) : '';
     warnings.add('اندازه یا جهت تصاویر ممکن است در Word متفاوت نمایش داده شود.');
     warnings.add('فراداده تصویر اصلی، از جمله اطلاعات احتمالی مکان، در فایل Word باقی می‌ماند.');
-    return new Paragraph({ bidirectional: true, alignment: AlignmentType.RIGHT, children: [new ImageRun({ type: image.type, data: image.data, transformation: demoWordImageSize(image, node.attrs.width, maxWidth), altText: { name: 'تصویر نامه نمونه', description: alt } })] });
+    const size = demoWordImageSize(image, node.attrs.width, maxWidth);
+    const position = node.attrs.demoFloatPosition;
+    const offsets = allowFloat && isDemoFloatingPosition(position) ? demoFloatingWordOffsets(layout, position, size.width, size.height) : null;
+    if (position != null && !offsets) warnings.add('موقعیت شناور نامعتبر یا در این محل پشتیبانی‌نشده است؛ تصویر در جریان متن قرار گرفت.');
+    if (offsets) warnings.add('تصویر شناور نسبت به برگهٔ محل لنگر در Word جای‌گذاری می‌شود؛ با تغییر صفحه‌بندی یا در برنامه‌های مختلف ممکن است جابه‌جا شود و روی متن قرار بگیرد.');
+    return new Paragraph({ bidirectional: true, alignment: AlignmentType.RIGHT, ...(offsets ? { spacing: { before: 0, after: 0, line: 20, lineRule: LineRuleType.EXACT } } : {}), children: [new ImageRun({ type: image.type, data: image.data, transformation: offsets ? { width: offsets.widthPx, height: offsets.heightPx } : size, ...(offsets ? { floating: { horizontalPosition: { relative: HorizontalPositionRelativeFrom.PAGE, offset: offsets.x }, verticalPosition: { relative: VerticalPositionRelativeFrom.PAGE, offset: offsets.y }, wrap: { type: TextWrappingType.NONE }, behindDocument: false, layoutInCell: false } } : {}), altText: { name: 'تصویر نامه نمونه', description: alt } })] });
   };
   const listParagraphs = (list: ProseMirrorNode, header = false): Paragraph[] => {
     const listStyle = simpleListStyle(list);
@@ -259,10 +265,10 @@ export function createDemoWordDocument(doc: ProseMirrorNode, pageLayout?: unknow
     flatten(list, 0);
     return result;
   };
-  const visit = (node: ProseMirrorNode, prefix = '') => {
+  const visit = (node: ProseMirrorNode, prefix = '', topLevel = false) => {
     if (node.type.name === 'paragraph' || node.type.name === 'heading') { paragraphs.push(paragraphFor(node, warnings, prefix)); return; }
     if (node.type.name === 'image') {
-      const rendered = imageParagraph(node);
+      const rendered = imageParagraph(node, 480, topLevel);
       if (rendered) { paragraphs.push(rendered); exportedImages++; }
       return;
     }
@@ -300,7 +306,7 @@ export function createDemoWordDocument(doc: ProseMirrorNode, pageLayout?: unknow
     warnings.add('بعضی ساختارهای سند به متن ساده تبدیل می‌شوند.');
     paragraphs.push(new Paragraph({ bidirectional: true, children: [new TextRun({ text: safeXmlText(node.textBetween(0, node.content.size, ' ', () => ''), warnings), rightToLeft: true })] }));
   };
-  doc.forEach(node => visit(node));
+  doc.forEach(node => visit(node, '', true));
   if (exportedImages < totalImages) warnings.add('برخی تصاویر در فایل Word وارد نمی‌شوند.');
   if (!paragraphs.length) paragraphs.push(new Paragraph(''));
   if (sender.trim()) {

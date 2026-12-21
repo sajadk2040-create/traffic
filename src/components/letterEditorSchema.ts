@@ -15,6 +15,7 @@ import { demoSearchHighlightPlugin } from './letterEditorSearchHighlight';
 import { DemoInlineReferenceMark } from './letterInlineReference';
 import { DemoTableColumnResize, DemoTableView } from './letterTableResize';
 import { DemoTableRowResize } from './letterTableRowResize';
+import { isDemoFloatingPosition } from './letterFloatingImageGeometry';
 
 export const DEMO_LINE_HEIGHTS = ['1', '1.15', '1.5', '2'] as const;
 export const DEMO_PARAGRAPH_SPACING = ['0px', '4px', '8px', '12px', '16px', '24px'] as const;
@@ -131,7 +132,7 @@ const DemoLocalImage = Image.extend({
   parseHTML() { return []; },
   addInputRules() { return []; },
   addNodeView() { return ({ node, editor, getPos }) => demoImageNodeView(node, editor, getPos); },
-  addAttributes() { return { ...this.parent?.(), src: { default: null, renderHTML: attrs => demoImageDataUrlAllowed(attrs.src) ? { src: attrs.src } : {} } }; },
+  addAttributes() { return { ...this.parent?.(), src: { default: null, renderHTML: attrs => demoImageDataUrlAllowed(attrs.src) ? { src: attrs.src } : {} }, demoFloatPosition: { default: null, renderHTML: attrs => isDemoFloatingPosition(attrs.demoFloatPosition) ? { 'data-demo-float-x': String(attrs.demoFloatPosition.x), 'data-demo-float-y': String(attrs.demoFloatPosition.y) } : {} } }; },
 }).configure({ allowBase64: true, resize: false });
 
 /** In-memory illustration only; not a security validator or production import format. */
