@@ -601,6 +601,7 @@ import { decodeDemoPlainText, exportDemoPlainText, DEMO_TEXT_FILE_MAX_BYTES, DEM
 import { makeDemoWordBlob, createDemoWordDocument, demoWordParagraphSpacing, DEMO_WORD_BASE_WARNING, DEMO_WORD_PAGE_FIELD_WARNING } from '${path.join(ROOT, 'src/components/letterWordExportDemo.ts')}';
 import { demoWordRaster, demoWordImageSize } from '${path.join(ROOT, 'src/components/letterWordImageDemo.ts')}';
 import { demoWordSnapshotCurrent } from '${path.join(ROOT, 'src/components/letterWordExportFreshness.ts')}';
+import { canInsertDemoPageBreak } from '${path.join(ROOT, 'src/components/letterPageBreak.ts')}';
 import { canInsertDemoHorizontalRule } from '${path.join(ROOT, 'src/components/letterHorizontalRule.ts')}';
 import { selectedDemoImage, sameDemoImageTarget, replaceDemoSelectedImage, setDemoImageDescription } from '${path.join(ROOT, 'src/components/letterImageReplace.ts')}';
 import { demoTableSortInfo, sortDemoTable } from '${path.join(ROOT, 'src/components/letterTableSort.ts')}';
@@ -2473,6 +2474,29 @@ function memStore() {
 
 
 
+  const pageBreakDoc = letterSchema.nodeFromJSON({ type: 'doc', content: [
+    { type: 'paragraph', content: [{ type: 'text', text: 'بند قبل شکست' }] }, { type: 'demoPageBreak' },
+    { type: 'paragraph', content: [{ type: 'text', text: 'بند بعد شکست' }] },
+  ] }); pageBreakDoc.check();
+  const pageBreakWord = await makeDemoWordBlob(pageBreakDoc);
+  const pageBreakXml = strFromU8(unzipSync(new Uint8Array(await pageBreakWord.blob.arrayBuffer()))['word/document.xml']);
+  assert.ok(pageBreakXml.includes('<w:br w:type="page"/>'));
+  assert.ok(pageBreakXml.indexOf('بند قبل شکست') < pageBreakXml.indexOf('<w:br w:type="page"') && pageBreakXml.indexOf('<w:br w:type="page"') < pageBreakXml.indexOf('بند بعد شکست'));
+  assert.ok(pageBreakWord.warnings.some(w => w.includes('شکست صفحه دستی')));
+  const pageBreakRoundtrip = letterSchema.nodeFromJSON(pageBreakDoc.toJSON()); pageBreakRoundtrip.check();
+  assert.equal(pageBreakRoundtrip.child(1).type.name, 'demoPageBreak');
+  const pageBreakDOM = letterSchema.nodes.demoPageBreak.spec.toDOM(pageBreakRoundtrip.child(1));
+  assert.equal(pageBreakDOM[1]['data-demo-page-break'], 'true');
+  assert.equal(canInsertDemoPageBreak(EditorState.create({ doc: pageBreakDoc, selection: TextSelection.create(pageBreakDoc, 2) })), true);
+  assert.equal(canInsertDemoPageBreak(EditorState.create({ doc: pageBreakDoc, selection: TextSelection.create(pageBreakDoc, 2, 4) })), false);
+  const nestedBreakDoc = letterSchema.nodeFromJSON({ type: 'doc', content: [{ type: 'table', content: [{ type: 'tableRow', content: [{ type: 'tableCell', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'قبل' }] }, { type: 'demoPageBreak' }, { type: 'paragraph', content: [{ type: 'text', text: 'بعد' }] }] }] }] }] });
+  nestedBreakDoc.check();
+  let nestedCursor = 0; nestedBreakDoc.descendants((node, pos) => { if (node.isText && node.text === 'قبل') nestedCursor = pos + 1; });
+  assert.equal(canInsertDemoPageBreak(EditorState.create({ doc: nestedBreakDoc, selection: TextSelection.create(nestedBreakDoc, nestedCursor) })), false);
+  const nestedBreakWord = await makeDemoWordBlob(nestedBreakDoc);
+  const nestedBreakXml = strFromU8(unzipSync(new Uint8Array(await nestedBreakWord.blob.arrayBuffer()))['word/document.xml']);
+  assert.ok(nestedBreakWord.warnings.some(w => w.includes('خارج از بدنه اصلی')));
+  assert.ok(!nestedBreakXml.includes('<w:br w:type="page"'));
   const hrCell = { type: 'tableCell', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'قبل خانه' }] }, { type: 'horizontalRule' }, { type: 'paragraph', content: [{ type: 'text', text: 'بعد خانه' }] }] };
   const hrDoc = letterSchema.nodeFromJSON({ type: 'doc', content: [
     { type: 'paragraph', content: [{ type: 'text', text: 'قبل خط' }] }, { type: 'horizontalRule' },
@@ -2491,9 +2515,11 @@ function memStore() {
   assert.equal(canInsertDemoHorizontalRule(EditorState.create({ doc: hrDoc, selection: TextSelection.create(hrDoc, hrTextPos, hrTextPos + 2) })), false);
   const hrRef = letterSchema.nodeFromJSON({ type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: '۱۲۳', marks: [{ type: 'demoInlineReference', attrs: { occurrenceId: 'r', targetId: 'a' } }] }] }] });
   assert.equal(canInsertDemoHorizontalRule(EditorState.create({ doc: hrRef, selection: TextSelection.create(hrRef, 2) })), false);
+  assert.equal(canInsertDemoPageBreak(EditorState.create({ doc: hrRef, selection: TextSelection.create(hrRef, 2) })), false);
   const hrList = letterSchema.nodeFromJSON({ type: 'doc', content: [{ type: 'bulletList', content: [{ type: 'listItem', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'فهرست' }] }] }] }] });
   let hrListPos = 0; hrList.descendants((node, pos) => { if (node.isText) hrListPos = pos + 1; });
   assert.equal(canInsertDemoHorizontalRule(EditorState.create({ doc: hrList, selection: TextSelection.create(hrList, hrListPos) })), false);
+  assert.equal(canInsertDemoPageBreak(EditorState.create({ doc: hrList, selection: TextSelection.create(hrList, hrListPos) })), false);
   const styledWordTable = letterSchema.nodeFromJSON({ type: 'doc', content: [{ type: 'table', content: [
     { type: 'tableRow', content: [
       { type: 'tableHeader', attrs: { demoCellBackground: 'teal', demoCellBorder: 'thick', demoCellBorderColor: 'blue', demoCellBorderStyle: 'dashed', demoCellVerticalAlign: 'middle' }, content: [{ type: 'paragraph', content: [{ type: 'text', text: 'سرستون' }] }] },

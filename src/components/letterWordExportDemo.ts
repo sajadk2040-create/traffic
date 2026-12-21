@@ -3,7 +3,7 @@ import { demoLetterIdentifier } from '../sim/letterIdentifierDemo';
 import { demoSenderDisplay } from '../sim/letterSenderDemo';
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model';
 import { TableMap } from '@tiptap/pm/tables';
-import { AlignmentType, BorderStyle, Document, Footer, Header, HeadingLevel, HeightRule, HorizontalPositionRelativeFrom, VerticalPositionRelativeFrom, TextWrappingType, ImageRun, LevelFormat, LevelSuffix, LineRuleType, PageNumber, PageOrientation, Packer, Paragraph, Table, TableCell, TableRow, TableLayoutType, TextRun, VerticalAlignTable, WidthType, type IRunOptions, type ISpacingProperties, type NumberingDefinition } from 'docx';
+import { AlignmentType, BorderStyle, Document, Footer, Header, HeadingLevel, HeightRule, HorizontalPositionRelativeFrom, VerticalPositionRelativeFrom, TextWrappingType, ImageRun, LevelFormat, LevelSuffix, LineRuleType, PageNumber, PageOrientation, PageBreak, Packer, Paragraph, Table, TableCell, TableRow, TableLayoutType, TextRun, VerticalAlignTable, WidthType, type IRunOptions, type ISpacingProperties, type NumberingDefinition } from 'docx';
 import { DEMO_CELL_BACKGROUNDS, DEMO_CELL_BORDER_COLORS, DEMO_LINE_HEIGHTS, DEMO_PARAGRAPH_SPACING } from './letterEditorSchema';
 import { demoWordImageSize, demoWordRaster } from './letterWordImageDemo';
 import { demoFloatingWordOffsets, isDemoFloatingPosition } from './letterFloatingImageGeometry';
@@ -226,7 +226,10 @@ export function createDemoWordDocument(doc: ProseMirrorNode, pageLayout?: unknow
   const paragraphs: (Paragraph | Table)[] = [];
   const numbering: NumberingDefinition[] = [];
   let totalImages = 0, exportedImages = 0;
-  doc.descendants(node => { if (node.type.name === 'image') totalImages++; });
+  doc.descendants((node, pos) => {
+    if (node.type.name === 'image') totalImages++;
+    if (node.type.name === 'demoPageBreak' && doc.resolve(pos).depth !== 0) warnings.add('شکست صفحه خارج از بدنه اصلی به Word منتقل نمی‌شود.');
+  });
   const imageParagraph = (node: ProseMirrorNode, maxWidth = 480, allowFloat = false): Paragraph | null => {
     const image = demoWordRaster(node.attrs.src);
     if (!image) {
@@ -279,6 +282,11 @@ export function createDemoWordDocument(doc: ProseMirrorNode, pageLayout?: unknow
   const visit = (node: ProseMirrorNode, prefix = '', topLevel = false) => {
     if (node.type.name === 'paragraph' || node.type.name === 'heading') { paragraphs.push(paragraphFor(node, warnings, prefix)); return; }
     if (node.type.name === 'horizontalRule') { paragraphs.push(wordHorizontalRule(warnings)); return; }
+    if (node.type.name === 'demoPageBreak') {
+      if (topLevel) { paragraphs.push(new Paragraph({ children: [new PageBreak()] })); warnings.add('شکست صفحه دستی در Word اعمال می‌شود؛ پیش‌نمایش شماتیک صفحه‌بندی واقعی ندارد.'); }
+      else warnings.add('شکست صفحه خارج از بدنه اصلی به Word منتقل نمی‌شود.');
+      return;
+    }
     if (node.type.name === 'image') {
       const rendered = imageParagraph(node, 480, topLevel);
       if (rendered) { paragraphs.push(rendered); exportedImages++; }

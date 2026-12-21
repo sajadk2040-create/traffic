@@ -23,6 +23,7 @@ import { readLetterViewPreferences, writeLetterViewPreferences, type LetterEdito
 import { LetterPlainTextDemo } from './LetterPlainTextDemo';
 import { LetterWordExportDemo } from './LetterWordExportDemo';
 import { demoDocumentText, demoSelectedText, demoTextStats } from './letterEditorStats';
+import { canInsertDemoPageBreak, insertDemoPageBreak } from './letterPageBreak';
 import { canInsertDemoHorizontalRule, insertDemoHorizontalRule } from './letterHorizontalRule';
 import { LetterFormatPanel } from './LetterFormatPanel';
 import { LetterCellBorderControls } from './LetterCellBorderControls';
@@ -132,6 +133,7 @@ function RichToolbar({ openSearchRef, openTableMenu, viewPreferences, setViewPre
       <div className="flex flex-wrap items-start gap-2">
     <LetterImageInsertDemo editor={editor} />
     <div className="flex max-w-xs flex-col gap-1"><ToolButton label="درج خط افقی" disabled={!canInsertDemoHorizontalRule(editor.state) || !editor.can().setHorizontalRule()} action={() => { insertDemoHorizontalRule(editor); }}>درج خط افقی</ToolButton><span className="text-xs leading-5 text-slate-600">مکان‌نما را در یک بند متن یا خانهٔ جدول بگذارید. خط، جداکننده است و شکست صفحه نیست.</span></div>
+    <div className="flex max-w-xs flex-col gap-1"><ToolButton label="درج شکست صفحه دستی" disabled={!canInsertDemoPageBreak(editor.state) || !editor.can().insertContent({ type: 'demoPageBreak' })} action={() => { insertDemoPageBreak(editor); }}>شکست صفحه</ToolButton><span className="text-xs leading-5 text-slate-600">فقط در بند اصلی؛ در Word محتوای بعدی از صفحه بعد شروع می‌شود. نمای ویرایش فقط نشانگر است و صفحه‌بندی واقعی ندارد.</span></div>
     <details className="rounded-lg border border-slate-200 bg-white p-1"><summary className="flex min-h-[44px] cursor-pointer items-center gap-1 px-2 text-sm font-bold text-slate-700"><Table2 size={17} aria-hidden="true" />جدول</summary><div role="group" aria-label="عملیات جدول" className="flex max-w-xl flex-wrap gap-1 border-t pt-2">
       <LetterTableGrid editor={editor} />
       <ToolButton label="درج جدول سه در سه" disabled={editor.isActive('table')} action={() => { editor.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run(); }}>درج جدول ۳×۳</ToolButton>
