@@ -45,3 +45,43 @@ test('numbering in DOCX imports flat lists, preserves restarts and roundtrips to
   const zip = unzipSync(new Uint8Array(await readFile(await download.path())));
   expect(strFromU8(zip['word/document.xml'])).toContain('<w:numPr>'); expect(strFromU8(zip['word/numbering.xml'])).toContain('w:val="5"'); expect(strFromU8(zip['word/numbering.xml'])).toContain('w:val="7"');
 });
+
+const pngFixture = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAZAAAADIAQMAAAD82yWhAAAABGdBTUEAALGPC/xhBQAAACBjSFJNAAB6JgAAgIQAAPoAAACA6AAAdTAAAOpgAAA6mAAAF3CculE8AAAABlBMVEWt2Ob///9KyreRAAAAAWJLR0QB/wIt3gAAAAd0SU1FB+oMFQYDCY9ATz0AAAAhSURBVGje7cExAQAAAMKg9U9tDQ+gAAAAAAAAAAAAgBcDJ9gAAZxAaBEAAAAldEVYdGRhdGU6Y3JlYXRlADIwMjYtMTItMjFUMDY6MDM6MDkrMDA6MDDLoCGeAAAAJXRFWHRkYXRlOm1vZGlmeQAyMDI2LTEyLTIxVDA2OjAzOjA5KzAwOjAwuv2ZIgAAAABJRU5ErkJggg==', 'base64');
+function imageDocx(image: Buffer) {
+  const contentTypes = types.replace('</Types>', '<Default Extension="png" ContentType="image/png"/></Types>');
+  const relationship = '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="pic1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/image1.png"/></Relationships>';
+  const imageXml = '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><w:body><w:p><w:r><w:t>متن ورودی</w:t></w:r></w:p><w:p><w:r><w:drawing><wp:inline><wp:extent cx="1905000" cy="952500"/><wp:docPr id="1" name="تصویر" descr="شرح واردشده"/><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic><pic:blipFill><a:blip r:embed="pic1"/><a:srcRect/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm/><a:prstGeom prst="rect"/></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p></w:body></w:document>';
+  return { name: 'images.docx', mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', buffer: Buffer.from(zipSync({ '[Content_Types].xml': strToU8(contentTypes), 'word/document.xml': strToU8(imageXml), 'word/_rels/document.xml.rels': strToU8(relationship), 'word/media/image1.png': image })) };
+}
+
+test('embedded images are decoded locally, counted, undoable and exported', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name === 'mobile-rtl', 'Desktop keyboard coverage.'); test.setTimeout(110_000);
+  await page.goto('/'); await page.getByRole('button', { name: 'فرایندهای نمونه', exact: true }).click(); await page.getByText('نمونه کارتابل مشترک نامه و فرایند').click();
+  await page.locator('tbody tr').filter({ hasText: 'پیش‌نویس فرضی درخواست' }).first().dblclick(); const dialog = page.getByRole('dialog', { name: 'پیش‌نویس فرضی درخواست' });
+  await dialog.getByRole('button', { name: 'ویرایش پیش‌نویس فرضی' }).click(); const editor = dialog.locator('.letter-rich-content[contenteditable=true]'); await expect(editor).toBeVisible();
+  await dialog.getByRole('tab', { name: 'ابزارها و فایل' }).click(); await dialog.getByText('ورود فایل Word آزمایشی', { exact: true }).click();
+  const input = dialog.getByLabel('انتخاب فایل Word'); await input.setInputFiles(imageDocx(pngFixture)); await expect(dialog.getByLabel('پیش‌نمایش متن Word')).toContainText('شرح واردشده');
+  await dialog.getByRole('button', { name: 'جایگزینی کل متن با Word' }).click(); await dialog.getByRole('button', { name: 'تأیید جایگزینی متن' }).click();
+  const images = editor.locator('img[alt="شرح واردشده"]'); await expect(images).toHaveCount(1); await expect(images.first()).toHaveCSS('width', '200px');
+  expect(await images.first().evaluate(el => [el.naturalWidth, el.naturalHeight])).toEqual([400, 200]);
+  await page.keyboard.press('Control+z'); await expect(images).toHaveCount(0); await page.keyboard.press('Control+Shift+z'); await expect(images).toHaveCount(1);
+  for (let count = 2; count <= 3; count++) { await editor.locator('p').first().click(); await input.setInputFiles(imageDocx(pngFixture)); await dialog.getByRole('button', { name: 'درج محتوای Word در محل انتخاب' }).click(); await expect(images).toHaveCount(count); }
+  await editor.locator('p').first().click(); await input.setInputFiles(imageDocx(pngFixture)); await expect(dialog.getByText(/از سقف سه تصویر بیشتر می‌شود/)).toBeVisible();
+  await expect(dialog.getByRole('button', { name: 'درج محتوای Word در محل انتخاب' })).toBeDisabled(); await expect(dialog.getByRole('button', { name: 'جایگزینی کل متن با Word' })).toBeEnabled();
+  await dialog.getByRole('button', { name: 'ثبت تغییر محلی' }).click(); await dialog.getByRole('button', { name: 'ویرایش پیش‌نویس فرضی' }).click(); await expect(images).toHaveCount(3);
+  await dialog.getByRole('tab', { name: 'ابزارها و فایل' }).click(); await dialog.getByText('خروجی Word آزمایشی', { exact: true }).click(); await dialog.getByRole('button', { name: 'آماده‌سازی و بررسی محدودیت‌ها' }).click();
+  const [download] = await Promise.all([page.waitForEvent('download'), dialog.getByRole('button', { name: 'دریافت Word آزمایشی' }).click()]);
+  const zip = unzipSync(new Uint8Array(await readFile(await download.path()))), media = Object.keys(zip).filter(name => name.startsWith('word/media/') && !name.endsWith('/'));
+  expect(media.length).toBeGreaterThan(0); expect(Buffer.from(zip[media[0]])).toEqual(pngFixture);
+});
+
+test('a PNG with corrupted image data is skipped and does not modify content', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name === 'mobile-rtl', 'Desktop coverage.'); test.setTimeout(100_000);
+  const damaged = Buffer.from(pngFixture); let offset = 8;
+  while (offset + 12 <= damaged.length) { const length = damaged.readUInt32BE(offset); if (damaged.toString('ascii', offset + 4, offset + 8) === 'IDAT') { damaged[offset + 8] = 0; break; } offset += length + 12; }
+  await page.goto('/'); await page.getByRole('button', { name: 'فرایندهای نمونه', exact: true }).click(); await page.getByText('نمونه کارتابل مشترک نامه و فرایند').click();
+  await page.locator('tbody tr').filter({ hasText: 'پیش‌نویس فرضی درخواست' }).first().dblclick(); const dialog = page.getByRole('dialog', { name: 'پیش‌نویس فرضی درخواست' });
+  await dialog.getByRole('button', { name: 'ویرایش پیش‌نویس فرضی' }).click(); const editor = dialog.locator('.letter-rich-content[contenteditable=true]'); await expect(editor).toBeVisible(); const original = await editor.innerText();
+  await dialog.getByRole('tab', { name: 'ابزارها و فایل' }).click(); await dialog.getByText('ورود فایل Word آزمایشی', { exact: true }).click(); await dialog.getByLabel('انتخاب فایل Word').setInputFiles(imageDocx(damaged));
+  await expect(dialog.getByText(/برخی تصاویر Word منتقل نشدند/)).toBeVisible(); expect(await editor.innerText()).toBe(original); await expect(dialog.getByLabel('پیش‌نمایش متن Word')).not.toContainText('شرح واردشده');
+});

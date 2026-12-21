@@ -1,6 +1,9 @@
 import type { JSONContent } from '@tiptap/core';
 import { Inflate } from 'fflate';
 import { parseDemoDocxNumbering } from './letterDocxNumbering';
+import { createDocxImageReader, docxMediaNameAllowed } from './letterDocxImages';
+import { DEMO_IMAGE_MAX_BYTES, DEMO_IMAGE_MAX_COUNT } from '../sim/letterImageDemo';
+import { crc32 } from '../utils/crc32';
 
 export const DEMO_DOCX_MAX_BYTES = 2 * 1024 * 1024;
 const XML_MAX = 4 * 1024 * 1024, MAX_BLOCKS = 2000, MAX_CHARS = 200_000;
@@ -9,12 +12,9 @@ const CT = 'http://schemas.openxmlformats.org/package/2006/content-types';
 const MAIN = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml';
 const required = new Set(['[Content_Types].xml', 'word/document.xml']);
 const wanted = new Set([...required, 'word/numbering.xml', 'word/_rels/document.xml.rels']);
-// ZIP CRC detects accidental corruption; it is not an authenticity check.
-const crcTable = Uint32Array.from({ length: 256 }, (_, i) => { let n = i; for (let bit = 0; bit < 8; bit++) n = (n >>> 1) ^ (n & 1 ? 0xedb88320 : 0); return n >>> 0; });
-function crc32(bytes: Uint8Array): number { let crc = 0xffffffff; for (const byte of bytes) crc = (crc >>> 8) ^ crcTable[(crc ^ byte) & 0xff]; return (crc ^ 0xffffffff) >>> 0; }
 
-/** Validate the central directory before inflating only bounded XML parts needed for document and numbering. */
-function extractParts(bytes: Uint8Array): Record<string, Uint8Array> {
+/** Validate ZIP, then lazily inflate bounded XML and locally referenced media. */
+function extractParts(bytes: Uint8Array): { parts: Record<string, Uint8Array>; readMedia: (name: string) => Uint8Array | null } {
   if (!bytes.length || bytes.length > DEMO_DOCX_MAX_BYTES) throw new Error('size');
   const v = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength), n = bytes.length;
   const u16 = (at: number) => { if (at < 0 || at + 2 > n) throw new Error('zip'); return v.getUint16(at, true); };
@@ -32,35 +32,44 @@ function extractParts(bytes: Uint8Array): Record<string, Uint8Array> {
     const next = cursor + 46 + nameLength + extra + comment;
     if (next > end || disk || flags & 1 || compressed === 0xffffffff || size === 0xffffffff || offset === 0xffffffff) throw new Error('zip');
     const name = new TextDecoder('utf-8', { fatal: true }).decode(bytes.subarray(cursor + 46, cursor + 46 + nameLength));
-    if (wanted.has(name)) {
-      if (sizes.has(name) || size > XML_MAX || ![0, 8].includes(method) || u32(offset) !== 0x04034b50 || u16(offset + 6) !== flags || u16(offset + 8) !== method) throw new Error('zip');
+    if (wanted.has(name) || docxMediaNameAllowed(name)) {
+      if (sizes.has(name) || (wanted.has(name) && size > XML_MAX) || ![0, 8].includes(method) || u32(offset) !== 0x04034b50 || u16(offset + 6) !== flags || u16(offset + 8) !== method) throw new Error('zip');
       const localNameLen = u16(offset + 26), localExtra = u16(offset + 28), dataStart = offset + 30 + localNameLen + localExtra;
       if (dataStart + compressed > start || localNameLen !== nameLength || new TextDecoder('utf-8', { fatal: true }).decode(bytes.subarray(offset + 30, offset + 30 + localNameLen)) !== name) throw new Error('zip');
       sizes.set(name, { size, crc: u32(cursor + 16), dataStart, compressed, method });
     }
     cursor = next;
   }
-  if (cursor !== end || [...required].some(name => !sizes.has(name)) || [...sizes.values()].reduce((sum, entry) => sum + entry.size, 0) > 8 * 1024 * 1024) throw new Error('zip');
-  const result: Record<string, Uint8Array> = Object.create(null);
-  for (const [name, info] of sizes) {
+  if (cursor !== end || [...required].some(name => !sizes.has(name)) || [...sizes].filter(([name]) => wanted.has(name)).reduce((sum, [, entry]) => sum + entry.size, 0) > 8 * 1024 * 1024) throw new Error('zip');
+  const decode = (info: { size: number; crc: number; dataStart: number; compressed: number; method: number }, limit: number): Uint8Array => {
+    if (info.size > limit) throw new Error('zip');
     const source = bytes.subarray(info.dataStart, info.dataStart + info.compressed);
+    let result: Uint8Array;
     if (info.method === 0) {
       if (source.length !== info.size) throw new Error('zip');
-      result[name] = source.slice();
+      result = source.slice();
     } else {
       let total = 0; const chunks: Uint8Array[] = [];
-      const inflater = new Inflate(chunk => { total += chunk.length; if (total > info.size || total > XML_MAX) throw new Error('zip'); chunks.push(chunk); });
-      // Small compressed chunks bound the work and temporary allocation even if ZIP metadata lies.
+      const inflater = new Inflate(chunk => { total += chunk.length; if (total > info.size || total > limit) throw new Error('zip'); chunks.push(chunk); });
+      // Small compressed chunks bound work and allocation even if ZIP metadata lies.
       if (!source.length) throw new Error('zip');
       for (let at = 0; at < source.length; at += 256) inflater.push(source.subarray(at, at + 256), at + 256 >= source.length);
       if (total !== info.size) throw new Error('zip');
-      const decoded = new Uint8Array(total); let at = 0;
-      for (const chunk of chunks) { decoded.set(chunk, at); at += chunk.length; }
-      result[name] = decoded;
+      result = new Uint8Array(total); let at = 0;
+      for (const chunk of chunks) { result.set(chunk, at); at += chunk.length; }
     }
-    if (crc32(result[name]) !== info.crc) throw new Error('zip');
-  }
-  return result;
+    if (crc32(result) !== info.crc) throw new Error('zip');
+    return result;
+  };
+  const parts: Record<string, Uint8Array> = Object.create(null);
+  for (const [name, info] of sizes) if (wanted.has(name)) parts[name] = decode(info, XML_MAX);
+  let mediaBudget = DEMO_IMAGE_MAX_COUNT * DEMO_IMAGE_MAX_BYTES, mediaAttempts = 0;
+  return { parts, readMedia: (name: string) => {
+    if (!docxMediaNameAllowed(name)) return null;
+    const info = sizes.get(name); if (!info || info.size > DEMO_IMAGE_MAX_BYTES || info.size > mediaBudget || mediaAttempts >= 12) return null;
+    mediaAttempts++; mediaBudget -= info.size;
+    try { return decode(info, DEMO_IMAGE_MAX_BYTES); } catch { return null; }
+  } };
 }
 function xml(bytes: Uint8Array): Document {
   const text = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
@@ -75,17 +84,22 @@ const enabled = (el?: Element) => !!el && !['0', 'false', 'off', 'none'].include
 
 /** Local, deliberately partial DOCX reader; no embedded file, HTML or relationship is executed or fetched. */
 export function importDemoWord(bytes: Uint8Array): { content: JSONContent[]; warnings: string[] } {
-  const parts = extractParts(bytes), types = xml(parts['[Content_Types].xml']), doc = xml(parts['word/document.xml']);
+  const { parts, readMedia } = extractParts(bytes), types = xml(parts['[Content_Types].xml']), doc = xml(parts['word/document.xml']);
   const validType = Array.from(types.getElementsByTagNameNS(CT, 'Override')).some(el => el.getAttribute('PartName') === '/word/document.xml' && el.getAttribute('ContentType') === MAIN);
   const body = doc.documentElement.namespaceURI === W && doc.documentElement.localName === 'document' ? children(doc.documentElement, 'body')[0] : undefined;
   if (!validType || !body) throw new Error('document');
   let blocks = 0, chars = 0;
-  const warnings = new Set<string>(['ورود Word محدود است: فقط متن، بند، عنوان‌های استاندارد ۱ تا ۳، جدول ساده و قالب ضخیم، مورب، زیرخط و خط‌خورده منتقل می‌شوند. فهرست‌های صریح و سادهٔ تک‌سطحی در بدنه، با عدد یا حروف لاتین و نشانه‌های پشتیبانی‌شده منتقل می‌شوند؛ فهرست‌های چندسطحی، داخل جدول یا وابسته به سبک بند ممکن است به بند عادی تبدیل شوند و شماره یا نشانهٔ آنها حذف شود. ظاهر و تورفتگی فهرست‌ها ممکن است تفاوت کند. متن پنهان و حذف‌شده، تصویر، پیوند، یادداشت، میدان، سربرگ و پانوشت، صفحه‌بندی، جهت، فاصله، رنگ، قلم، سرستون و ظاهر جدول و ساختارهای پیچیده ممکن است حذف یا تغییر کنند. فایل اصلی را نگه دارید و نتیجه را بررسی کنید.']);
+  const warnings = new Set<string>(['ورود Word محدود است: فقط متن، بند، عنوان‌های استاندارد ۱ تا ۳، جدول ساده، تصویر داخلی ساده و قالب ضخیم، مورب، زیرخط و خط‌خورده منتقل می‌شوند. فهرست‌های صریح و سادهٔ تک‌سطحی در بدنه، با عدد یا حروف لاتین و نشانه‌های پشتیبانی‌شده منتقل می‌شوند؛ فهرست‌های چندسطحی، داخل جدول یا وابسته به سبک بند ممکن است به بند عادی تبدیل شوند و شماره یا نشانهٔ آنها حذف شود. ظاهر و تورفتگی فهرست‌ها ممکن است تفاوت کند. متن پنهان و حذف‌شده، تصاویر پیچیده یا بیرونی، پیوند، یادداشت، میدان، سربرگ و پانوشت، صفحه‌بندی، جهت، فاصله، رنگ، قلم، سرستون و ظاهر جدول و ساختارهای پیچیده ممکن است حذف یا تغییر کنند. فایل اصلی را نگه دارید و نتیجه را بررسی کنید.']);
   let numbering = new Map<string, { kind: 'bulletList' | 'orderedList'; style: string; start: number }>();
-  if (parts['word/numbering.xml'] && parts['word/_rels/document.xml.rels']) {
-    try { numbering = parseDemoDocxNumbering(types, xml(parts['word/_rels/document.xml.rels']), xml(parts['word/numbering.xml'])); }
+  let relationships: Document | null = null;
+  try { if (parts['word/_rels/document.xml.rels']) relationships = xml(parts['word/_rels/document.xml.rels']); }
+  catch { warnings.add('روابط داخلی Word قابل خواندن نبود؛ برخی فهرست‌ها و تصاویر منتقل نمی‌شوند.'); }
+  if (parts['word/numbering.xml'] && relationships) {
+    try { numbering = parseDemoDocxNumbering(types, relationships, xml(parts['word/numbering.xml'])); }
     catch { warnings.add('تعریف فهرست Word قابل خواندن نبود؛ شماره‌ها و نشانه‌ها ممکن است منتقل نشوند.'); }
   }
+  const imageReader = createDocxImageReader(types, relationships, readMedia);
+  let imageCount = 0;
   const numericId = (value: string | null): string | null => {
     if (!value || !/^\d{1,10}$/.test(value)) return null;
     const number = Number(value); return Number.isSafeInteger(number) && number >= 0 && number <= 2147483647 ? String(number) : null;
@@ -141,13 +155,28 @@ export function importDemoWord(bytes: Uint8Array): { content: JSONContent[]; war
     visit(element);
     return { type: match ? 'heading' : 'paragraph', ...(match ? { attrs: { level: Number(match[1]) } } : {}), ...(content.length ? { content } : {}) };
   };
+  const wordParagraph = (element: Element, allowImage: boolean): JSONContent => {
+    const hasImage = ['drawing', 'pict', 'object'].some(name => element.getElementsByTagNameNS(W, name).length > 0);
+    if (hasImage) {
+      const candidate = allowImage && imageCount < DEMO_IMAGE_MAX_COUNT ? imageReader.imageForParagraph(element) : null;
+      if (candidate) {
+        imageCount++; countBlock();
+        warnings.add('تصاویر داخلی ساده PNG و JPEG در بند مستقل یا خانهٔ جدول به صورت بلوک وارد می‌شوند؛ اندازه، جهت، جای‌گذاری و ظاهر ممکن است تغییر کند. فراداده فایل تصویر، از جمله اطلاعات احتمالی مکان، باقی می‌ماند.');
+        if (candidate.noAlt) warnings.add('برخی تصاویر توضیح دسترس‌پذیری نداشتند؛ توضیح پیش‌فرض را بازبینی و ویرایش کنید.');
+        if (candidate.resized) warnings.add('عرض برخی تصاویر برای محدودهٔ ۴۰ تا ۴۸۰ پیکسل تنظیم شد.');
+        return candidate.node;
+      }
+      warnings.add('برخی تصاویر Word منتقل نشدند: تصویر بیرونی، شناور، برش‌خورده، چرخیده، متحرک، درون متن یا فهرست، نامعتبر، فرمت پشتیبانی‌نشده یا بیش از سقف سه تصویر و منابع مجاز ورود است.');
+    }
+    return paragraph(element);
+  };
   const output: JSONContent[] = [];
   const fallbackTable = (table: Element) => {
     warnings.add('جدول پیچیده به بندهای متنی تبدیل شد؛ ساختار و ادغام خانه‌ها حفظ نمی‌شود.');
     for (const row of children(table, 'tr')) for (const cell of children(row, 'tc')) {
       const paragraphs = Array.from(cell.getElementsByTagNameNS(W, 'p'));
       if (!paragraphs.length) { countBlock(); output.push({ type: 'paragraph' }); }
-      else for (const p of paragraphs) output.push(paragraph(p));
+      else for (const p of paragraphs) output.push(wordParagraph(p, false));
     }
   };
   const nextNumber = new Map<string, number>();
@@ -157,7 +186,7 @@ export function importDemoWord(bytes: Uint8Array): { content: JSONContent[]; war
       const info = paragraphListInfo(block), definition = info.id ? numbering.get(info.id) : undefined;
       const value = info.id && definition ? nextNumber.get(info.id) ?? definition.start : 0;
       const canGroup = info.present && info.id !== null && info.id !== '0' && info.level === '0' && !forbidden.has(info.id) && !!definition && value <= 2147483647;
-      const entry = paragraph(block);
+      const entry = wordParagraph(block, !info.present || info.id === '0');
       if (!canGroup || !definition || !info.id || entry.type !== 'paragraph') {
         if (info.present && info.id !== '0') warnings.add(listWarning);
         activeList = null; output.push(entry); continue;
@@ -182,9 +211,14 @@ export function importDemoWord(bytes: Uint8Array): { content: JSONContent[]; war
       }));
       if (!simple) { fallbackTable(block); continue; }
       countBlock();
-      output.push({ type: 'table', content: cells.map(row => ({ type: 'tableRow', content: row.map(cell => ({ type: 'tableCell', content: children(cell, 'p').map(paragraph) })) })) });
+      output.push({ type: 'table', content: cells.map(row => ({ type: 'tableRow', content: row.map(cell => {
+        const content = children(cell, 'p').map(p => wordParagraph(p, true));
+        if (content[content.length - 1]?.type === 'image') { countBlock(); content.push({ type: 'paragraph' }); }
+        return { type: 'tableCell', content };
+      }) })) });
     }
   }
-  if (!output.length || !chars) throw new Error('empty');
+  if (!output.length || (!chars && !imageCount)) throw new Error('empty');
+  if (output[output.length - 1]?.type === 'image') { countBlock(); output.push({ type: 'paragraph' }); }
   return { content: output, warnings: [...warnings] };
 }
