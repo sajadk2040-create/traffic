@@ -193,3 +193,12 @@ input[type='range'].studio-range::-moz-range-thumb {
 .letter-margin-line.vertical::before { left: 50%; top: 0; bottom: 0; border-width: 0 0 0 1px; }
 .letter-margin-line.horizontal::before { top: 50%; left: 0; right: 0; border-width: 1px 0 0; }
 .letter-margin-line:hover::before, .letter-margin-line:focus-visible::before { border-color: #0369a1; border-style: solid; border-width: 2px; }
+
+.letter-rich-content .demo-resizable-image { margin-block: .7em; text-align: right; }
+.letter-rich-content .demo-image-frame { display: inline-block; position: relative; max-width: 100%; vertical-align: top; }
+.letter-rich-content .demo-image-frame img { display: block; max-width: 100%; height: auto; margin: 0; }
+.letter-rich-content .demo-resizable-image.ProseMirror-selectednode .demo-image-frame { outline: 2px solid #0284c7; outline-offset: 2px; }
+.letter-rich-content .demo-image-resize { display: none; position: absolute; left: -7px; bottom: -7px; width: 16px; height: 16px; padding: 0; border: 2px solid white; border-radius: 50%; background: #0369a1; cursor: nwse-resize; touch-action: none; box-shadow: 0 0 0 1px #0369a1; }
+.letter-rich-content .demo-resizable-image.ProseMirror-selectednode .demo-image-resize, .letter-rich-content .demo-image-resize:focus-visible { display: block; }
+.letter-rich-content .demo-image-resize:focus-visible { outline: 3px solid #f59e0b; outline-offset: 2px; }
+.letter-rich-content .demo-image-resize[hidden] { display: none; }

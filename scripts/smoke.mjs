@@ -2369,6 +2369,7 @@ function memStore() {
   assert.equal(pngInfo.type, 'png'); assert.equal(pngInfo.naturalWidth, 1); assert.equal(pngInfo.naturalHeight, 1);
   assert.equal(jpegInfo.type, 'jpg'); assert.equal(jpegInfo.naturalWidth, 2); assert.equal(jpegInfo.naturalHeight, 3);
   assert.deepEqual(demoWordImageSize(jpegInfo, 320), { width: 320, height: 480 });
+  assert.deepEqual(demoWordImageSize(jpegInfo, 370), { width: 370, height: 555 });
   assert.deepEqual(demoWordImageSize(jpegInfo, 10000), { width: 480, height: 720 });
   assert.deepEqual(demoWordImageSize(jpegInfo, 320, 148), { width: 148, height: 222 });
   assert.deepEqual(demoWordImageSize(pngInfo, 160, 1), { width: 1, height: 1 });

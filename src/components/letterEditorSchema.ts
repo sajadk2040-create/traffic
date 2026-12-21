@@ -10,6 +10,7 @@ import { Highlight } from '@tiptap/extension-highlight';
 import { Subscript } from '@tiptap/extension-subscript';
 import { Superscript } from '@tiptap/extension-superscript';
 import { demoImageDataUrlAllowed } from '../sim/letterImageDemo';
+import { demoImageNodeView } from './letterImageNodeView';
 import { demoSearchHighlightPlugin } from './letterEditorSearchHighlight';
 import { DemoInlineReferenceMark } from './letterInlineReference';
 
@@ -115,6 +116,7 @@ export function setDemoBlockStyle(tr: Transaction, level: 0 | 1 | 2 | 3): boolea
 const DemoLocalImage = Image.extend({
   parseHTML() { return []; },
   addInputRules() { return []; },
+  addNodeView() { return ({ node, editor, getPos }) => demoImageNodeView(node, editor, getPos); },
   addAttributes() { return { ...this.parent?.(), src: { default: null, renderHTML: attrs => demoImageDataUrlAllowed(attrs.src) ? { src: attrs.src } : {} } }; },
 }).configure({ allowBase64: true, resize: false });
 
