@@ -48,3 +48,12 @@ export function demoFloatingWordOffsets(layout: DemoPageLayout, position: DemoFl
   const geometry = demoFloatingGeometry(layout, position, widthPx, heightPx);
   return geometry && { x: Math.round(geometry.xMm * 36000), y: Math.round(geometry.yMm * 36000), widthPx: geometry.widthPx, heightPx: geometry.heightPx };
 }
+
+/** Max logical pixel width at a fixed top-left; a smaller result means resizing is unavailable. */
+export function demoFloatingResizeLimit(layout: unknown, position: DemoFloatingPosition, ratio: number): number {
+  if (!isDemoFloatingPosition(position) || !Number.isFinite(ratio) || ratio <= 0) return 0;
+  const page = demoPageDimensions(normalizeDemoPageLayout(layout));
+  const availableWidth = page.width * (1 - position.x / UNITS) / MM_PER_PX;
+  const availableHeight = page.height * (1 - position.y / UNITS) / MM_PER_PX;
+  return Math.max(0, Math.floor(Math.min(480, availableWidth, availableHeight / ratio, 800 / ratio)));
+}

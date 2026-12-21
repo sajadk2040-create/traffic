@@ -69,3 +69,17 @@ export function demoFloatingAlignmentTargets(image: HTMLImageElement): { sheet: 
   }
   return { sheet, x: x.filter(n => n >= sheet.left && n <= sheet.right), y: y.filter(n => n >= sheet.top && n <= sheet.bottom) };
 }
+
+/** Snap the moving right or bottom edge while preserving image aspect ratio. */
+export function snapDemoFloatingImageWidth(width: number, left: number, top: number, scale: number, ratio: number, targetsX: number[], targetsY: number[], min: number, max: number, tolerance = 6): number {
+  if (![width, left, top, scale, ratio, min, max, tolerance].every(Number.isFinite) || scale <= 0 || ratio <= 0 || min > max || tolerance < 0) return width;
+  let result = width, best = Infinity;
+  const consider = (target: number, origin: number, factor: number) => {
+    const desired = (target - origin) / factor;
+    const error = Math.abs(desired - width) * factor;
+    if (Number.isFinite(target) && desired >= min && desired <= max && error <= tolerance && error < best) { result = Math.min(max, Math.max(min, Math.round(desired))); best = error; }
+  };
+  targetsX.forEach(target => consider(target, left, scale));
+  targetsY.forEach(target => consider(target, top, scale * ratio));
+  return result;
+}

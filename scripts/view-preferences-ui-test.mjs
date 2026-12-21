@@ -30,10 +30,14 @@ try {
   assert.deepEqual(readLetterViewPreferences(), { rulers: true, margins: true, grid: false, insertionMarker: true, imageAlignmentGuide: true, imageAlignmentSnap: false });
   assert.doesNotThrow(() => writeLetterViewPreferences({ rulers: false, margins: false, grid: false, insertionMarker: true, imageAlignmentGuide: true, imageAlignmentSnap: false }));
   buildSync({ entryPoints: ['src/components/letterAlignmentGuide.ts'], outfile: guideOut, bundle: true, platform: 'node', format: 'cjs', logLevel: 'silent' });
-  const { nearestDemoAlignment, nearestDemoAlignmentDelta, demoFloatingAlignmentTargets, snapDemoImageWidth } = createRequire(import.meta.url)(guideOut);
+  const { nearestDemoAlignment, nearestDemoAlignmentDelta, demoFloatingAlignmentTargets, snapDemoFloatingImageWidth, snapDemoImageWidth } = createRequire(import.meta.url)(guideOut);
   assert.deepEqual(nearestDemoAlignmentDelta([101, 151, 201], [100, 155]), { target: 100, delta: -1 });
   assert.deepEqual(nearestDemoAlignmentDelta([101], [100, 103], 4, 0, 5), { target: 103, delta: 2 });
   assert.equal(nearestDemoAlignmentDelta([101], [100], 4, 0, 5), null);
+  assert.equal(snapDemoFloatingImageWidth(196, 100, 100, 1, 0.5, [300], [], 40, 480), 200);
+  assert.equal(snapDemoFloatingImageWidth(196, 100, 100, 1, 0.5, [], [200], 40, 480), 200);
+  assert.equal(snapDemoFloatingImageWidth(196, 100, 100, 1, 0.5, [300], [], 40, 199), 196);
+  assert.equal(snapDemoFloatingImageWidth(190, 100, 100, 1, 0.5, [300], [], 40, 480), 190);
   assert.equal(snapDemoImageWidth(196, 300, [100], 40, 480), 200);
   assert.equal(snapDemoImageWidth(193, 300, [100], 40, 480), 193);
   assert.equal(snapDemoImageWidth(196, 300, [100], 40, 199), 196);

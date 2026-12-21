@@ -2410,6 +2410,10 @@ function memStore() {
   assert.ok(floatingXml.includes('<wp:positionH relativeFrom="page"><wp:posOffset>1890000</wp:posOffset>'));
   assert.ok(floatingXml.includes('<wp:positionV relativeFrom="page"><wp:posOffset>2138400</wp:posOffset>'));
   assert.ok(floatingWord.warnings.some(w => w.includes('تصویر شناور')));
+  const resizedFloatDoc = letterSchema.nodeFromJSON({ type: 'doc', content: [{ type: 'image', attrs: { src: pngUri, alt: 'شناور تغییر اندازه یافته', width: 375, demoFloatPosition: { x: 2500, y: 2000 } } }] });
+  const resizedFloat = await makeDemoWordBlob(resizedFloatDoc);
+  const resizedFloatXml = strFromU8(unzipSync(new Uint8Array(await resizedFloat.blob.arrayBuffer()))['word/document.xml']);
+  assert.ok(resizedFloatXml.includes('<wp:anchor') && resizedFloatXml.includes('cx="3571875"') && resizedFloatXml.includes('cy="3571875"'));
   const badFloat = letterSchema.nodeFromJSON({ type: 'doc', content: [{ type: 'image', attrs: { src: pngUri, alt: 'نامعتبر', demoFloatPosition: { x: -1, y: 0 } } }] });
   const badFloatWord = await makeDemoWordBlob(badFloat);
   const badFloatXml = strFromU8(unzipSync(new Uint8Array(await badFloatWord.blob.arrayBuffer()))['word/document.xml']);

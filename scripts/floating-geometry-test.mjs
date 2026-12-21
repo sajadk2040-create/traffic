@@ -9,7 +9,7 @@ const out = resolve('node_modules/.cache/floating-geometry-test.cjs');
 mkdirSync(resolve('node_modules/.cache'), { recursive: true });
 try {
   buildSync({ entryPoints: ['src/components/letterFloatingImageGeometry.ts'], outfile: out, bundle: true, platform: 'node', format: 'cjs', logLevel: 'silent' });
-  const { demoFloatingGeometry, demoFloatingPositionFromPoint, demoFloatingWordOffsets, isDemoFloatingPosition } = createRequire(import.meta.url)(out);
+  const { demoFloatingGeometry, demoFloatingPositionFromPoint, demoFloatingWordOffsets, demoFloatingResizeLimit, isDemoFloatingPosition } = createRequire(import.meta.url)(out);
   const layout = { size: 'A4', orientation: 'portrait', margins: { top: 20, left: 20, right: 20, bottom: 20 } };
   const pos = { x: 2500, y: 2000 };
   const geometry = demoFloatingGeometry(layout, pos, 100, 100);
@@ -29,6 +29,16 @@ try {
       assert.ok(result.yMm + result.heightPx * 25.4 / 96 <= h + 1e-9);
       assert.ok(Math.abs(result.widthPx / result.heightPx - iw / ih) < 1e-8);
     }
+  }
+  assert.equal(demoFloatingResizeLimit(layout, { x: 0, y: 0 }, 1), 480);
+  assert.equal(demoFloatingResizeLimit(layout, { x: 0, y: 0 }, 4), 200);
+  assert.equal(demoFloatingResizeLimit(layout, { x: 10000, y: 0 }, 1), 0);
+  assert.equal(demoFloatingResizeLimit(layout, { x: 0, y: 0 }, 0), 0);
+  for (const orientation of ['portrait', 'landscape']) {
+    const testLayout = { ...layout, size: 'A5', orientation }, position = { x: 5000, y: 3000 };
+    const max = demoFloatingResizeLimit(testLayout, position, 1.5);
+    const fit = demoFloatingGeometry(testLayout, position, max, max * 1.5);
+    assert.deepEqual(fit.position, position);
   }
   const offsets = demoFloatingWordOffsets(layout, pos, 100, 100);
   assert.deepEqual(offsets, { x: 1890000, y: 2138400, widthPx: 100, heightPx: 100 });

@@ -38,16 +38,16 @@ export function LetterPageRulers({ layout, onChange, showRulers, showMargins, sh
   useEffect(() => {
     setImageGuide(null);
     if (!showImageAlignmentGuide) return;
-    let image: HTMLImageElement | null = null, pointer: number | null = null, frame = 0, moving = false;
+    let image: HTMLImageElement | null = null, pointer: number | null = null, frame = 0, moving = false, floatResize = false;
     const clear = () => { image = null; pointer = null; cancelAnimationFrame(frame); frame = 0; setImageGuide(null); };
     const draw = () => {
       frame = 0;
       if (!image) { setImageGuide(null); return; }
-      if (moving) {
+      if (moving || floatResize) {
         const data = demoFloatingAlignmentTargets(image), rect = image.getBoundingClientRect();
         if (!data) { setImageGuide(null); return; }
-        const x = nearestDemoAlignmentDelta([rect.left, (rect.left + rect.right) / 2, rect.right], data.x);
-        const y = nearestDemoAlignmentDelta([rect.top, (rect.top + rect.bottom) / 2, rect.bottom], data.y);
+        const x = nearestDemoAlignmentDelta(floatResize ? [rect.right] : [rect.left, (rect.left + rect.right) / 2, rect.right], data.x);
+        const y = nearestDemoAlignmentDelta(floatResize ? [rect.bottom] : [rect.top, (rect.top + rect.bottom) / 2, rect.bottom], data.y);
         setImageGuide(x || y ? { x: x ? (x.target - data.sheet.left) / data.sheet.width * 100 : null, y: y ? (y.target - data.sheet.top) / data.sheet.height * 100 : null } : null);
       } else {
         const data = demoImageAlignmentTargets(image);
@@ -62,7 +62,7 @@ export function LetterPageRulers({ layout, onChange, showRulers, showMargins, sh
       if (event.button !== 0 || !target || !page.current?.contains(target)) return;
       const found = target.closest('.demo-image-frame')?.querySelector('img');
       if (!(found instanceof HTMLImageElement)) return;
-      image = found; moving = target.classList.contains('demo-image-float-move'); pointer = event.pointerId; schedule();
+      image = found; moving = target.classList.contains('demo-image-float-move'); floatResize = !moving && !!target.closest('.demo-resizable-image.is-floating'); pointer = event.pointerId; schedule();
     };
     const move = (event: PointerEvent) => { if (event.pointerId === pointer) schedule(); };
     const up = (event: PointerEvent) => { if (event.pointerId === pointer) clear(); };

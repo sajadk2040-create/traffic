@@ -4,8 +4,8 @@ import { Fragment, type Node as PMNode } from '@tiptap/pm/model';
 import { NodeSelection } from '@tiptap/pm/state';
 import type { NodeView } from '@tiptap/pm/view';
 import { demoImageDataUrlAllowed } from '../sim/letterImageDemo';
-import { demoFloatingAlignmentTargets, demoImageAlignmentTargets, nearestDemoAlignmentDelta, snapDemoImageWidth } from './letterAlignmentGuide';
-import { demoFloatingGeometry, demoFloatingPositionFromPoint, isDemoFloatingPosition, type DemoFloatingPosition } from './letterFloatingImageGeometry';
+import { demoFloatingAlignmentTargets, demoImageAlignmentTargets, nearestDemoAlignmentDelta, snapDemoFloatingImageWidth, snapDemoImageWidth } from './letterAlignmentGuide';
+import { demoFloatingGeometry, demoFloatingPositionFromPoint, demoFloatingResizeLimit, isDemoFloatingPosition, type DemoFloatingPosition } from './letterFloatingImageGeometry';
 import { demoPageDimensions } from '../sim/letterPageLayoutDemo';
 
 const MIN_WIDTH = 40, MAX_WIDTH = 480;
@@ -32,7 +32,7 @@ export function demoImageNodeView(initial: PMNode, editor: Editor, getPos: () =>
   floatMove.textContent = '✥'; floatMove.setAttribute('aria-label', 'جابه‌جایی تصویر شناور');
   floatMove.title = 'تصویر شناور را بکشید یا با کلیدهای جهت جابه‌جا کنید';
   actions.append(up, down, mode, floatMove); frame.append(img, handle, actions); dom.append(frame);
-  let drag: { pointer: number; startX: number; startWidth: number; width: number } | null = null;
+  let drag: { pointer: number; startX: number; startWidth: number; width: number; floating?: { position: DemoFloatingPosition; scale: number; max: number; expected: PMNode } } | null = null;
   const limit = (width: number) => Math.max(MIN_WIDTH, Math.min(MAX_WIDTH, Math.round(width)));
   let floatScale = 1;
   const showWidth = (width: number) => { img.style.width = `${width * floatScale}px`; handle.setAttribute('aria-valuenow', String(width)); handle.setAttribute('aria-valuetext', `${fa(width)} پیکسل`); };
@@ -44,17 +44,17 @@ export function demoImageNodeView(initial: PMNode, editor: Editor, getPos: () =>
     return { sheet, overlay, layout };
   };
   const topLevel = () => { const pos = getPos(); return pos !== undefined && !editor.isDestroyed && editor.state.doc.resolve(pos).depth === 0; };
-  const geometry = (position: DemoFloatingPosition) => {
+  const geometry = (position: DemoFloatingPosition, widthOverride = widthValue(node.attrs.width)) => {
     const ctx = pageContext(); if (!ctx || !img.naturalWidth || !img.naturalHeight) return null;
-    let width = limit(widthValue(node.attrs.width)), height = width * img.naturalHeight / img.naturalWidth;
+    let width = limit(widthOverride), height = width * img.naturalHeight / img.naturalWidth;
     if (height > 800) { width *= 800 / height; height = 800; }
     const result = demoFloatingGeometry(ctx.layout, position, width, height), rect = ctx.overlay.getBoundingClientRect();
     if (!result || !rect.width || !rect.height) return null;
     const dimensions = demoPageDimensions(ctx.layout as Parameters<typeof demoPageDimensions>[0]);
     return { ...ctx, result, rect, scale: rect.width / (dimensions.width * 96 / 25.4) };
   };
-  const paintFloat = (position: DemoFloatingPosition) => {
-    const data = geometry(position); if (!data) return false;
+  const paintFloat = (position: DemoFloatingPosition, widthOverride = widthValue(node.attrs.width)) => {
+    const data = geometry(position, widthOverride); if (!data) return false;
     dom.style.position = 'absolute'; dom.style.margin = '0'; dom.style.zIndex = '11';
     const parent = dom.offsetParent as HTMLElement | null;
     if (!parent) return false;
@@ -62,8 +62,8 @@ export function demoImageNodeView(initial: PMNode, editor: Editor, getPos: () =>
     dom.style.left = `${data.rect.left - parentRect.left - parent.clientLeft + data.result.position.x / 10000 * data.rect.width}px`;
     dom.style.top = `${data.rect.top - parentRect.top - parent.clientTop + data.result.position.y / 10000 * data.rect.height}px`;
     dom.style.width = `${data.result.widthPx * data.scale}px`;
-    floatScale = data.scale * data.result.widthPx / limit(widthValue(node.attrs.width));
-    showWidth(limit(widthValue(node.attrs.width))); return true;
+    floatScale = data.scale * data.result.widthPx / limit(widthOverride);
+    showWidth(limit(widthOverride)); return true;
   };
   const sync = () => {
     if (demoImageDataUrlAllowed(node.attrs.src)) { if (img.getAttribute('src') !== node.attrs.src) img.src = node.attrs.src; } else img.removeAttribute('src');
@@ -77,15 +77,22 @@ export function demoImageNodeView(initial: PMNode, editor: Editor, getPos: () =>
     mode.disabled = !floating && (!topLevel() || !pageContext() || !img.naturalWidth);
     mode.title = floating ? 'بازگرداندن به جریان متن' : 'جای‌گذاری آزمایشی روی متن؛ صفحه‌بندی Word ممکن است متفاوت باشد';
     floatMove.hidden = !floating; up.hidden = down.hidden = floating;
-    handle.hidden = !editor.isEditable || floating;
+    handle.hidden = !editor.isEditable;
+    const data = floating ? geometry(node.attrs.demoFloatPosition) : null;
+    const max = data ? demoFloatingResizeLimit(data.layout, data.result.position, img.naturalHeight / img.naturalWidth) : MAX_WIDTH;
+    handle.disabled = floating && (!data || max < MIN_WIDTH);
+    handle.setAttribute('aria-valuemax', String(floating && max >= MIN_WIDTH ? max : MAX_WIDTH));
+    if (data) { const currentWidth = Math.max(MIN_WIDTH, Math.min(max >= MIN_WIDTH ? max : MAX_WIDTH, Math.round(data.result.widthPx))); handle.setAttribute('aria-valuenow', String(currentWidth)); handle.setAttribute('aria-valuetext', `${fa(currentWidth)} پیکسل`); }
+    handle.title = handle.disabled ? 'فضای کافی برای تغییر اندازه در این موقعیت نیست' : floating ? 'گوشه پایین راست را بکشید؛ کلیدهای جهت نیز قابل استفاده‌اند' : 'برای تغییر اندازه بکشید یا از کلیدهای جهت استفاده کنید';
   };
   const select = () => { const pos = getPos(); if (pos !== undefined && editor.state.doc.nodeAt(pos)?.type === node.type) editor.view.dispatch(editor.state.tr.setSelection(NodeSelection.create(editor.state.doc, pos))); };
-  const commit = (width: number) => {
+  const commit = (width: number, floating?: { position: DemoFloatingPosition; expected?: PMNode }) => {
     const pos = getPos(); if (pos === undefined || editor.isDestroyed) return;
-    const current = editor.state.doc.nodeAt(pos); if (!current || current.type !== node.type) return;
-    const value = limit(width);
-    if (value === widthValue(current.attrs.width) && current.attrs.height == null) { sync(); return; }
-    const tr = closeHistory(editor.state.tr).setNodeMarkup(pos, undefined, { ...current.attrs, width: value, height: null });
+    const current = editor.state.doc.nodeAt(pos); if (!current || current.type !== node.type || (floating?.expected && current !== floating.expected)) { sync(); return; }
+    const value = limit(width), oldPosition = current.attrs.demoFloatPosition;
+    const samePosition = !floating || (isDemoFloatingPosition(oldPosition) && oldPosition.x === floating.position.x && oldPosition.y === floating.position.y);
+    if (value === widthValue(current.attrs.width) && current.attrs.height == null && samePosition) { sync(); return; }
+    const tr = closeHistory(editor.state.tr).setNodeMarkup(pos, undefined, { ...current.attrs, width: value, height: null, ...(floating ? { demoFloatPosition: floating.position } : {}) });
     editor.view.dispatch(tr); editor.view.dispatch(closeHistory(editor.state.tr));
   };
   const moveInfo = (direction: -1 | 1) => {
@@ -182,14 +189,32 @@ export function demoImageNodeView(initial: PMNode, editor: Editor, getPos: () =>
   up.addEventListener('mousedown', preventMoveMouseDown); down.addEventListener('mousedown', preventMoveMouseDown);
   editor.on('transaction', updateActions);
   const onPointerDown = (event: PointerEvent) => {
-    if (event.button !== 0 || !editor.isEditable || drag) return;
+    if (event.button !== 0 || !editor.isEditable || drag || handle.disabled) return;
     event.preventDefault(); event.stopPropagation(); select(); handle.focus();
-    drag = { pointer: event.pointerId, startX: event.clientX, startWidth: img.getBoundingClientRect().width, width: widthValue(node.attrs.width) };
+    const position = node.attrs.demoFloatPosition;
+    if (dom.classList.contains('is-floating') && isDemoFloatingPosition(position)) {
+      const data = geometry(position); if (!data) return;
+      const max = demoFloatingResizeLimit(data.layout, data.result.position, img.naturalHeight / img.naturalWidth);
+      if (max < MIN_WIDTH) return;
+      drag = { pointer: event.pointerId, startX: event.clientX, startWidth: data.result.widthPx, width: Math.min(max, Math.max(MIN_WIDTH, Math.round(data.result.widthPx))), floating: { position: data.result.position, scale: data.scale, max, expected: node } };
+    } else drag = { pointer: event.pointerId, startX: event.clientX, startWidth: img.getBoundingClientRect().width, width: widthValue(node.attrs.width) };
     handle.setPointerCapture(event.pointerId);
   };
   const onPointerMove = (event: PointerEvent) => {
     if (!drag || event.pointerId !== drag.pointer) return;
-    // Handle is on the physical left; dragging left increases the width.
+    if (drag.floating) {
+      const current = drag.floating;
+      drag.width = Math.min(current.max, Math.max(MIN_WIDTH, Math.round(drag.startWidth + (event.clientX - drag.startX) / current.scale)));
+      if (dom.closest('[data-image-alignment-snap]')?.getAttribute('data-image-alignment-snap') === 'on') {
+        const targets = demoFloatingAlignmentTargets(img), data = geometry(current.position, drag.width);
+        if (targets && data) {
+          const left = data.rect.left + current.position.x / 10000 * data.rect.width, top = data.rect.top + current.position.y / 10000 * data.rect.height;
+          drag.width = snapDemoFloatingImageWidth(drag.width, left, top, current.scale, img.naturalHeight / img.naturalWidth, targets.x, targets.y, MIN_WIDTH, current.max);
+        }
+      }
+      paintFloat(current.position, drag.width); return;
+    }
+    // The flow image handle is on the physical left; dragging left increases the width.
     const containerWidth = dom.getBoundingClientRect().width;
     const maxWidth = Math.min(MAX_WIDTH, containerWidth || MAX_WIDTH);
     drag.width = limit(Math.min(maxWidth, drag.startWidth + drag.startX - event.clientX));
@@ -199,14 +224,22 @@ export function demoImageNodeView(initial: PMNode, editor: Editor, getPos: () =>
     }
     showWidth(drag.width);
   };
-  const onPointerUp = (event: PointerEvent) => { if (!drag || event.pointerId !== drag.pointer) return; onPointerMove(event); const value = drag.width; drag = null; commit(value); };
+  const onPointerUp = (event: PointerEvent) => { if (!drag || event.pointerId !== drag.pointer) return; onPointerMove(event); const active = drag; drag = null; commit(active.width, active.floating); };
   const cancel = () => { if (drag) { drag = null; sync(); } };
   const onKeyDown = (event: KeyboardEvent) => {
     if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'z') { event.preventDefault(); event.stopPropagation(); if (event.shiftKey) editor.commands.redo(); else editor.commands.undo(); return; }
     if (event.key === 'Escape' && drag) { event.preventDefault(); cancel(); return; }
-    if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End'].includes(event.key)) return;
+    if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End'].includes(event.key) || handle.disabled) return;
     event.preventDefault(); event.stopPropagation(); select();
     const increment = event.shiftKey ? 10 : 1;
+    const position = node.attrs.demoFloatPosition;
+    if (dom.classList.contains('is-floating') && isDemoFloatingPosition(position)) {
+      const data = geometry(position); if (!data) return;
+      const max = demoFloatingResizeLimit(data.layout, data.result.position, img.naturalHeight / img.naturalWidth);
+      if (max < MIN_WIDTH) return;
+      const width = event.key === 'Home' ? MIN_WIDTH : event.key === 'End' ? max : Math.min(max, Math.max(MIN_WIDTH, Math.round(data.result.widthPx) + (event.key === 'ArrowRight' || event.key === 'ArrowDown' ? increment : -increment)));
+      commit(width, { position: data.result.position }); return;
+    }
     const width = event.key === 'Home' ? MIN_WIDTH : event.key === 'End' ? MAX_WIDTH : widthValue(node.attrs.width) + (event.key === 'ArrowLeft' || event.key === 'ArrowUp' ? increment : -increment);
     commit(width);
   };
