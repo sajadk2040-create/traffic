@@ -7,7 +7,7 @@
     "dev": "vite",
     "build": "tsc -b && vite build",
     "preview": "vite preview --host 0.0.0.0 --port 4173",
-    "test": "node scripts/smoke.mjs && node scripts/attachment-ui-test.mjs && node scripts/inline-copy-ui-test.mjs && node scripts/inline-sender-ui-test.mjs && node scripts/inline-reference-ui-test.mjs && node scripts/image-resize-ui-test.mjs && node scripts/view-preferences-ui-test.mjs && node scripts/floating-geometry-test.mjs",
+    "test": "node scripts/smoke.mjs && node scripts/attachment-ui-test.mjs && node scripts/inline-copy-ui-test.mjs && node scripts/inline-sender-ui-test.mjs && node scripts/inline-reference-ui-test.mjs && node scripts/image-resize-ui-test.mjs && node scripts/view-preferences-ui-test.mjs && node scripts/floating-geometry-test.mjs && node scripts/word-import-test.mjs",
     "test:e2e": "playwright test",
     "test:letter-font-pg": "node scripts/test-letter-font-template-pg-integration.mjs"
   },
@@ -25,6 +25,7 @@
     "@tiptap/react": "^3.35.3",
     "@tiptap/starter-kit": "^3.35.3",
     "docx": "^9.18.0",
+    "fflate": "^0.8.4",
     "lucide-react": "^0.469.0",
     "react": "^18.3.1",
     "react-dom": "^18.3.1"

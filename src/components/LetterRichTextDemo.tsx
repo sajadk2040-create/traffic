@@ -21,6 +21,7 @@ import { LetterPagePreviewContext } from './LetterPageLayoutDemo';
 import { isDemoFloatingPosition } from './letterFloatingImageGeometry';
 import { readLetterViewPreferences, writeLetterViewPreferences, type LetterEditorViewPreferences } from './letterEditorViewPreferences';
 import { LetterPlainTextDemo } from './LetterPlainTextDemo';
+import { LetterWordImport } from './LetterWordImport';
 import { LetterWordExportDemo } from './LetterWordExportDemo';
 import { demoDocumentText, demoSelectedText, demoTextStats } from './letterEditorStats';
 import { LetterBookmarks } from './LetterBookmarks';
@@ -182,6 +183,7 @@ function RichToolbar({ openSearchRef, openTableMenu, viewPreferences, setViewPre
       <div className="flex flex-wrap items-start gap-2">
     <label className="flex min-h-[44px] items-center gap-1 rounded-lg border bg-white px-2 text-xs font-bold">چسباندن<select aria-label="شیوه چسباندن متن" value={pasteMode} className="min-h-[40px] bg-white" onChange={event => setPasteMode(event.currentTarget.value === 'plain' ? 'plain' : 'rich')}><option value="rich">قالب پشتیبانی‌شده</option><option value="plain">فقط متن</option></select></label>
     <LetterPlainTextDemo editor={editor} />
+    <LetterWordImport editor={editor} />
     <LetterWordExportDemo sender={sender} cc={cc} editor={editor} pageLayout={pageLayout} letterId={letterId} />
       </div></div>
     {inTable && <div role="tabpanel" id={`${tabId}-table-panel`} aria-labelledby={`${tabId}-table`} hidden={activeTab !== 'table'}><div role="group" aria-label="ابزار سریع جدول جاری" className="flex min-w-0 flex-wrap items-center gap-1 rounded-lg border border-teal-200 bg-teal-50 p-2">
