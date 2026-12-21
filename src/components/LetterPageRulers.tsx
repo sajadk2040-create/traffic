@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { demoImageAlignmentTargets, nearestDemoAlignment } from './letterAlignmentGuide';
+import { demoFloatingAlignmentTargets, demoImageAlignmentTargets, nearestDemoAlignment, nearestDemoAlignmentDelta } from './letterAlignmentGuide';
 import { DEMO_MARGIN_MAX, DEMO_MARGIN_MIN, demoPageDimensions, type DemoPageLayout } from '../sim/letterPageLayoutDemo';
 
 type Side = keyof DemoPageLayout['margins'];
@@ -10,7 +10,7 @@ const clamp = (n: number) => Math.min(DEMO_MARGIN_MAX, Math.max(DEMO_MARGIN_MIN,
 /** The overlay represents one nominal sheet, not document pagination. */
 export function LetterPageRulers({ layout, onChange, showRulers, showMargins, showGrid, showImageAlignmentGuide, children }: { layout: DemoPageLayout; onChange: (layout: DemoPageLayout) => void; showRulers: boolean; showMargins: boolean; showGrid: boolean; showImageAlignmentGuide: boolean; children: (margins: DemoPageLayout['margins']) => React.ReactNode }) {
   const [draft, setDraft] = useState<DemoPageLayout['margins'] | null>(null);
-  const [imageGuide, setImageGuide] = useState<number | null>(null);
+  const [imageGuide, setImageGuide] = useState<{ x: number | null; y: number | null } | null>(null);
   const page = useRef<HTMLDivElement>(null);
   const drag = useRef<{ side: Side; pointer: number; initial: DemoPageLayout; value: number } | null>(null);
   const overlay = useRef<HTMLDivElement>(null);
@@ -38,22 +38,31 @@ export function LetterPageRulers({ layout, onChange, showRulers, showMargins, sh
   useEffect(() => {
     setImageGuide(null);
     if (!showImageAlignmentGuide) return;
-    let image: HTMLImageElement | null = null, pointer: number | null = null, frame = 0;
+    let image: HTMLImageElement | null = null, pointer: number | null = null, frame = 0, moving = false;
     const clear = () => { image = null; pointer = null; cancelAnimationFrame(frame); frame = 0; setImageGuide(null); };
     const draw = () => {
       frame = 0;
-      const data = image ? demoImageAlignmentTargets(image) : null;
-      if (!image || !data) { setImageGuide(null); return; }
-      const match = nearestDemoAlignment(image.getBoundingClientRect().left, data.targets);
-      setImageGuide(match === null ? null : (match - data.sheet.left) / data.sheet.width * 100);
+      if (!image) { setImageGuide(null); return; }
+      if (moving) {
+        const data = demoFloatingAlignmentTargets(image), rect = image.getBoundingClientRect();
+        if (!data) { setImageGuide(null); return; }
+        const x = nearestDemoAlignmentDelta([rect.left, (rect.left + rect.right) / 2, rect.right], data.x);
+        const y = nearestDemoAlignmentDelta([rect.top, (rect.top + rect.bottom) / 2, rect.bottom], data.y);
+        setImageGuide(x || y ? { x: x ? (x.target - data.sheet.left) / data.sheet.width * 100 : null, y: y ? (y.target - data.sheet.top) / data.sheet.height * 100 : null } : null);
+      } else {
+        const data = demoImageAlignmentTargets(image);
+        if (!data) { setImageGuide(null); return; }
+        const match = nearestDemoAlignment(image.getBoundingClientRect().left, data.targets);
+        setImageGuide(match === null ? null : { x: (match - data.sheet.left) / data.sheet.width * 100, y: null });
+      }
     };
     const schedule = () => { if (image && !frame) frame = requestAnimationFrame(draw); };
     const down = (event: PointerEvent) => {
-      const target = event.target instanceof Element ? event.target.closest('.demo-image-resize') : null;
+      const target = event.target instanceof Element ? event.target.closest('.demo-image-resize, .demo-image-float-move') : null;
       if (event.button !== 0 || !target || !page.current?.contains(target)) return;
       const found = target.closest('.demo-image-frame')?.querySelector('img');
       if (!(found instanceof HTMLImageElement)) return;
-      image = found; pointer = event.pointerId; schedule();
+      image = found; moving = target.classList.contains('demo-image-float-move'); pointer = event.pointerId; schedule();
     };
     const move = (event: PointerEvent) => { if (event.pointerId === pointer) schedule(); };
     const up = (event: PointerEvent) => { if (event.pointerId === pointer) clear(); };
@@ -62,15 +71,16 @@ export function LetterPageRulers({ layout, onChange, showRulers, showMargins, sh
     window.addEventListener('pointerup', up, true); window.addEventListener('pointercancel', up, true); window.addEventListener('lostpointercapture', up, true);
     window.addEventListener('keydown', key, true); window.addEventListener('scroll', schedule, true); window.addEventListener('resize', schedule);
     return () => { window.removeEventListener('pointerdown', down, true); window.removeEventListener('pointermove', move, true); window.removeEventListener('pointerup', up, true); window.removeEventListener('pointercancel', up, true); window.removeEventListener('lostpointercapture', up, true); window.removeEventListener('keydown', key, true); window.removeEventListener('scroll', schedule, true); window.removeEventListener('resize', schedule); cancelAnimationFrame(frame); };
-  }, [showImageAlignmentGuide, margins.left, margins.right, width]);
+  }, [showImageAlignmentGuide, margins.left, margins.right, margins.top, margins.bottom, width, height]);
   const ticks = (length: number, vertical: boolean) => Array.from({ length: Math.floor(length / 5) + 1 }, (_, i) => {
     const mm = i * 5, major = mm % 10 === 0, position = `${mm / length * 100}%`;
     return <span key={mm} className={`letter-ruler-tick ${vertical ? 'vertical' : ''} ${major ? 'major' : ''}`} style={vertical ? { top: position } : { left: position }}>{major && <span>{fa(mm / 10)}</span>}</span>;
   });
   return <div className="letter-ruler-frame" dir="ltr"><div ref={page} className="letter-ruler-page">
     {children(margins)}
-    <div ref={overlay} className="letter-ruler-overlay" data-left-margin={margins.left / width} data-right-margin={margins.right / width} style={{ aspectRatio: `${width} / ${height}` }}>
-      {imageGuide !== null && <div className="letter-image-alignment-guide" aria-hidden="true" style={{ left: `${imageGuide}%` }} />}
+    <div ref={overlay} className="letter-ruler-overlay" data-left-margin={margins.left / width} data-right-margin={margins.right / width} data-top-margin={margins.top / height} data-bottom-margin={margins.bottom / height} style={{ aspectRatio: `${width} / ${height}` }}>
+      {imageGuide?.x != null && <div className="letter-image-alignment-guide" aria-hidden="true" style={{ left: `${imageGuide.x}%` }} />}
+      {imageGuide?.y != null && <div className="letter-image-alignment-guide-horizontal" aria-hidden="true" style={{ top: `${imageGuide.y}%` }} />}
       {showGrid && <div className="letter-paper-grid" aria-hidden="true" style={{ backgroundSize: `${5 / width * 100}% ${5 / height * 100}%` }} />}
       <div hidden={!showRulers} className="letter-ruler-horizontal" aria-hidden="true">{ticks(width, false)}</div>
       <div hidden={!showRulers} className="letter-ruler-vertical" aria-hidden="true">{ticks(height, true)}</div>

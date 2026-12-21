@@ -34,3 +34,38 @@ export function snapDemoImageWidth(width: number, fixedRight: number, targets: n
   const target = nearestDemoAlignment(fixedRight - width, eligible, tolerance);
   return target === null ? width : Math.round(fixedRight - target);
 }
+
+export type DemoAlignmentMatch = { target: number; delta: number };
+/** Find the smallest correction, ignoring alignments that would leave the permitted bounds. */
+export function nearestDemoAlignmentDelta(edges: number[], targets: number[], tolerance = 4, minDelta = -Infinity, maxDelta = Infinity): DemoAlignmentMatch | null {
+  if (!Number.isFinite(tolerance) || tolerance < 0 || Number.isNaN(minDelta) || Number.isNaN(maxDelta) || minDelta > maxDelta) return null;
+  let best: DemoAlignmentMatch | null = null;
+  for (const edge of edges) for (const target of targets) {
+    if (!Number.isFinite(edge) || !Number.isFinite(target)) continue;
+    const delta = target - edge;
+    if (Math.abs(delta) <= tolerance && delta >= minDelta && delta <= maxDelta && (!best || Math.abs(delta) < Math.abs(best.delta))) best = { target, delta };
+  }
+  return best;
+}
+
+/** Page margins, content-area centre, and visible image/table edges and centres. */
+export function demoFloatingAlignmentTargets(image: HTMLImageElement): { sheet: DOMRect; x: number[]; y: number[] } | null {
+  const page = image.closest('.letter-ruler-page'), overlay = page?.querySelector<HTMLElement>('.letter-ruler-overlay');
+  if (!page || !overlay || !image.isConnected) return null;
+  const sheet = overlay.getBoundingClientRect();
+  const margins = [overlay.dataset.leftMargin, overlay.dataset.rightMargin, overlay.dataset.topMargin, overlay.dataset.bottomMargin].map(value => value === undefined ? NaN : Number(value));
+  const [left, right, top, bottom] = margins;
+  if (!sheet.width || !sheet.height || margins.some(n => !Number.isFinite(n) || n < 0) || left + right >= 1 || top + bottom >= 1) return null;
+  const x1 = sheet.left + left * sheet.width, x2 = sheet.right - right * sheet.width;
+  const y1 = sheet.top + top * sheet.height, y2 = sheet.bottom - bottom * sheet.height;
+  const x = [x1, (x1 + x2) / 2, x2], y = [y1, (y1 + y2) / 2, y2];
+  const peers = Array.from(page.querySelectorAll<HTMLElement>('.letter-rich-content .demo-image-frame img, .letter-rich-content table')).slice(0, 100);
+  for (const peer of peers) {
+    if (peer === image || peer.contains(image)) continue;
+    const rect = peer.getBoundingClientRect();
+    if (!rect.width || !rect.height || rect.right < sheet.left || rect.left > sheet.right || rect.bottom < sheet.top || rect.top > sheet.bottom) continue;
+    x.push(rect.left, (rect.left + rect.right) / 2, rect.right);
+    y.push(rect.top, (rect.top + rect.bottom) / 2, rect.bottom);
+  }
+  return { sheet, x: x.filter(n => n >= sheet.left && n <= sheet.right), y: y.filter(n => n >= sheet.top && n <= sheet.bottom) };
+}

@@ -4,7 +4,7 @@ import { Fragment, type Node as PMNode } from '@tiptap/pm/model';
 import { NodeSelection } from '@tiptap/pm/state';
 import type { NodeView } from '@tiptap/pm/view';
 import { demoImageDataUrlAllowed } from '../sim/letterImageDemo';
-import { demoImageAlignmentTargets, snapDemoImageWidth } from './letterAlignmentGuide';
+import { demoFloatingAlignmentTargets, demoImageAlignmentTargets, nearestDemoAlignmentDelta, snapDemoImageWidth } from './letterAlignmentGuide';
 import { demoFloatingGeometry, demoFloatingPositionFromPoint, isDemoFloatingPosition, type DemoFloatingPosition } from './letterFloatingImageGeometry';
 import { demoPageDimensions } from '../sim/letterPageLayoutDemo';
 
@@ -131,8 +131,21 @@ export function demoImageNodeView(initial: PMNode, editor: Editor, getPos: () =>
     if (!moveDrag || event.pointerId !== moveDrag.pointer) return;
     const ctx = pageContext(); if (!ctx) return;
     const position = demoFloatingPositionFromPoint(ctx.overlay.getBoundingClientRect(), event.clientX - moveDrag.dx, event.clientY - moveDrag.dy);
-    const data = position && geometry(position);
-    if (data) { moveDrag.position = data.result.position; paintFloat(data.result.position); }
+    let data = position && geometry(position);
+    if (!data) return;
+    if (ctx.sheet.dataset.imageAlignmentSnap === 'on') {
+      const targets = demoFloatingAlignmentTargets(img);
+      if (targets) {
+        const left = data.rect.left + data.result.position.x / 10000 * data.rect.width;
+        const top = data.rect.top + data.result.position.y / 10000 * data.rect.height;
+        const width = data.result.widthPx * data.scale, height = data.result.heightPx * data.scale;
+        const matchX = nearestDemoAlignmentDelta([left, left + width / 2, left + width], targets.x, 6, data.rect.left - left, data.rect.right - left - width);
+        const matchY = nearestDemoAlignmentDelta([top, top + height / 2, top + height], targets.y, 6, data.rect.top - top, data.rect.bottom - top - height);
+        const adjusted = demoFloatingPositionFromPoint(data.rect, left + (matchX?.delta ?? 0), top + (matchY?.delta ?? 0));
+        if (adjusted) data = geometry(adjusted) ?? data;
+      }
+    }
+    moveDrag.position = data.result.position; paintFloat(data.result.position);
   };
   const floatingUp = (event: PointerEvent) => { if (!moveDrag || event.pointerId !== moveDrag.pointer) return; floatingMove(event); const current = moveDrag; moveDrag = null; commitPosition(current.position, current.expected); };
   const floatingKey = (event: KeyboardEvent) => {

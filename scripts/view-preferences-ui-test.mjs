@@ -30,7 +30,10 @@ try {
   assert.deepEqual(readLetterViewPreferences(), { rulers: true, margins: true, grid: false, insertionMarker: true, imageAlignmentGuide: true, imageAlignmentSnap: false });
   assert.doesNotThrow(() => writeLetterViewPreferences({ rulers: false, margins: false, grid: false, insertionMarker: true, imageAlignmentGuide: true, imageAlignmentSnap: false }));
   buildSync({ entryPoints: ['src/components/letterAlignmentGuide.ts'], outfile: guideOut, bundle: true, platform: 'node', format: 'cjs', logLevel: 'silent' });
-  const { nearestDemoAlignment, snapDemoImageWidth } = createRequire(import.meta.url)(guideOut);
+  const { nearestDemoAlignment, nearestDemoAlignmentDelta, demoFloatingAlignmentTargets, snapDemoImageWidth } = createRequire(import.meta.url)(guideOut);
+  assert.deepEqual(nearestDemoAlignmentDelta([101, 151, 201], [100, 155]), { target: 100, delta: -1 });
+  assert.deepEqual(nearestDemoAlignmentDelta([101], [100, 103], 4, 0, 5), { target: 103, delta: 2 });
+  assert.equal(nearestDemoAlignmentDelta([101], [100], 4, 0, 5), null);
   assert.equal(snapDemoImageWidth(196, 300, [100], 40, 480), 200);
   assert.equal(snapDemoImageWidth(193, 300, [100], 40, 480), 193);
   assert.equal(snapDemoImageWidth(196, 300, [100], 40, 199), 196);
@@ -40,5 +43,23 @@ try {
   assert.equal(nearestDemoAlignment(100, [105, NaN]), null);
   assert.equal(nearestDemoAlignment(100, [104]), 104);
   assert.equal(nearestDemoAlignment(NaN, [100]), null);
+  const doc = dom.window.document, page = doc.createElement('div'), overlay = doc.createElement('div');
+  page.className = 'letter-ruler-page'; overlay.className = 'letter-ruler-overlay';
+  Object.assign(overlay.dataset, { leftMargin: '0.1', rightMargin: '0.1', topMargin: '0.1', bottomMargin: '0.1' });
+  const rect = (left, top, width, height) => ({ left, top, width, height, right: left + width, bottom: top + height });
+  overlay.getBoundingClientRect = () => rect(0, 0, 500, 800);
+  const content = doc.createElement('div'); content.className = 'letter-rich-content';
+  const frame = doc.createElement('div'); frame.className = 'demo-image-frame';
+  const image = doc.createElement('img'); image.getBoundingClientRect = () => rect(100, 100, 50, 50); frame.append(image);
+  const peerFrame = doc.createElement('div'); peerFrame.className = 'demo-image-frame';
+  const peer = doc.createElement('img'); peer.getBoundingClientRect = () => rect(200, 300, 80, 100); peerFrame.append(peer);
+  const table = doc.createElement('table'); table.getBoundingClientRect = () => rect(50, 500, 400, 100);
+  content.append(frame, peerFrame, table); page.append(content, overlay); doc.body.append(page);
+  const targets = demoFloatingAlignmentTargets(image);
+  assert.ok(targets.x.includes(200) && targets.x.includes(240) && targets.x.includes(280));
+  assert.ok(targets.y.includes(500) && targets.y.includes(550) && targets.y.includes(600));
+  assert.ok(!targets.x.includes(100) && !targets.y.includes(100));
+  page.remove();
+
   console.log('✓ letter view preferences: independent settings, invalid data and blocked storage (jsdom)');
 } finally { rmSync(out, { force: true }); rmSync(guideOut, { force: true }); dom.window.close(); delete globalThis.localStorage; }
