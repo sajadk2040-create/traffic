@@ -14,14 +14,14 @@ export function cropPixelRect(crop: CropInsets, width: number, height: number): 
   return { x, y, width: x2 - x, height: y2 - y };
 }
 /** Apply new pixels to the selected flow image and keep one original for later restoration. */
-export function applyDemoImageCrop(view: EditorView, target: DemoImageTarget | null, croppedSrc: unknown): boolean {
+export function applyDemoImagePixelEdit(view: EditorView, target: DemoImageTarget | null, croppedSrc: unknown): boolean {
   if (!sameDemoImageTarget(view, target) || !target || target.node.attrs.demoFloatPosition != null || !demoImageDataUrlAllowed(croppedSrc) || !demoImageDataUrlAllowed(target.node.attrs.src) || croppedSrc === target.node.attrs.src) return false;
   const prior = target.node.attrs.demoCropOriginalSrc;
   if (prior != null && !demoImageDataUrlAllowed(prior)) return false;
   const tr = closeHistory(view.state.tr).setNodeMarkup(target.pos, undefined, { ...target.node.attrs, src: croppedSrc, height: null, demoCropOriginalSrc: prior ?? target.node.attrs.src });
   tr.setSelection(NodeSelection.create(tr.doc, target.pos)); view.dispatch(tr); view.dispatch(closeHistory(view.state.tr)); return true;
 }
-export function restoreDemoImageCrop(view: EditorView, target: DemoImageTarget | null): boolean {
+export function restoreDemoImagePixelEdit(view: EditorView, target: DemoImageTarget | null): boolean {
   if (!sameDemoImageTarget(view, target) || !target || target.node.attrs.demoFloatPosition != null || !demoImageDataUrlAllowed(target.node.attrs.demoCropOriginalSrc)) return false;
   const tr = closeHistory(view.state.tr).setNodeMarkup(target.pos, undefined, { ...target.node.attrs, src: target.node.attrs.demoCropOriginalSrc, height: null, demoCropOriginalSrc: null });
   tr.setSelection(NodeSelection.create(tr.doc, target.pos)); view.dispatch(tr); view.dispatch(closeHistory(view.state.tr)); return true;
