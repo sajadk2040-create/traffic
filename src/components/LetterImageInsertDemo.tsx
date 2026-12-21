@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import type { Editor } from '@tiptap/react';
 import { ImagePlus } from 'lucide-react';
+import { LetterImageDescription } from './LetterImageDescription';
 import { replaceDemoSelectedImage, sameDemoImageTarget, selectedDemoImage, type DemoImageTarget } from './letterImageReplace';
 import { isDemoFloatingPosition } from './letterFloatingImageGeometry';
 import { countDemoLetterImages, DEMO_IMAGE_MAX_COUNT, DEMO_IMAGE_MAX_PIXELS, demoImageDataUrlAllowed, demoImageFileAllowed } from '../sim/letterImageDemo';
@@ -25,6 +26,7 @@ export function LetterImageInsertDemo({ editor }: { editor: Editor }) {
   const request = useRef(0), fileInput = useRef<HTMLInputElement>(null), replacementTarget = useRef<DemoImageTarget | null>(null);
   useEffect(() => () => { request.current++; }, []);
   const imageCount = countDemoLetterImages(editor.getJSON());
+  const selectedImage = editor.isDestroyed ? null : selectedDemoImage(editor.view);
   const choose = async (file: File | undefined) => {
     const id = ++request.current; replacementTarget.current = editor.isDestroyed ? null : selectedDemoImage(editor.view); setImageData(null); setNotice('');
     if (!file) { setBusy(false); return; }
@@ -49,6 +51,7 @@ export function LetterImageInsertDemo({ editor }: { editor: Editor }) {
     }}>جایگزینی تصویر انتخاب‌شده</button>}
     {imageData && editor.isActive('image') && !sameDemoImageTarget(editor.view, replacementTarget.current) && <p role="status" className="text-xs leading-6 text-amber-800">برای جایگزینی، پس از انتخاب تصویر فعلی دوباره فایل را انتخاب کنید.</p>}
     {busy && <p role="status">در حال بررسی تصویر…</p>}{imageCount >= DEMO_IMAGE_MAX_COUNT && <p role="status">سقف سه تصویر برای این نمونه تکمیل است.</p>}{notice && <p role="status" className="text-xs leading-6 text-slate-700">{notice}</p>}
+    {selectedImage && <LetterImageDescription editor={editor} selected={selectedImage} onNotice={setNotice} />}
     {editor.isActive('image') && <div className="flex flex-wrap items-center gap-2 rounded-lg border p-2"><label className="font-bold">عرض تصویر انتخاب‌شده<select aria-label="عرض تصویر انتخاب‌شده" disabled={isDemoFloatingPosition(editor.getAttributes('image').demoFloatPosition)} title="برای تصویر شناور از دستگیره گوشه پایین راست استفاده کنید" className="mr-2 min-h-[44px] rounded border bg-white p-2 disabled:opacity-40" value={[160, 320, 480].includes(Number(editor.getAttributes('image').width)) ? Number(editor.getAttributes('image').width) : "custom"} onChange={event => editor.chain().focus().updateAttributes('image', { width: Number(event.currentTarget.value), height: null }).run()}><option value="custom" disabled>اندازه دلخواه</option><option value={160}>کوچک</option><option value={320}>متوسط</option><option value={480}>بزرگ</option></select></label><button type="button" className={control} onMouseDown={event => event.preventDefault()} onClick={() => editor.chain().focus().deleteSelection().run()}>حذف تصویر انتخاب‌شده</button></div>}
   </div></details>;
 }

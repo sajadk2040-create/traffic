@@ -1,0 +1,60 @@
+// @ts-nocheck — Run with Playwright CLI when @playwright/test is installed.
+import { test, expect } from '@playwright/test';
+const oldFile = { name: 'old.png', mimeType: 'image/png', buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAZAAAADIAQMAAAD82yWhAAAABGdBTUEAALGPC/xhBQAAACBjSFJNAAB6JgAAgIQAAPoAAACA6AAAdTAAAOpgAAA6mAAAF3CculE8AAAABlBMVEWt2Ob///9KyreRAAAAAWJLR0QB/wIt3gAAAAd0SU1FB+oMFQYDCY9ATz0AAAAhSURBVGje7cExAQAAAMKg9U9tDQ+gAAAAAAAAAAAAgBcDJ9gAAZxAaBEAAAAldEVYdGRhdGU6Y3JlYXRlADIwMjYtMTItMjFUMDY6MDM6MDkrMDA6MDDLoCGeAAAAJXRFWHRkYXRlOm1vZGlmeQAyMDI2LTEyLTIxVDA2OjAzOjA5KzAwOjAwuv2ZIgAAAABJRU5ErkJggg==', 'base64') };
+const newFile = { name: 'new.png', mimeType: 'image/png', buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAFAAAACgAQMAAAChTXn3AAAABGdBTUEAALGPC/xhBQAAACBjSFJNAAB6JgAAgIQAAPoAAACA6AAAdTAAAOpgAAA6mAAAF3CculE8AAAABlBMVEUAAID///9IgCnmAAAAAWJLR0QB/wIt3gAAAAd0SU1FB+oMFQ0OM/C3ByMAAAAWSURBVDjLY2AYBaNgFIyCUTAKhh8AAAbgAAFOwNLdAAAAJXRFWHRkYXRlOmNyZWF0ZQAyMDI2LTEyLTIxVDEzOjE0OjUxKzAwOjAwE933QQAAACV0RVh0ZGF0ZTptb2RpZnkAMjAyNi0xMi0yMVQxMzoxNDo1MSswMDowMGKAT/0AAAAASUVORK5CYII=', 'base64') };
+
+test('edit description without replacing a floating image', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name === 'mobile-rtl', 'Desktop keyboard coverage.');
+  test.setTimeout(90_000);
+  await page.goto('/');
+  await page.getByRole('button', { name: 'فرایندهای نمونه', exact: true }).click();
+  await page.getByText('نمونه کارتابل مشترک نامه و فرایند').click();
+  await page.locator('tbody tr').filter({ hasText: 'پیش‌نویس فرضی درخواست' }).first().dblclick();
+  const dialog = page.getByRole('dialog', { name: 'پیش‌نویس فرضی درخواست' });
+  await dialog.getByRole('button', { name: 'ویرایش پیش‌نویس فرضی' }).click();
+  await dialog.getByRole('tab', { name: 'درج' }).click();
+  await dialog.getByText('تصویر در متن', { exact: true }).click();
+  const file = dialog.locator('input[type=file][accept="image/png,image/jpeg,image/webp"]');
+  await file.setInputFiles(oldFile); await dialog.getByLabel('توضیح تصویر برای دسترس‌پذیری').fill('قدیم');
+  await dialog.getByRole('button', { name: 'درج در متن' }).click();
+  const old = dialog.locator('img[alt="قدیم"]'), root = dialog.locator('.demo-resizable-image');
+  await expect(old).toBeVisible(); await old.click();
+  await dialog.getByRole('button', { name: 'شناور کردن تصویر' }).click(); await old.click();
+  const src = await old.getAttribute('src'), style = await root.getAttribute('style');
+  const description = dialog.getByLabel('توضیح فعلی تصویر انتخاب‌شده');
+  await expect(description).toHaveValue('قدیم');
+  const save = dialog.getByRole('button', { name: 'ثبت توضیح تصویر انتخاب‌شده' });
+  await expect(save).toBeDisabled(); await description.fill('  '); await expect(save).toBeDisabled();
+  await description.fill('توضیح جدید'); await save.click();
+  const fresh = dialog.locator('img[alt="توضیح جدید"]'); await expect(fresh).toBeVisible();
+  expect(await fresh.getAttribute('src')).toBe(src); expect(await root.getAttribute('style')).toBe(style);
+  await page.keyboard.press('Control+z'); await expect(old).toBeVisible();
+  await page.keyboard.press('Control+Shift+z'); await expect(fresh).toBeVisible();
+  await dialog.getByRole('button', { name: 'ثبت تغییر محلی' }).click();
+  await dialog.getByRole('button', { name: 'ویرایش پیش‌نویس فرضی' }).click();
+  await expect(fresh).toBeVisible(); await expect(root).toHaveClass(/is-floating/);
+});
+
+test('description draft follows the selected image', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name === 'mobile-rtl', 'Desktop coverage.');
+  test.setTimeout(90_000);
+  await page.goto('/');
+  await page.getByRole('button', { name: 'فرایندهای نمونه', exact: true }).click();
+  await page.getByText('نمونه کارتابل مشترک نامه و فرایند').click();
+  await page.locator('tbody tr').filter({ hasText: 'پیش‌نویس فرضی درخواست' }).first().dblclick();
+  const dialog = page.getByRole('dialog', { name: 'پیش‌نویس فرضی درخواست' });
+  await dialog.getByRole('button', { name: 'ویرایش پیش‌نویس فرضی' }).click();
+  await dialog.getByRole('tab', { name: 'درج' }).click(); await dialog.getByText('تصویر در متن', { exact: true }).click();
+  const file = dialog.locator('input[type=file][accept="image/png,image/jpeg,image/webp"]');
+  const insertAlt = dialog.getByLabel('توضیح تصویر برای دسترس‌پذیری');
+  await file.setInputFiles(oldFile); await insertAlt.fill('اول'); await dialog.getByRole('button', { name: 'درج در متن' }).click();
+  const first = dialog.locator('img[alt="اول"]'); await expect(first).toBeVisible();
+  await dialog.locator('.letter-rich-content[contenteditable=true] p').first().click();
+  await file.setInputFiles(newFile); await insertAlt.fill('دوم'); await dialog.getByRole('button', { name: 'درج در متن' }).click();
+  const second = dialog.locator('img[alt="دوم"]'); await expect(second).toBeVisible();
+  await first.click(); const input = dialog.getByLabel('توضیح فعلی تصویر انتخاب‌شده'); await input.fill('پیش‌نویس ذخیره نشده');
+  await second.click(); await expect(input).toHaveValue('دوم');
+  await expect(dialog.getByRole('button', { name: 'ثبت توضیح تصویر انتخاب‌شده' })).toBeDisabled();
+  await input.fill('توضیح دوم'); await dialog.getByRole('button', { name: 'ثبت توضیح تصویر انتخاب‌شده' }).click();
+  await expect(dialog.locator('img[alt="توضیح دوم"]')).toBeVisible(); await expect(first).toBeVisible();
+});

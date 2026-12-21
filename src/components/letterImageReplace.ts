@@ -23,3 +23,12 @@ export function replaceDemoSelectedImage(view: EditorView, target: DemoImageTarg
   tr.setSelection(NodeSelection.create(tr.doc, target.pos));
   view.dispatch(tr); view.dispatch(closeHistory(view.state.tr)); return true;
 }
+
+/** Change alternative text only, without modifying the original image or layout. */
+export function setDemoImageDescription(view: EditorView, target: DemoImageTarget | null, description: string): boolean {
+  const alt = description.trim();
+  if (!sameDemoImageTarget(view, target) || !target || !alt || alt.length > 120 || target.node.attrs.alt === alt) return false;
+  const tr = closeHistory(view.state.tr).setNodeMarkup(target.pos, undefined, { ...target.node.attrs, alt });
+  tr.setSelection(NodeSelection.create(tr.doc, target.pos));
+  view.dispatch(tr); view.dispatch(closeHistory(view.state.tr)); return true;
+}
