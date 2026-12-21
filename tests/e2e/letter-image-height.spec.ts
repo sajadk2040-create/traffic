@@ -42,3 +42,22 @@ test('proportional height draft never transfers to a different selected image', 
   await expect(width).toHaveValue('160'); await width.fill('۲۰۰'); await second.click(); await expect(width).toHaveValue('160'); await expect(save).toBeDisabled();
   await width.fill('۱۲۵'); await save.click(); await expect(second).toHaveCSS('width', '250px'); await expect(first).toHaveCSS('width', '320px');
 });
+
+const wideFile = { name: 'wide.png', mimeType: 'image/png', buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAyAAAAGQAQMAAABs65Z3AAAABGdBTUEAALGPC/xhBQAAACBjSFJNAAB6JgAAgIQAAPoAAACA6AAAdTAAAOpgAAA6mAAAF3CculE8AAAABlBMVEWHzuv////xNys+AAAAAWJLR0QB/wIt3gAAAAd0SU1FB+oMFRQwMtWCtDcAAAA+SURBVHja7cExAQAAAMKg9U9tDQ+gAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPg2d0AABi1/DLQAAACV0RVh0ZGF0ZTpjcmVhdGUAMjAyNi0xMi0yMVQyMDo0ODo1MCswMDowMB9q+SwAAAAldEVYdGRhdGU6bW9kaWZ5ADIwMjYtMTItMjFUMjA6NDg6NTArMDA6MDBuN0GQAAAAAElFTkSuQmCC', 'base64') };
+
+test('restore browser intrinsic size with bounds, history and floating guard', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name === 'mobile-rtl', 'Desktop keyboard coverage.'); test.setTimeout(90_000);
+  await page.goto('/'); await page.getByRole('button', { name: 'فرایندهای نمونه', exact: true }).click();
+  await page.getByText('نمونه کارتابل مشترک نامه و فرایند').click(); await page.locator('tbody tr').filter({ hasText: 'پیش‌نویس فرضی درخواست' }).first().dblclick();
+  const dialog = page.getByRole('dialog', { name: 'پیش‌نویس فرضی درخواست' });
+  await dialog.getByRole('button', { name: 'ویرایش پیش‌نویس فرضی' }).click(); await dialog.getByRole('tab', { name: 'درج' }).click(); await dialog.getByText('تصویر در متن', { exact: true }).click();
+  const file = dialog.locator('input[type=file][accept="image/png,image/jpeg,image/webp"]');
+  await file.setInputFiles(wideFile); await dialog.getByLabel('توضیح تصویر برای دسترس‌پذیری').fill('تصویر بزرگ'); await dialog.getByRole('button', { name: 'درج در متن' }).click();
+  const image = dialog.locator('img[alt="تصویر بزرگ"]'); await expect(image).toBeVisible(); await image.click();
+  const restore = dialog.getByRole('button', { name: 'بازگرداندن اندازه اصلی تصویر در جریان متن' });
+  await expect(dialog.getByText(/عرض اصلی خارج از محدوده/)).toBeVisible(); await restore.click(); await expect(image).toHaveCSS('width', '480px');
+  await page.keyboard.press('Control+z'); await expect(image).toHaveCSS('width', '320px'); await page.keyboard.press('Control+Shift+z'); await expect(image).toHaveCSS('width', '480px');
+  await dialog.getByRole('button', { name: 'شناور کردن تصویر' }).click(); await expect(restore).toBeDisabled();
+  await dialog.getByRole('button', { name: 'بازگشت تصویر به جریان متن' }).click();
+  await dialog.getByRole('button', { name: 'ثبت تغییر محلی' }).click(); await dialog.getByRole('button', { name: 'ویرایش پیش‌نویس فرضی' }).click(); await expect(image).toHaveCSS('width', '480px');
+});

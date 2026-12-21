@@ -609,7 +609,7 @@ import { canLinkDemoBookmarkSelection, findDemoBookmarkById, linkDemoBookmarkSel
 import { demoDocumentOutline, goToDemoOutlineEntry, DEMO_OUTLINE_LIMIT } from '${path.join(ROOT, 'src/components/letterOutlineModel.ts')}';
 import { planDemoTableOfContents, insertDemoTableOfContents } from '${path.join(ROOT, 'src/components/letterTableOfContents.ts')}';
 import { canInsertDemoHorizontalRule } from '${path.join(ROOT, 'src/components/letterHorizontalRule.ts')}';
-import { selectedDemoImage, sameDemoImageTarget, replaceDemoSelectedImage, setDemoImageDescription, parseDemoImageWidth, setDemoImageWidth, demoImageWidthForHeight } from '${path.join(ROOT, 'src/components/letterImageReplace.ts')}';
+import { selectedDemoImage, sameDemoImageTarget, replaceDemoSelectedImage, setDemoImageDescription, parseDemoImageWidth, setDemoImageWidth, demoImageWidthForHeight, demoImageOriginalFlowWidth } from '${path.join(ROOT, 'src/components/letterImageReplace.ts')}';
 import { demoImageAlignment, setDemoImageAlignment } from '${path.join(ROOT, 'src/components/letterImageAlignment.ts')}';
 import { demoTableSortInfo, sortDemoTable, parseDemoTableDecimal, compareDemoTableDecimals, parseDemoJalaliSortDate, parseDemoGregorianSortDate } from '${path.join(ROOT, 'src/components/letterTableSort.ts')}';
 import { canMoveDemoTable, moveDemoTable, moveDemoTableToBoundary } from '${path.join(ROOT, 'src/components/letterTableMove.ts')}';
@@ -3106,6 +3106,8 @@ function memStore() {
   assert.equal(demoTableSortInfo(imageSortState).ok, false);
   const selectedSortState = EditorState.create({ doc: sortDoc, selection: TextSelection.create(sortDoc, cursor - 1, cursor + 1) });
   assert.equal(demoTableSortInfo(selectedSortState).ok, false);
+  assert.equal(demoImageOriginalFlowWidth(400), 400); assert.equal(demoImageOriginalFlowWidth(1), 40); assert.equal(demoImageOriginalFlowWidth(481), 480);
+  for (const width of [0, -1, 1.5, NaN, Infinity, Number.MAX_SAFE_INTEGER + 1]) assert.equal(demoImageOriginalFlowWidth(width), null);
   assert.equal(demoImageWidthForHeight(' ۲۰۰ ', 400, 200), 400);
   assert.equal(demoImageWidthForHeight('٢٠١', 400, 200), 402);
   assert.equal(demoImageWidthForHeight('۱', 400, 200), null);

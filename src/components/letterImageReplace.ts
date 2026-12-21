@@ -58,3 +58,9 @@ export function demoImageWidthForHeight(value: string, naturalWidth: number, nat
   const width = Math.round(height * naturalWidth / naturalHeight);
   return width >= 40 && width <= 480 ? width : null;
 }
+
+/** Clamp the browser-reported intrinsic width to the flow-image resize range. */
+export function demoImageOriginalFlowWidth(naturalWidth: number): number | null {
+  if (!Number.isSafeInteger(naturalWidth) || naturalWidth < 1) return null;
+  return Math.max(40, Math.min(480, naturalWidth));
+}
