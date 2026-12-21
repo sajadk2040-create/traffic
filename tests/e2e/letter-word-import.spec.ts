@@ -1,6 +1,7 @@
 // @ts-nocheck — Run with Playwright CLI when @playwright/test is installed.
 import { test, expect } from '@playwright/test';
-import { zipSync, strToU8 } from 'fflate';
+import { zipSync, strToU8, unzipSync, strFromU8 } from 'fflate';
+import { readFile } from 'node:fs/promises';
 const types = '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>';
 const doc = '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr><w:r><w:rPr><w:b/></w:rPr><w:t>عنوان وارده</w:t></w:r></w:p><w:p><w:r><w:t>متن وارد شده</w:t></w:r></w:p><w:tbl><w:tr><w:tc><w:p><w:r><w:t>خانه اول</w:t></w:r></w:p></w:tc><w:tc><w:p><w:r><w:t>خانه دوم</w:t></w:r></w:p></w:tc></w:tr></w:tbl></w:body></w:document>';
 const file = { name: 'test.docx', mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', buffer: Buffer.from(zipSync({ '[Content_Types].xml': strToU8(types), 'word/document.xml': strToU8(doc) })) };
@@ -21,4 +22,26 @@ test('DOCX insertion and guarded replacement are undoable and keep simple struct
   await dialog.getByRole('button', { name: 'جایگزینی کل متن با Word' }).click(); await dialog.getByRole('button', { name: 'تأیید جایگزینی متن' }).click(); await expect(editor).not.toContainText('متن قدیمی');
   await page.keyboard.press('Control+z'); await expect(editor).toContainText('تغییر'); await page.keyboard.press('Control+Shift+z'); await expect(editor).toContainText('عنوان وارده');
   await dialog.getByRole('button', { name: 'ثبت تغییر محلی' }).click(); await dialog.getByRole('button', { name: 'ویرایش پیش‌نویس فرضی' }).click(); await expect(editor.locator('table')).toHaveCount(1);
+});
+
+test('numbering in DOCX imports flat lists, preserves restarts and roundtrips to Word', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name === 'mobile-rtl', 'Desktop keyboard coverage.'); test.setTimeout(100_000);
+  const p = (id, text) => `<w:p><w:pPr><w:numPr><w:ilvl w:val="0"/><w:numId w:val="${id}"/></w:numPr></w:pPr><w:r><w:t>${text}</w:t></w:r></w:p>`;
+  const xml = `<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${p(7, 'پنجم')}${p(7, 'ششم')}<w:p><w:r><w:t>وقفه</w:t></w:r></w:p>${p(7, 'هفتم')}${p(8, 'نشانه')}</w:body></w:document>`;
+  const number = '<w:numbering xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:abstractNum w:abstractNumId="1"><w:lvl w:ilvl="0"><w:start w:val="5"/><w:numFmt w:val="decimal"/><w:lvlText w:val="%1."/></w:lvl></w:abstractNum><w:abstractNum w:abstractNumId="2"><w:lvl w:ilvl="0"><w:numFmt w:val="bullet"/><w:lvlText w:val="•"/></w:lvl></w:abstractNum><w:num w:numId="7"><w:abstractNumId w:val="1"/></w:num><w:num w:numId="8"><w:abstractNumId w:val="2"/></w:num></w:numbering>';
+  const rel = '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="n" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/numbering" Target="numbering.xml"/></Relationships>';
+  const cts = types.replace('</Types>', '<Override PartName="/word/numbering.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.numbering+xml"/></Types>');
+  const listFile = { name: 'lists.docx', mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', buffer: Buffer.from(zipSync({ '[Content_Types].xml': strToU8(cts), 'word/document.xml': strToU8(xml), 'word/numbering.xml': strToU8(number), 'word/_rels/document.xml.rels': strToU8(rel) })) };
+  await page.goto('/'); await page.getByRole('button', { name: 'فرایندهای نمونه', exact: true }).click(); await page.getByText('نمونه کارتابل مشترک نامه و فرایند').click();
+  await page.locator('tbody tr').filter({ hasText: 'پیش‌نویس فرضی درخواست' }).first().dblclick(); const dialog = page.getByRole('dialog', { name: 'پیش‌نویس فرضی درخواست' });
+  await dialog.getByRole('button', { name: 'ویرایش پیش‌نویس فرضی' }).click(); const editor = dialog.locator('.letter-rich-content[contenteditable=true]'); await expect(editor).toBeVisible();
+  await dialog.getByRole('tab', { name: 'ابزارها و فایل' }).click(); await dialog.getByText('ورود فایل Word آزمایشی', { exact: true }).click(); await dialog.getByLabel('انتخاب فایل Word').setInputFiles(listFile);
+  await expect(dialog.getByLabel('پیش‌نمایش متن Word')).toContainText('پنجم'); await dialog.getByRole('button', { name: 'جایگزینی کل متن با Word' }).click(); await dialog.getByRole('button', { name: 'تأیید جایگزینی متن' }).click();
+  await expect(editor.locator('ol')).toHaveCount(2); await expect(editor.locator('ol').nth(0)).toHaveAttribute('start', '5'); await expect(editor.locator('ol').nth(1)).toHaveAttribute('start', '7');
+  await expect(editor.locator('ul')).toHaveCount(1); await expect(editor.locator('li')).toHaveCount(4);
+  await page.keyboard.press('Control+z'); await expect(editor).not.toContainText('پنجم'); await page.keyboard.press('Control+Shift+z'); await expect(editor.locator('ol')).toHaveCount(2);
+  await dialog.getByText('خروجی Word آزمایشی', { exact: true }).click(); await dialog.getByRole('button', { name: 'آماده‌سازی و بررسی محدودیت‌ها' }).click();
+  const [download] = await Promise.all([page.waitForEvent('download'), dialog.getByRole('button', { name: 'دریافت Word آزمایشی' }).click()]);
+  const zip = unzipSync(new Uint8Array(await readFile(await download.path())));
+  expect(strFromU8(zip['word/document.xml'])).toContain('<w:numPr>'); expect(strFromU8(zip['word/numbering.xml'])).toContain('w:val="5"'); expect(strFromU8(zip['word/numbering.xml'])).toContain('w:val="7"');
 });

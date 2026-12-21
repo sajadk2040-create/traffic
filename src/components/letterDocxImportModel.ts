@@ -1,17 +1,19 @@
 import type { JSONContent } from '@tiptap/core';
 import { Inflate } from 'fflate';
+import { parseDemoDocxNumbering } from './letterDocxNumbering';
 
 export const DEMO_DOCX_MAX_BYTES = 2 * 1024 * 1024;
 const XML_MAX = 4 * 1024 * 1024, MAX_BLOCKS = 2000, MAX_CHARS = 200_000;
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
 const CT = 'http://schemas.openxmlformats.org/package/2006/content-types';
 const MAIN = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml';
-const wanted = new Set(['[Content_Types].xml', 'word/document.xml']);
+const required = new Set(['[Content_Types].xml', 'word/document.xml']);
+const wanted = new Set([...required, 'word/numbering.xml', 'word/_rels/document.xml.rels']);
 // ZIP CRC detects accidental corruption; it is not an authenticity check.
 const crcTable = Uint32Array.from({ length: 256 }, (_, i) => { let n = i; for (let bit = 0; bit < 8; bit++) n = (n >>> 1) ^ (n & 1 ? 0xedb88320 : 0); return n >>> 0; });
 function crc32(bytes: Uint8Array): number { let crc = 0xffffffff; for (const byte of bytes) crc = (crc >>> 8) ^ crcTable[(crc ^ byte) & 0xff]; return (crc ^ 0xffffffff) >>> 0; }
 
-/** Validate the central directory before inflating only the two small XML parts we read. */
+/** Validate the central directory before inflating only bounded XML parts needed for document and numbering. */
 function extractParts(bytes: Uint8Array): Record<string, Uint8Array> {
   if (!bytes.length || bytes.length > DEMO_DOCX_MAX_BYTES) throw new Error('size');
   const v = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength), n = bytes.length;
@@ -38,7 +40,7 @@ function extractParts(bytes: Uint8Array): Record<string, Uint8Array> {
     }
     cursor = next;
   }
-  if (cursor !== end || sizes.size !== wanted.size) throw new Error('zip');
+  if (cursor !== end || [...required].some(name => !sizes.has(name)) || [...sizes.values()].reduce((sum, entry) => sum + entry.size, 0) > 8 * 1024 * 1024) throw new Error('zip');
   const result: Record<string, Uint8Array> = Object.create(null);
   for (const [name, info] of sizes) {
     const source = bytes.subarray(info.dataStart, info.dataStart + info.compressed);
@@ -78,7 +80,34 @@ export function importDemoWord(bytes: Uint8Array): { content: JSONContent[]; war
   const body = doc.documentElement.namespaceURI === W && doc.documentElement.localName === 'document' ? children(doc.documentElement, 'body')[0] : undefined;
   if (!validType || !body) throw new Error('document');
   let blocks = 0, chars = 0;
-  const warnings = new Set<string>(['ورود Word محدود است: فقط متن، بند، عنوان‌های استاندارد ۱ تا ۳، جدول ساده و قالب ضخیم، مورب، زیرخط و خط‌خورده منتقل می‌شوند. فهرست‌ها به بند عادی تبدیل می‌شوند. متن پنهان و حذف‌شده، تصویر، پیوند، یادداشت، میدان، سربرگ و پانوشت، صفحه‌بندی، جهت، فاصله، رنگ، قلم، سرستون و ظاهر جدول و ساختارهای پیچیده ممکن است حذف یا تغییر کنند. فایل اصلی را نگه دارید و نتیجه را بررسی کنید.']);
+  const warnings = new Set<string>(['ورود Word محدود است: فقط متن، بند، عنوان‌های استاندارد ۱ تا ۳، جدول ساده و قالب ضخیم، مورب، زیرخط و خط‌خورده منتقل می‌شوند. فهرست‌های صریح و سادهٔ تک‌سطحی در بدنه، با عدد یا حروف لاتین و نشانه‌های پشتیبانی‌شده منتقل می‌شوند؛ فهرست‌های چندسطحی، داخل جدول یا وابسته به سبک بند ممکن است به بند عادی تبدیل شوند و شماره یا نشانهٔ آنها حذف شود. ظاهر و تورفتگی فهرست‌ها ممکن است تفاوت کند. متن پنهان و حذف‌شده، تصویر، پیوند، یادداشت، میدان، سربرگ و پانوشت، صفحه‌بندی، جهت، فاصله، رنگ، قلم، سرستون و ظاهر جدول و ساختارهای پیچیده ممکن است حذف یا تغییر کنند. فایل اصلی را نگه دارید و نتیجه را بررسی کنید.']);
+  let numbering = new Map<string, { kind: 'bulletList' | 'orderedList'; style: string; start: number }>();
+  if (parts['word/numbering.xml'] && parts['word/_rels/document.xml.rels']) {
+    try { numbering = parseDemoDocxNumbering(types, xml(parts['word/_rels/document.xml.rels']), xml(parts['word/numbering.xml'])); }
+    catch { warnings.add('تعریف فهرست Word قابل خواندن نبود؛ شماره‌ها و نشانه‌ها ممکن است منتقل نشوند.'); }
+  }
+  const numericId = (value: string | null): string | null => {
+    if (!value || !/^\d{1,10}$/.test(value)) return null;
+    const number = Number(value); return Number.isSafeInteger(number) && number >= 0 && number <= 2147483647 ? String(number) : null;
+  };
+  const paragraphListInfo = (p: Element): { present: boolean; id: string | null; level: string | null } => {
+    const props = children(p, 'pPr')[0], nums = props ? children(props, 'numPr') : [];
+    if (!nums.length) return { present: false, id: null, level: null };
+    const ids = children(nums[0], 'numId'), levels = children(nums[0], 'ilvl');
+    return { present: true, id: nums.length === 1 && ids.length === 1 ? numericId(attr(ids[0], 'val')) : null, level: levels.length === 1 ? numericId(attr(levels[0], 'val')) : null };
+  };
+  // Never guess continuation when the same numbering instance occurs in a table, nested level, or heading.
+  const forbidden = new Set<string>();
+  for (const p of Array.from(body.getElementsByTagNameNS(W, 'p'))) {
+    const info = paragraphListInfo(p); if (!info.present || info.id === '0') continue;
+    const props = children(p, 'pPr')[0], style = props && children(props, 'pStyle')[0];
+    if (info.id && (p.parentElement !== body || info.level !== '0' || /^Heading[123]$/i.test(style ? attr(style, 'val') ?? '' : ''))) forbidden.add(info.id);
+  }
+  const listWarning = 'فهرست چندسطحی، نامعتبر یا پشتیبانی‌نشده به بند عادی تبدیل شد؛ شماره یا نشانهٔ آن حفظ نمی‌شود.';
+  for (const p of Array.from(body.getElementsByTagNameNS(W, 'p'))) {
+    const info = paragraphListInfo(p);
+    if (info.present && info.id !== '0' && (!info.id || info.level !== '0' || forbidden.has(info.id) || !numbering.has(info.id))) warnings.add(listWarning);
+  }
   const countBlock = () => { if (++blocks > MAX_BLOCKS) throw new Error('limit'); };
   const textNode = (text: string, marks: { type: string }[] = []): JSONContent | null => {
     chars += text.length; if (chars > MAX_CHARS) throw new Error('limit');
@@ -121,9 +150,29 @@ export function importDemoWord(bytes: Uint8Array): { content: JSONContent[]; war
       else for (const p of paragraphs) output.push(paragraph(p));
     }
   };
+  const nextNumber = new Map<string, number>();
+  let activeList: { id: string; node: JSONContent } | null = null;
   for (const block of children(body)) {
-    if (block.localName === 'p') output.push(paragraph(block));
-    else if (block.localName === 'tbl') {
+    if (block.localName === 'p') {
+      const info = paragraphListInfo(block), definition = info.id ? numbering.get(info.id) : undefined;
+      const value = info.id && definition ? nextNumber.get(info.id) ?? definition.start : 0;
+      const canGroup = info.present && info.id !== null && info.id !== '0' && info.level === '0' && !forbidden.has(info.id) && !!definition && value <= 2147483647;
+      const entry = paragraph(block);
+      if (!canGroup || !definition || !info.id || entry.type !== 'paragraph') {
+        if (info.present && info.id !== '0') warnings.add(listWarning);
+        activeList = null; output.push(entry); continue;
+      }
+      if (!activeList || activeList.id !== info.id) {
+        countBlock();
+        const node: JSONContent = { type: definition.kind, attrs: { demoListStyle: definition.style, ...(definition.kind === 'orderedList' ? { start: value } : {}) }, content: [] };
+        output.push(node); activeList = { id: info.id, node };
+      }
+      activeList.node.content!.push({ type: 'listItem', content: [entry] });
+      if (definition.kind === 'orderedList') nextNumber.set(info.id, value + 1);
+      continue;
+    }
+    activeList = null;
+    if (block.localName === 'tbl') {
       const rows = children(block, 'tr'), cells = rows.map(row => children(row, 'tc'));
       const grid = children(block, 'tblGrid')[0], columns = grid ? children(grid, 'gridCol').length : 0;
       const omittedGridCells = rows.some(row => { const props = children(row, 'trPr')[0]; return !!props && ['gridBefore', 'gridAfter'].some(key => children(props, key).some(item => (attr(item, 'val') ?? '') !== '0')); });

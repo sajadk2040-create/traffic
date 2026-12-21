@@ -24,6 +24,46 @@ async function main() {
   const wordDoc = schema.nodeFromJSON({ type: 'doc', content: parsed.content });
   const exported = await makeDemoWordBlob(wordDoc), roundtrip = importDemoWord(new Uint8Array(await exported.blob.arrayBuffer()));
   assert.equal(roundtrip.content[0].type, 'heading'); assert.equal(roundtrip.content[2].type, 'table');
+  const listDoc = schema.nodeFromJSON({ type: 'doc', content: [
+    { type: 'orderedList', attrs: { start: 4, demoListStyle: 'decimal' }, content: [{ type: 'listItem', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'چهارم' }] }] }, { type: 'listItem', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'پنجم' }] }] }] },
+    { type: 'bulletList', attrs: { demoListStyle: 'circle' }, content: [{ type: 'listItem', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'گلوله' }] }] }] },
+    { type: 'orderedList', attrs: { start: 2, demoListStyle: 'lower-alpha' }, content: [{ type: 'listItem', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'حروف' }] }] }] }
+  ] });
+  const listBlob = await makeDemoWordBlob(listDoc), listRoundtrip = importDemoWord(new Uint8Array(await listBlob.blob.arrayBuffer()));
+  assert.deepEqual(listRoundtrip.content.map(item => item.type), ['orderedList', 'bulletList', 'orderedList']);
+  assert.equal(listRoundtrip.content[0].attrs?.start, 4); assert.equal(listRoundtrip.content[0].content?.length, 2);
+  assert.equal(listRoundtrip.content[1].attrs?.demoListStyle, 'circle'); assert.equal(listRoundtrip.content[2].attrs?.demoListStyle, 'lower-alpha'); assert.equal(listRoundtrip.content[2].attrs?.start, 2);
+  schema.nodeFromJSON({ type: 'doc', content: listRoundtrip.content }).check();
+  const rel = '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="n" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/numbering" Target="numbering.xml"/></Relationships>';
+  const listTypes = types.replace('</Types>', '<Override PartName="/word/numbering.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.numbering+xml"/></Types>');
+  const numbering = `<w:numbering xmlns:w="${W}"><w:abstractNum w:abstractNumId="2"><w:lvl w:ilvl="0"><w:start w:val="1"/><w:numFmt w:val="decimal"/><w:lvlText w:val="%1."/></w:lvl></w:abstractNum><w:num w:numId="7"><w:abstractNumId w:val="2"/><w:lvlOverride w:ilvl="0"><w:startOverride w:val="5"/></w:lvlOverride></w:num></w:numbering>`;
+  const listPara = (text: string, level = 0) => `<w:p><w:pPr><w:numPr><w:ilvl w:val="${level}"/><w:numId w:val="7"/></w:numPr></w:pPr><w:r><w:t>${text}</w:t></w:r></w:p>`;
+  const numberedZip = (body: string, relationships = rel, number = numbering) => zipSync({ '[Content_Types].xml': strToU8(listTypes), 'word/document.xml': strToU8(wrap(body)), 'word/numbering.xml': strToU8(number), 'word/_rels/document.xml.rels': strToU8(relationships) });
+  const split = importDemoWord(numberedZip(listPara('اول') + listPara('دوم') + para('وقفه') + listPara('سوم')));
+  assert.deepEqual(split.content.map(item => item.type), ['orderedList', 'paragraph', 'orderedList']);
+  assert.equal(split.content[0].attrs?.start, 5); assert.equal(split.content[2].attrs?.start, 7);
+  const nested = importDemoWord(numberedZip(listPara('والد') + listPara('فرزند', 1) + listPara('ادامه')));
+  assert.ok(nested.content.every(item => item.type === 'paragraph') && nested.warnings.some(w => w.includes('فهرست چندسطحی')));
+  const inTable = importDemoWord(numberedZip(listPara('قبل') + `<w:tbl><w:tr><w:tc>${listPara('سلول')}</w:tc></w:tr></w:tbl>` + listPara('بعد')));
+  assert.equal(inTable.content[0].type, 'paragraph'); assert.equal(inTable.content[2].type, 'paragraph'); assert.ok(inTable.warnings.some(w => w.includes('فهرست چندسطحی')));
+  const external = importDemoWord(numberedZip(listPara('بیرونی'), rel.replace('Target="numbering.xml"', 'TargetMode="External" Target="numbering.xml"')));
+  assert.equal(external.content[0].type, 'paragraph'); assert.ok(external.warnings.some(w => w.includes('فهرست چندسطحی')));
+  const unsupported = importDemoWord(numberedZip(listPara('رومی'), rel, numbering.replace('w:val="decimal"', 'w:val="upperRoman"')));
+  assert.equal(unsupported.content[0].type, 'paragraph'); assert.ok(unsupported.warnings.some(w => w.includes('فهرست چندسطحی')));
+  const duplicatedNumber = numbering.replace('</w:numbering>', '<w:num w:numId="7"><w:abstractNumId w:val="2"/></w:num></w:numbering>');
+  const duplicate = importDemoWord(numberedZip(listPara('تکراری'), rel, duplicatedNumber));
+  assert.equal(duplicate.content[0].type, 'paragraph'); assert.ok(duplicate.warnings.some(w => w.includes('فهرست چندسطحی')));
+  const overflowNumber = numbering.replace('w:startOverride w:val="5"', 'w:startOverride w:val="2147483647"');
+  const overflow = importDemoWord(numberedZip(listPara('آخر') + listPara('بیشتر'), rel, overflowNumber));
+  assert.equal(overflow.content[0].attrs?.start, 2147483647); assert.equal(overflow.content[1].type, 'paragraph'); assert.ok(overflow.warnings.some(w => w.includes('فهرست چندسطحی')));
+  const maliciousPath = importDemoWord(numberedZip(listPara('مسیر'), rel.replace('numbering.xml', '../numbering.xml')));
+  assert.equal(maliciousPath.content[0].type, 'paragraph');
+  const noExplicitLevel = importDemoWord(numberedZip(listPara('بدون سطح').replace('<w:ilvl w:val="0"/>', '')));
+  assert.equal(noExplicitLevel.content[0].type, 'paragraph'); assert.ok(noExplicitLevel.warnings.some(w => w.includes('فهرست چندسطحی')));
+  const brokenNumbering = importDemoWord(numberedZip(listPara('خراب'), rel, '<broken>'));
+  assert.equal(brokenNumbering.content[0].type, 'paragraph'); assert.ok(brokenNumbering.warnings.some(w => w.includes('تعریف فهرست')));
+  const missing = importDemoWord(zip(wrap(listPara('نامعلوم'))));
+  assert.equal(missing.content[0].type, 'paragraph'); assert.ok(missing.warnings.some(w => w.includes('فهرست چندسطحی')));
   const hidden = importDemoWord(zip(wrap('<w:p><w:r><w:rPr><w:vanish/></w:rPr><w:t>محرمانه</w:t></w:r><w:r><w:t>آشکار</w:t></w:r><w:del><w:r><w:t>حذف شده</w:t></w:r></w:del></w:p>')));
   assert.equal(hidden.content[0].content?.map(item => item.text).join(''), 'آشکار');
   const corrupt = zip(source); const ce = corrupt.length - 22, cv = new DataView(corrupt.buffer, corrupt.byteOffset, corrupt.byteLength), cc = cv.getUint32(ce + 16, true); cv.setUint32(cc + 16, cv.getUint32(cc + 16, true) ^ 1, true);
