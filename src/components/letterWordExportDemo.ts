@@ -3,7 +3,7 @@ import { demoLetterIdentifier } from '../sim/letterIdentifierDemo';
 import { demoSenderDisplay } from '../sim/letterSenderDemo';
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model';
 import { TableMap } from '@tiptap/pm/tables';
-import { AlignmentType, BorderStyle, Document, Footer, Header, HeadingLevel, ImageRun, LevelFormat, LevelSuffix, LineRuleType, PageNumber, PageOrientation, Packer, Paragraph, Table, TableCell, TableRow, TextRun, VerticalAlignTable, WidthType, type IRunOptions, type ISpacingProperties, type NumberingDefinition } from 'docx';
+import { AlignmentType, BorderStyle, Document, Footer, Header, HeadingLevel, ImageRun, LevelFormat, LevelSuffix, LineRuleType, PageNumber, PageOrientation, Packer, Paragraph, Table, TableCell, TableRow, TableLayoutType, TextRun, VerticalAlignTable, WidthType, type IRunOptions, type ISpacingProperties, type NumberingDefinition } from 'docx';
 import { DEMO_CELL_BACKGROUNDS, DEMO_LINE_HEIGHTS, DEMO_PARAGRAPH_SPACING } from './letterEditorSchema';
 import { demoWordImageSize, demoWordRaster } from './letterWordImageDemo';
 import { demoPageDimensions, normalizeDemoPageLayout } from '../sim/letterPageLayoutDemo';
@@ -113,13 +113,27 @@ function isExportableTable(table: ProseMirrorNode): boolean {
   } catch { return false; }
 }
 function makeWordTable(table: ProseMirrorNode, warnings: Set<string>, usablePageWidth: number, imageParagraph: (image: ProseMirrorNode, maxWidth: number) => Paragraph | null, listParagraphs: (list: ProseMirrorNode, header: boolean, maxWidth: number, imageParagraph: (image: ProseMirrorNode, maxWidth: number) => Paragraph | null) => Paragraph[]): Table {
-  const gridColumns = TableMap.get(table).width;
+  const map = TableMap.get(table), gridColumns = map.width;
+  // A resized table has complete logical-column widths in its first row. Fit an
+  // oversized table to the printable page, preserving the relative proportions.
+  const firstRowWidths: number[] = [];
+  table.firstChild?.forEach(cell => {
+    const widths = cell.attrs.colwidth;
+    if (!Array.isArray(widths) || widths.length !== cell.attrs.colspan || widths.some((n: unknown) => typeof n !== 'number' || !Number.isFinite(n) || n < 1 || n > 1000)) { firstRowWidths.length = 0; firstRowWidths.push(NaN); return; }
+    firstRowWidths.push(...widths);
+  });
+  const custom = firstRowWidths.length === gridColumns && firstRowWidths.every(Number.isFinite);
+  const totalWidth = firstRowWidths.reduce((sum, n) => sum + n, 0);
+  const scale = custom && totalWidth > usablePageWidth ? usablePageWidth / totalWidth : 1;
+  const columnWidths = custom ? firstRowWidths.map(n => Math.max(1, Math.round(n * scale * 15))) : null;
   warnings.add('عرض ستون‌های جدول و نقش عنوان خانه‌ها ممکن است در Word دقیقاً حفظ نشود.');
   const rows: TableRow[] = [];
-  table.forEach((row, _offset, rowIndex) => {
+  table.forEach((row, rowOffset, rowIndex) => {
     const cells: TableCell[] = [];
     let fullHeader = row.childCount > 0;
-    row.forEach(cell => {
+    row.forEach((cell, cellOffset) => {
+      const rect = columnWidths ? map.findCell(rowOffset + 1 + cellOffset) : null;
+      const cellWidth = rect && columnWidths ? columnWidths.slice(rect.left, rect.right).reduce((sum, n) => sum + n, 0) : null;
       const isHeader = cell.type.name === 'tableHeader'; fullHeader &&= isHeader;
       const background = cell.attrs.demoCellBackground;
       const fill = ownKey(DEMO_CELL_BACKGROUNDS, background) ? DEMO_CELL_BACKGROUNDS[background as keyof typeof DEMO_CELL_BACKGROUNDS].slice(1) : isHeader ? 'f1f5f9' : undefined;
@@ -129,7 +143,7 @@ function makeWordTable(table: ProseMirrorNode, warnings: Set<string>, usablePage
       const size = ownKey(borderSizes, borderName) ? borderSizes[borderName as keyof typeof borderSizes] : undefined;
       const border = size ? { style: BorderStyle.SINGLE, size, color: '94a3b8' } : undefined;
       const children: Paragraph[] = [];
-      const maxWidth = Math.max(1, Math.floor(usablePageWidth * cell.attrs.colspan / gridColumns - 12));
+      const maxWidth = Math.max(1, Math.floor((cellWidth === null ? usablePageWidth * cell.attrs.colspan / gridColumns : cellWidth / 15) - 12));
       cell.forEach(block => {
         if (block.type.name === 'image') {
           // Approximate the width available inside the cell, leaving room for Word's padding.
@@ -139,11 +153,11 @@ function makeWordTable(table: ProseMirrorNode, warnings: Set<string>, usablePage
         else children.push(paragraphFor(block, warnings, '', isHeader));
       });
       if (!children.length) children.push(new Paragraph(''));
-      cells.push(new TableCell({ children, columnSpan: cell.attrs.colspan, rowSpan: cell.attrs.rowspan, ...(fill ? { shading: { fill } } : {}), verticalAlign, ...(border ? { borders: { top: border, bottom: border, left: border, right: border } } : {}) }));
+      cells.push(new TableCell({ children, columnSpan: cell.attrs.colspan, rowSpan: cell.attrs.rowspan, ...(cellWidth === null ? {} : { width: { size: cellWidth, type: WidthType.DXA } }), ...(fill ? { shading: { fill } } : {}), verticalAlign, ...(border ? { borders: { top: border, bottom: border, left: border, right: border } } : {}) }));
     });
     rows.push(new TableRow({ children: cells, tableHeader: rowIndex === 0 && fullHeader }));
   });
-  return new Table({ rows, visuallyRightToLeft: true, width: { size: 100, type: WidthType.PERCENTAGE } });
+  return new Table({ rows, visuallyRightToLeft: true, ...(columnWidths ? { columnWidths, layout: TableLayoutType.FIXED, width: { size: columnWidths.reduce((sum, n) => sum + n, 0), type: WidthType.DXA } } : { width: { size: 100, type: WidthType.PERCENTAGE } }) });
 }
 const bulletSymbols = { disc: '•', circle: '○', square: '▪' } as const;
 /** Limit nested traversal and reject structures whose content we cannot preserve here. */
