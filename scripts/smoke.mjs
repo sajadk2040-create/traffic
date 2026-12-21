@@ -601,6 +601,7 @@ import { decodeDemoPlainText, exportDemoPlainText, DEMO_TEXT_FILE_MAX_BYTES, DEM
 import { makeDemoWordBlob, createDemoWordDocument, demoWordParagraphSpacing, DEMO_WORD_BASE_WARNING, DEMO_WORD_PAGE_FIELD_WARNING } from '${path.join(ROOT, 'src/components/letterWordExportDemo.ts')}';
 import { demoWordRaster, demoWordImageSize } from '${path.join(ROOT, 'src/components/letterWordImageDemo.ts')}';
 import { demoWordSnapshotCurrent } from '${path.join(ROOT, 'src/components/letterWordExportFreshness.ts')}';
+import { demoTableSortInfo, sortDemoTable } from '${path.join(ROOT, 'src/components/letterTableSort.ts')}';
 import { canMoveDemoTable, moveDemoTable, moveDemoTableToBoundary } from '${path.join(ROOT, 'src/components/letterTableMove.ts')}';
 import { unzipSync, strFromU8 } from '${path.join(ROOT, 'node_modules/fflate/esm/index.mjs')}';
 import { demoLetterSchema, demoLetterDocumentFromText, setDemoBlockAttribute, setDemoBlockStyle, getDemoBlockStyle, getDemoCellAttribute, setDemoCellAttribute, selectDemoTableRange, DEMO_SYMBOLS } from '${path.join(ROOT, 'src/components/letterEditorSchema.ts')}';
@@ -2688,6 +2689,46 @@ function memStore() {
     assert.equal(undo(state, tr => { state = state.apply(tr); }), true); assert.deepEqual(state.doc.toJSON(), moveDoc.toJSON());
     assert.equal(redo(state, tr => { state = state.apply(tr); }), true); assert.deepEqual(state.doc.toJSON(), result);
   }
+  const sortCell = (text, attrs = {}, kind = 'tableCell') => ({ type: kind, attrs, content: [{ type: 'paragraph', content: text ? [{ type: 'text', text }] : [] }] });
+  const sortRow = (value, label, kind = 'tableCell') => ({ type: 'tableRow', content: [sortCell(value, {}, kind), sortCell(label, {}, kind)] });
+  const sortDoc = letterSchema.nodeFromJSON({ type: 'doc', content: [{ type: 'table', content: [
+    sortRow('عدد', 'عنوان', 'tableHeader'), sortRow('۱۰', 'ده'), sortRow('۲', 'دو-الف'), sortRow('', 'خالی'), sortRow('2', 'دو-ب'),
+  ] }, { type: 'paragraph' }] }); sortDoc.check();
+  let cursor = 0; sortDoc.descendants((node, pos) => { if (node.isText && node.text === '۱۰') cursor = pos + 1; });
+  let sortState = EditorState.create({ doc: sortDoc, selection: TextSelection.create(sortDoc, cursor), plugins: [history()] });
+  const sortView = { editable: true, get state() { return sortState; }, dispatch(tr) { sortState = sortState.apply(tr); } };
+  assert.deepEqual(demoTableSortInfo(sortState), { ok: true, column: 1, header: true });
+  const rowLabels = () => Array.from({ length: sortState.doc.child(0).childCount }, (_, i) => sortState.doc.child(0).child(i).child(1).textContent);
+  assert.equal(sortDemoTable(sortView, 'ascending'), true);
+  assert.deepEqual(rowLabels(), ['عنوان', 'دو-الف', 'دو-ب', 'ده', 'خالی']);
+  assert.equal(sortState.selection.$from.parent.textContent, '۱۰');
+  assert.equal(undo(sortState, tr => { sortState = sortState.apply(tr); }), true); assert.deepEqual(sortState.doc.toJSON(), sortDoc.toJSON());
+  assert.equal(redo(sortState, tr => { sortState = sortState.apply(tr); }), true); assert.deepEqual(rowLabels(), ['عنوان', 'دو-الف', 'دو-ب', 'ده', 'خالی']);
+  assert.equal(sortDemoTable(sortView, 'descending'), true); assert.deepEqual(rowLabels(), ['عنوان', 'ده', 'دو-الف', 'دو-ب', 'خالی']);
+  assert.equal(sortDemoTable(sortView, 'descending'), false);
+  sortView.editable = false; assert.equal(sortDemoTable(sortView, 'ascending'), false); sortView.editable = true;
+  const sortedWord = await makeDemoWordBlob(sortState.doc);
+  const sortedXml = strFromU8(unzipSync(new Uint8Array(await sortedWord.blob.arrayBuffer()))['word/document.xml']);
+  assert.ok(sortedXml.indexOf('ده') < sortedXml.indexOf('دو-الف') && sortedXml.indexOf('دو-ب') < sortedXml.indexOf('خالی'));
+  const mergedSortDoc = letterSchema.nodeFromJSON({ type: 'doc', content: [{ type: 'table', content: [
+    { type: 'tableRow', content: [sortCell('ادغام', { colspan: 2 })] }, sortRow('۱', 'ب')
+  ] }] }); mergedSortDoc.check();
+  let mergedSortCursor = 0; mergedSortDoc.descendants((node, pos) => { if (node.isText && node.text === 'ادغام') mergedSortCursor = pos; });
+  const mergedSortState = EditorState.create({ doc: mergedSortDoc, selection: TextSelection.create(mergedSortDoc, mergedSortCursor) });
+  assert.equal(demoTableSortInfo(mergedSortState).ok, false);
+  assert.equal(sortDemoTable({ editable: true, state: mergedSortState, dispatch() { throw new Error('unexpected dispatch'); } }, 'ascending'), false);
+  const refSortJSON = sortDoc.toJSON();
+  refSortJSON.content[0].content[1].content[0].content[0].content[0].marks = [{ type: 'demoInlineReference', attrs: { occurrenceId: 'ref', targetId: 'letter' } }];
+  const refSortDoc = letterSchema.nodeFromJSON(refSortJSON); refSortDoc.check();
+  const refSortState = EditorState.create({ doc: refSortDoc, selection: TextSelection.create(refSortDoc, cursor) });
+  assert.equal(demoTableSortInfo(refSortState).ok, false);
+  const imageSortJSON = sortDoc.toJSON();
+  imageSortJSON.content[0].content[1].content[1].content.push({ type: 'image', attrs: { src: 'data:image/png;base64,' + pngBase64, alt: 'نمونه' } });
+  const imageSortDoc = letterSchema.nodeFromJSON(imageSortJSON); imageSortDoc.check();
+  const imageSortState = EditorState.create({ doc: imageSortDoc, selection: TextSelection.create(imageSortDoc, cursor) });
+  assert.equal(demoTableSortInfo(imageSortState).ok, false);
+  const selectedSortState = EditorState.create({ doc: sortDoc, selection: TextSelection.create(sortDoc, cursor - 1, cursor + 1) });
+  assert.equal(demoTableSortInfo(selectedSortState).ok, false);
   const styledMoveTable = JSON.parse(JSON.stringify(tableDocument.content[1]));
   styledMoveTable.content[0].attrs = { demoRowHeight: 90 };
   styledMoveTable.content[0].content[0].attrs = { colwidth: [180], demoCellBackground: 'teal' };

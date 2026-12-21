@@ -5,6 +5,7 @@ import { closeHistory } from '@tiptap/pm/history';
 import { DemoRecipientHistoryStep } from './letterInlineRecipient';
 import { EditorInlineReferences, type InlineReferenceController } from './EditorInlineReferences';
 import { EditorTableContextMenu, prepareDemoTableContext, type TableMenuPosition } from './EditorTableContextMenu';
+import { demoTableSortInfo, sortDemoTable } from './letterTableSort';
 import { canMoveDemoTable, moveDemoTable } from './letterTableMove';
 import { isInTable } from '@tiptap/pm/tables';
 import { DemoInlineReferenceStep, applyDemoInlineReferenceHistory, demoInlineReferenceMatches, demoInlineReferenceDateStatus, syncDemoInlineReferenceAccessibility } from './letterInlineReference';
@@ -54,6 +55,7 @@ function RichToolbar({ openSearchRef, openTableMenu, viewPreferences, setViewPre
   const inTable = editor.isActive('table');
   const tabs = [{ id: 'home', label: 'خانه' }, { id: 'edit', label: 'ویرایش' }, { id: 'insert', label: 'درج' }, { id: 'format', label: 'قالب‌بندی' }, { id: 'layout', label: 'چیدمان صفحه' }, { id: 'view', label: 'نمایش' }, { id: 'files', label: 'ابزارها و فایل' }, ...(inTable ? [{ id: 'table', label: 'جدول جاری' }] : [])];
   const activeTab = selectedTab === 'table' && !inTable ? 'home' : selectedTab;
+  const sortInfo = activeTab === 'table' ? demoTableSortInfo(editor.state) : { ok: false as const, reason: '' };
   React.useEffect(() => { if (!inTable && selectedTab === 'table') setSelectedTab('home'); }, [inTable, selectedTab]);
   const selectTab = (id: string) => {
     if (activeTab === 'files' && id !== 'files') filesRef.current?.querySelectorAll('details[open]').forEach(panel => { (panel as HTMLDetailsElement).open = false; });
@@ -178,6 +180,9 @@ function RichToolbar({ openSearchRef, openTableMenu, viewPreferences, setViewPre
       <ToolButton label="افزودن ستون پس از ستون جاری" disabled={!editor.isActive('table')} action={() => { editor.chain().focus().addColumnAfter().run(); }}>ستون بعد</ToolButton>
       <ToolButton label="ادغام خانه‌های انتخاب‌شده" disabled={!editor.can().mergeCells()} action={() => { editor.chain().focus().mergeCells().run(); }}>ادغام خانه‌ها</ToolButton>
       <ToolButton label="تقسیم خانه ادغام‌شده" disabled={!editor.can().splitCell()} action={() => { editor.chain().focus().splitCell().run(); }}>تقسیم خانه</ToolButton>
+      <ToolButton label="مرتب‌سازی صعودی جدول بر اساس ستون جاری" disabled={!sortInfo.ok} action={() => { sortDemoTable(editor.view, 'ascending'); editor.view.focus(); }}>مرتب‌سازی صعودی</ToolButton>
+      <ToolButton label="مرتب‌سازی نزولی جدول بر اساس ستون جاری" disabled={!sortInfo.ok} action={() => { sortDemoTable(editor.view, 'descending'); editor.view.focus(); }}>مرتب‌سازی نزولی</ToolButton>
+      <span className="px-1 text-xs leading-5 text-teal-900" role="status">{sortInfo.ok ? `ستون ${new Intl.NumberFormat('fa-IR').format(sortInfo.column)}؛ ${sortInfo.header ? 'ردیف عنوان ثابت می‌ماند' : 'بدون ردیف عنوان'}؛ همهٔ ردیف‌های داده مرتب می‌شوند و خانه‌های خالی در انتها می‌مانند. مقایسه متنی فارسی با ترتیب طبیعی رقم‌هاست، نه مرتب‌سازی عددی اعشاری یا تاریخ.` : sortInfo.reason}</span>
       <LetterCellBorderControls editor={editor} />
       <span className="px-1 text-xs text-teal-900">رنگ و نوع خط برای چهار ضلع خانه‌های انتخاب‌شده است؛ مرز مشترک ممکن است متفاوت نمایش داده شود.</span>
       <span className="px-1 text-xs text-teal-900">برای تغییر عرض، لبه چپ خانه و برای حداقل ارتفاع، لبه پایین ردیف را بکشید؛ متن بلند ردیف را گسترش می‌دهد. مرزهای کاملاً ادغام‌شده دستگیره ندارند. جدول سطح اصلی را از دستگیره بکشید یا از دکمه‌ها استفاده کنید؛ جابه‌جایی در جریان متن است.</span>
