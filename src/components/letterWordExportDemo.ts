@@ -4,7 +4,7 @@ import { demoSenderDisplay } from '../sim/letterSenderDemo';
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model';
 import { TableMap } from '@tiptap/pm/tables';
 import { AlignmentType, BorderStyle, Document, Footer, Header, HeadingLevel, HeightRule, HorizontalPositionRelativeFrom, VerticalPositionRelativeFrom, TextWrappingType, ImageRun, LevelFormat, LevelSuffix, LineRuleType, PageNumber, PageOrientation, Packer, Paragraph, Table, TableCell, TableRow, TableLayoutType, TextRun, VerticalAlignTable, WidthType, type IRunOptions, type ISpacingProperties, type NumberingDefinition } from 'docx';
-import { DEMO_CELL_BACKGROUNDS, DEMO_LINE_HEIGHTS, DEMO_PARAGRAPH_SPACING } from './letterEditorSchema';
+import { DEMO_CELL_BACKGROUNDS, DEMO_CELL_BORDER_COLORS, DEMO_LINE_HEIGHTS, DEMO_PARAGRAPH_SPACING } from './letterEditorSchema';
 import { demoWordImageSize, demoWordRaster } from './letterWordImageDemo';
 import { demoFloatingWordOffsets, isDemoFloatingPosition } from './letterFloatingImageGeometry';
 import { demoPageDimensions, normalizeDemoPageLayout } from '../sim/letterPageLayoutDemo';
@@ -86,6 +86,7 @@ function paragraphFor(block: ProseMirrorNode, warnings: Set<string>, prefix = ''
   return new Paragraph({ children: runsFor(block, warnings, prefix, header), heading: level, numbering, spacing, bidirectional: block.attrs.demoDirection !== 'ltr', alignment });
 }
 const borderSizes = { thin: 6, medium: 12, thick: 18 } as const;
+const borderStyles = { solid: BorderStyle.SINGLE, dashed: BorderStyle.DASHED, dotted: BorderStyle.DOTTED } as const;
 const cellVertical = { top: VerticalAlignTable.TOP, middle: VerticalAlignTable.CENTER, bottom: VerticalAlignTable.BOTTOM } as const;
 const ownKey = (obj: object, key: unknown): key is string => typeof key === 'string' && Object.prototype.hasOwnProperty.call(obj, key);
 /** Only rectangular, bounded tables with supported blocks are mapped to Word. */
@@ -142,7 +143,11 @@ function makeWordTable(table: ProseMirrorNode, warnings: Set<string>, usablePage
       const verticalAlign = ownKey(cellVertical, vertical) ? cellVertical[vertical as keyof typeof cellVertical] : undefined;
       const borderName = cell.attrs.demoCellBorder;
       const size = ownKey(borderSizes, borderName) ? borderSizes[borderName as keyof typeof borderSizes] : undefined;
-      const border = size ? { style: BorderStyle.SINGLE, size, color: '94a3b8' } : undefined;
+      const borderColor = cell.attrs.demoCellBorderColor, borderStyle = cell.attrs.demoCellBorderStyle;
+      const color = ownKey(DEMO_CELL_BORDER_COLORS, borderColor) ? DEMO_CELL_BORDER_COLORS[borderColor as keyof typeof DEMO_CELL_BORDER_COLORS].slice(1) : '94a3b8';
+      const style = ownKey(borderStyles, borderStyle) ? borderStyles[borderStyle as keyof typeof borderStyles] : BorderStyle.SINGLE;
+      const border = size || ownKey(DEMO_CELL_BORDER_COLORS, borderColor) || ownKey(borderStyles, borderStyle) ? { style, size: size ?? 6, color } : undefined;
+      if (border) warnings.add('ظاهر مرز مشترک خانه‌ها در Word ممکن است با ویرایشگر متفاوت باشد.');
       const children: Paragraph[] = [];
       const maxWidth = Math.max(1, Math.floor((cellWidth === null ? usablePageWidth * cell.attrs.colspan / gridColumns : cellWidth / 15) - 12));
       cell.forEach(block => {

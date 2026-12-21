@@ -2472,8 +2472,8 @@ function memStore() {
 
   const styledWordTable = letterSchema.nodeFromJSON({ type: 'doc', content: [{ type: 'table', content: [
     { type: 'tableRow', content: [
-      { type: 'tableHeader', attrs: { demoCellBackground: 'teal', demoCellBorder: 'thick', demoCellVerticalAlign: 'middle' }, content: [{ type: 'paragraph', content: [{ type: 'text', text: 'سرستون' }] }] },
-      { type: 'tableHeader', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'عنوان دوم' }] }] },
+      { type: 'tableHeader', attrs: { demoCellBackground: 'teal', demoCellBorder: 'thick', demoCellBorderColor: 'blue', demoCellBorderStyle: 'dashed', demoCellVerticalAlign: 'middle' }, content: [{ type: 'paragraph', content: [{ type: 'text', text: 'سرستون' }] }] },
+      { type: 'tableHeader', attrs: { demoCellBorderColor: 'red', demoCellBorderStyle: 'dotted' }, content: [{ type: 'paragraph', content: [{ type: 'text', text: 'عنوان دوم' }] }] },
     ] },
     { type: 'tableRow', content: [tableCell('tableCell', 'الف'), tableCell('tableCell', 'ب')] },
   ] }] }); styledWordTable.check();
@@ -2484,6 +2484,9 @@ function memStore() {
   assert.ok(styledWordXml.includes('ccfbf1'));
   assert.ok(styledWordXml.includes('w:vAlign') && styledWordXml.includes('center'));
   assert.ok(styledWordXml.includes('w:sz="18"'));
+  assert.ok(styledWordXml.includes('w:val="dashed"') && styledWordXml.includes('w:color="0369a1"'));
+  assert.match(styledWordXml, /w:val="dotted"[^>]*w:color="b91c1c"[^>]*w:sz="6"/);
+  assert.ok(styledWordBlob.warnings.some(w => w.includes('مرز مشترک')));
   assert.ok(styledWordXml.includes('w:bCs'));
   assert.equal(styledWordBlob.warnings.some(w => w.includes('جدول پیچیده')), false);
   const mergedWordTable = letterSchema.nodeFromJSON({ type: 'doc', content: [{ type: 'table', content: [
@@ -2757,9 +2760,27 @@ function memStore() {
   cellStyleState = cellStyleState.apply(cellStyleTr);
   assert.equal(undo(cellStyleState, transaction => { cellStyleState = cellStyleState.apply(transaction); }), true);
   assert.equal(cellStyleState.doc.nodeAt(tableCells[3]).attrs.demoCellVerticalAlign, 'middle');
+  for (const [key, value] of [['demoCellBorderColor', 'blue'], ['demoCellBorderStyle', 'dotted']]) {
+    cellStyleState = cellStyleState.apply(closeHistory(cellStyleState.tr));
+    let tr = cellStyleState.tr;
+    assert.equal(setDemoCellAttribute(cellStyleState, tr, key, value), true);
+    cellStyleState = cellStyleState.apply(tr);
+    assert.equal(getDemoCellAttribute(cellStyleState, key), value);
+    assert.equal(cellStyleState.doc.nodeAt(tableCells[1]).attrs[key], value);
+    assert.equal(cellStyleState.doc.nodeAt(tableCells[3]).attrs[key], value);
+    assert.equal(cellStyleState.doc.nodeAt(tableCells[0]).attrs[key], null);
+    assert.equal(setDemoCellAttribute(cellStyleState, cellStyleState.tr, key, 'invalid'), false);
+    assert.equal(undo(cellStyleState, transaction => { cellStyleState = cellStyleState.apply(transaction); }), true);
+    assert.equal(getDemoCellAttribute(cellStyleState, key), '');
+    assert.equal(redo(cellStyleState, transaction => { cellStyleState = cellStyleState.apply(transaction); }), true);
+    assert.equal(getDemoCellAttribute(cellStyleState, key), value);
+  }
   const serializedCells = letterSchema.nodeFromJSON(cellStyleState.doc.toJSON()); serializedCells.check();
   const cellDOM = letterSchema.nodes.tableCell.spec.toDOM(serializedCells.nodeAt(tableCells[3]));
   assert.ok(cellDOM[1].style.includes('vertical-align: middle'));
+  assert.ok(cellDOM[1].style.includes('border-color: #0369a1') && cellDOM[1].style.includes('border-style: dotted'));
+  assert.equal(cellDOM[1]['data-demo-cell-border-color'], 'blue');
+  assert.equal(cellDOM[1]['data-demo-cell-border-style'], 'dotted');
   assert.equal(setDemoCellAttribute(cellStyleState, cellStyleState.tr, 'demoCellVerticalAlign', 'invalid'), false);
   // An already-matching anchor must not prevent updating other selected cells.
   cellStyleState = cellStyleState.apply(cellStyleState.tr.setNodeMarkup(tableCells[1], undefined, { ...cellStyleState.doc.nodeAt(tableCells[1]).attrs, demoCellVerticalAlign: 'top' }));

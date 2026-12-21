@@ -22,6 +22,7 @@ import { readLetterViewPreferences, writeLetterViewPreferences, type LetterEdito
 import { LetterPlainTextDemo } from './LetterPlainTextDemo';
 import { LetterWordExportDemo } from './LetterWordExportDemo';
 import { demoDocumentText, demoSelectedText, demoTextStats } from './letterEditorStats';
+import { LetterCellBorderControls } from './LetterCellBorderControls';
 import { LetterTableGrid } from './LetterTableGrid';
 import { LetterImageInsertDemo } from './LetterImageInsertDemo';
 import { demoLetterExtensions, demoLetterDocumentFromText, DEMO_SYMBOLS, DEMO_LINE_HEIGHTS, DEMO_PARAGRAPH_SPACING, setDemoBlockAttribute, setDemoBlockStyle, getDemoBlockStyle, getDemoCellAttribute, setDemoCellAttribute, selectDemoTableRange, type DemoBlockAttribute } from './letterEditorSchema';
@@ -126,6 +127,8 @@ function RichToolbar({ openTableMenu, viewPreferences, setViewPreferences, cc, s
       <label className="flex min-h-[44px] items-center gap-1 rounded-lg border bg-white px-2 text-xs font-bold">تراز عمودی<select aria-label="تراز عمودی خانه‌های انتخاب‌شده" disabled={!editor.isActive('table')} value={getDemoCellAttribute(editor.state, 'demoCellVerticalAlign')} className="min-h-[40px] bg-white disabled:opacity-40" onChange={event => { const value = event.currentTarget.value || null; editor.chain().focus().command(({ state, tr }) => setDemoCellAttribute(state, tr, 'demoCellVerticalAlign', value)).run(); }}><option value="mixed" disabled>مقادیر متفاوت</option><option value="">پیش‌فرض</option><option value="top">بالا</option><option value="middle">وسط</option><option value="bottom">پایین</option></select></label>
       <label className="flex min-h-[44px] items-center gap-1 rounded-lg border bg-white px-2 text-xs font-bold">رنگ خانه<select aria-label="رنگ پس‌زمینه خانه‌های انتخاب‌شده" disabled={!editor.isActive('table')} value={getDemoCellAttribute(editor.state, 'demoCellBackground')} className="min-h-[40px] bg-white disabled:opacity-40" onChange={event => { const value = event.currentTarget.value || null; editor.chain().focus().command(({ state, tr }) => setDemoCellAttribute(state, tr, 'demoCellBackground', value)).run(); }}><option value="mixed" disabled>مقادیر متفاوت</option><option value="">پیش‌فرض</option><option value="white">سفید</option><option value="sky">آبی روشن</option><option value="teal">سبزآبی روشن</option><option value="amber">کرم روشن</option></select></label>
       <label className="flex min-h-[44px] items-center gap-1 rounded-lg border bg-white px-2 text-xs font-bold">حاشیه خانه<select aria-label="ضخامت حاشیه خانه‌های انتخاب‌شده" disabled={!editor.isActive('table')} value={getDemoCellAttribute(editor.state, 'demoCellBorder')} className="min-h-[40px] bg-white disabled:opacity-40" onChange={event => { const value = event.currentTarget.value || null; editor.chain().focus().command(({ state, tr }) => setDemoCellAttribute(state, tr, 'demoCellBorder', value)).run(); }}><option value="mixed" disabled>مقادیر متفاوت</option><option value="">پیش‌فرض</option><option value="thin">نازک</option><option value="medium">متوسط</option><option value="thick">ضخیم</option></select></label>
+      <LetterCellBorderControls editor={editor} />
+      <span className="max-w-xs text-xs leading-5 text-slate-600">تنظیم خط روی چهار ضلع خانه‌های انتخاب‌شده اعمال می‌شود؛ مرز مشترک خانه‌ها ممکن است متفاوت نمایش داده شود.</span>
       <ToolButton label="ادغام خانه‌های انتخاب‌شده" disabled={!editor.can().mergeCells()} action={() => { editor.chain().focus().mergeCells().run(); }}>ادغام خانه‌ها</ToolButton>
       <ToolButton label="تقسیم خانه ادغام‌شده" disabled={!editor.can().splitCell()} action={() => { editor.chain().focus().splitCell().run(); }}>تقسیم خانه</ToolButton>
       <ToolButton label="حذف جدول جاری" disabled={!editor.isActive('table')} action={() => { editor.chain().focus().deleteTable().run(); }}>حذف جدول</ToolButton>
@@ -161,6 +164,8 @@ function RichToolbar({ openTableMenu, viewPreferences, setViewPreferences, cc, s
       <ToolButton label="افزودن ستون پس از ستون جاری" disabled={!editor.isActive('table')} action={() => { editor.chain().focus().addColumnAfter().run(); }}>ستون بعد</ToolButton>
       <ToolButton label="ادغام خانه‌های انتخاب‌شده" disabled={!editor.can().mergeCells()} action={() => { editor.chain().focus().mergeCells().run(); }}>ادغام خانه‌ها</ToolButton>
       <ToolButton label="تقسیم خانه ادغام‌شده" disabled={!editor.can().splitCell()} action={() => { editor.chain().focus().splitCell().run(); }}>تقسیم خانه</ToolButton>
+      <LetterCellBorderControls editor={editor} />
+      <span className="px-1 text-xs text-teal-900">رنگ و نوع خط برای چهار ضلع خانه‌های انتخاب‌شده است؛ مرز مشترک ممکن است متفاوت نمایش داده شود.</span>
       <span className="px-1 text-xs text-teal-900">برای تغییر عرض، لبه چپ خانه و برای حداقل ارتفاع، لبه پایین ردیف را بکشید؛ متن بلند ردیف را گسترش می‌دهد. مرزهای کاملاً ادغام‌شده دستگیره ندارند. جدول سطح اصلی را از دستگیره بکشید یا از دکمه‌ها استفاده کنید؛ جابه‌جایی در جریان متن است.</span>
     </div></div>}
   </div>;

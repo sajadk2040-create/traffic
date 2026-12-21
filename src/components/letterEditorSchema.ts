@@ -34,6 +34,8 @@ export const DEMO_SYMBOLS = [
 const allowedBlockValue = (key: DemoBlockAttribute, value: string | null) => value === null || (key === 'demoLineHeight' ? (DEMO_LINE_HEIGHTS as readonly string[]).includes(value) : key === 'demoDirection' ? ['rtl', 'ltr'].includes(value) : (DEMO_PARAGRAPH_SPACING as readonly string[]).includes(value));
 export const DEMO_CELL_BACKGROUNDS = { sky: '#e0f2fe', teal: '#ccfbf1', amber: '#fef3c7', white: '#ffffff' } as const;
 export const DEMO_CELL_BORDERS = { thin: '1px', medium: '2px', thick: '3px' } as const;
+export const DEMO_CELL_BORDER_COLORS = { slate: '#94a3b8', black: '#0f172a', blue: '#0369a1', teal: '#0f766e', red: '#b91c1c' } as const;
+export const DEMO_CELL_BORDER_STYLES = { solid: 'solid', dashed: 'dashed', dotted: 'dotted' } as const;
 export const DEMO_CELL_VERTICAL_ALIGN = { top: 'top', middle: 'middle', bottom: 'bottom' } as const;
 const hasKey = (collection: object, value: unknown): value is string => typeof value === 'string' && Object.prototype.hasOwnProperty.call(collection, value);
 const DemoCellFormatting = Extension.create({
@@ -42,6 +44,8 @@ const DemoCellFormatting = Extension.create({
     demoCellBackground: { default: null, parseHTML: element => { const value = element.getAttribute('data-demo-cell-background'); return hasKey(DEMO_CELL_BACKGROUNDS, value) ? value : null; }, renderHTML: attrs => hasKey(DEMO_CELL_BACKGROUNDS, attrs.demoCellBackground) ? { 'data-demo-cell-background': attrs.demoCellBackground, style: `background-color: ${DEMO_CELL_BACKGROUNDS[attrs.demoCellBackground as keyof typeof DEMO_CELL_BACKGROUNDS]}` } : {} },
     demoCellVerticalAlign: { default: null, parseHTML: element => { const value = element.getAttribute('data-demo-cell-vertical-align'); return hasKey(DEMO_CELL_VERTICAL_ALIGN, value) ? value : null; }, renderHTML: attrs => hasKey(DEMO_CELL_VERTICAL_ALIGN, attrs.demoCellVerticalAlign) ? { 'data-demo-cell-vertical-align': attrs.demoCellVerticalAlign, style: `vertical-align: ${DEMO_CELL_VERTICAL_ALIGN[attrs.demoCellVerticalAlign as keyof typeof DEMO_CELL_VERTICAL_ALIGN]}` } : {} },
     demoCellBorder: { default: null, parseHTML: element => { const value = element.getAttribute('data-demo-cell-border'); return hasKey(DEMO_CELL_BORDERS, value) ? value : null; }, renderHTML: attrs => hasKey(DEMO_CELL_BORDERS, attrs.demoCellBorder) ? { 'data-demo-cell-border': attrs.demoCellBorder, style: `border-width: ${DEMO_CELL_BORDERS[attrs.demoCellBorder as keyof typeof DEMO_CELL_BORDERS]}` } : {} },
+    demoCellBorderColor: { default: null, parseHTML: element => { const value = element.getAttribute('data-demo-cell-border-color'); return hasKey(DEMO_CELL_BORDER_COLORS, value) ? value : null; }, renderHTML: attrs => hasKey(DEMO_CELL_BORDER_COLORS, attrs.demoCellBorderColor) ? { 'data-demo-cell-border-color': attrs.demoCellBorderColor, style: `border-color: ${DEMO_CELL_BORDER_COLORS[attrs.demoCellBorderColor as keyof typeof DEMO_CELL_BORDER_COLORS]}` } : {} },
+    demoCellBorderStyle: { default: null, parseHTML: element => { const value = element.getAttribute('data-demo-cell-border-style'); return hasKey(DEMO_CELL_BORDER_STYLES, value) ? value : null; }, renderHTML: attrs => hasKey(DEMO_CELL_BORDER_STYLES, attrs.demoCellBorderStyle) ? { 'data-demo-cell-border-style': attrs.demoCellBorderStyle, style: `border-style: ${DEMO_CELL_BORDER_STYLES[attrs.demoCellBorderStyle as keyof typeof DEMO_CELL_BORDER_STYLES]}` } : {} },
   } }]; },
 });
 /** Explicitly select a row, column or complete table without changing its contents. */
@@ -56,8 +60,8 @@ export function selectDemoTableRange(state: EditorState, tr: Transaction, kind: 
   }
   return true;
 }
-type DemoCellAttribute = 'demoCellBackground' | 'demoCellBorder' | 'demoCellVerticalAlign';
-const cellAllowedValues: Record<DemoCellAttribute, object> = { demoCellBackground: DEMO_CELL_BACKGROUNDS, demoCellBorder: DEMO_CELL_BORDERS, demoCellVerticalAlign: DEMO_CELL_VERTICAL_ALIGN };
+type DemoCellAttribute = 'demoCellBackground' | 'demoCellBorder' | 'demoCellBorderColor' | 'demoCellBorderStyle' | 'demoCellVerticalAlign';
+const cellAllowedValues: Record<DemoCellAttribute, object> = { demoCellBackground: DEMO_CELL_BACKGROUNDS, demoCellBorder: DEMO_CELL_BORDERS, demoCellBorderColor: DEMO_CELL_BORDER_COLORS, demoCellBorderStyle: DEMO_CELL_BORDER_STYLES, demoCellVerticalAlign: DEMO_CELL_VERTICAL_ALIGN };
 function selectedDemoCells(state: EditorState): number[] {
   if (!isInTable(state)) return [];
   const positions: number[] = [];

@@ -3,6 +3,7 @@ import type { Editor } from '@tiptap/react';
 import { CellSelection, cellAround, isInTable } from '@tiptap/pm/tables';
 import type { EditorView } from '@tiptap/pm/view';
 import { getDemoCellAttribute, selectDemoTableRange, setDemoCellAttribute } from './letterEditorSchema';
+import { LetterCellBorderControls } from './LetterCellBorderControls';
 import { canMoveDemoTable, moveDemoTable } from './letterTableMove';
 
 export type TableMenuPosition = { x: number; y: number };
@@ -57,6 +58,7 @@ export function EditorTableContextMenu({ editor, position, close }: { editor: Ed
     <div className="grid gap-1 border-t border-slate-100 pt-2">
       <label className="flex min-h-[40px] items-center justify-between gap-2 text-sm text-slate-700">رنگ خانه<select aria-label="رنگ خانه در تنظیمات جدول" className="min-h-[36px] rounded border border-slate-200 bg-white px-2" value={getDemoCellAttribute(editor.state, 'demoCellBackground')} onChange={event => { const value = event.currentTarget.value || null; action(() => { editor.chain().focus().command(({ state, tr }) => setDemoCellAttribute(state, tr, 'demoCellBackground', value)).run(); }); }}><option value="mixed" disabled>متفاوت</option><option value="">پیش‌فرض</option><option value="white">سفید</option><option value="sky">آبی روشن</option><option value="teal">سبزآبی</option><option value="amber">کرم</option></select></label>
       <label className="flex min-h-[40px] items-center justify-between gap-2 text-sm text-slate-700">حاشیه خانه<select aria-label="حاشیه خانه در تنظیمات جدول" className="min-h-[36px] rounded border border-slate-200 bg-white px-2" value={getDemoCellAttribute(editor.state, 'demoCellBorder')} onChange={event => { const value = event.currentTarget.value || null; action(() => { editor.chain().focus().command(({ state, tr }) => setDemoCellAttribute(state, tr, 'demoCellBorder', value)).run(); }); }}><option value="mixed" disabled>متفاوت</option><option value="">پیش‌فرض</option><option value="thin">نازک</option><option value="medium">متوسط</option><option value="thick">ضخیم</option></select></label>
+      <LetterCellBorderControls editor={editor} context afterChange={() => close(true)} />
       <label className="flex min-h-[40px] items-center justify-between gap-2 text-sm text-slate-700">تراز عمودی<select aria-label="تراز خانه در تنظیمات جدول" className="min-h-[36px] rounded border border-slate-200 bg-white px-2" value={getDemoCellAttribute(editor.state, 'demoCellVerticalAlign')} onChange={event => { const value = event.currentTarget.value || null; action(() => { editor.chain().focus().command(({ state, tr }) => setDemoCellAttribute(state, tr, 'demoCellVerticalAlign', value)).run(); }); }}><option value="mixed" disabled>متفاوت</option><option value="">پیش‌فرض</option><option value="top">بالا</option><option value="middle">وسط</option><option value="bottom">پایین</option></select></label>
     </div>
   </div>;
