@@ -1,0 +1,19 @@
+/** Local UI preferences only; never part of the letter document or its Word export. */
+export type LetterEditorViewPreferences = { rulers: boolean; margins: boolean };
+export const LETTER_VIEW_PREFERENCES_KEY = 'letter-editor-view-preferences-v1';
+export const DEFAULT_LETTER_VIEW_PREFERENCES: LetterEditorViewPreferences = { rulers: true, margins: true };
+export function parseLetterViewPreferences(value: unknown): LetterEditorViewPreferences {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return { ...DEFAULT_LETTER_VIEW_PREFERENCES };
+  const options = value as Record<string, unknown>;
+  return {
+    rulers: typeof options.rulers === 'boolean' ? options.rulers : DEFAULT_LETTER_VIEW_PREFERENCES.rulers,
+    margins: typeof options.margins === 'boolean' ? options.margins : DEFAULT_LETTER_VIEW_PREFERENCES.margins,
+  };
+}
+export function readLetterViewPreferences(): LetterEditorViewPreferences {
+  try { return parseLetterViewPreferences(JSON.parse(localStorage.getItem(LETTER_VIEW_PREFERENCES_KEY) ?? 'null')); }
+  catch { return { ...DEFAULT_LETTER_VIEW_PREFERENCES }; }
+}
+export function writeLetterViewPreferences(value: LetterEditorViewPreferences): void {
+  try { localStorage.setItem(LETTER_VIEW_PREFERENCES_KEY, JSON.stringify(parseLetterViewPreferences(value))); } catch { /* Private mode: use current-session state. */ }
+}

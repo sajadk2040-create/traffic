@@ -13,6 +13,7 @@ import { Plugin } from '@tiptap/pm/state';
 import { demoRecipientAddressParagraphs, type DemoRecipient } from '../sim/letterRecipientsDemo';
 import { LetterPageSetupDemo } from './LetterPageLayoutDemo';
 import { LetterPageRulers } from './LetterPageRulers';
+import { readLetterViewPreferences, writeLetterViewPreferences, type LetterEditorViewPreferences } from './letterEditorViewPreferences';
 import { LetterPlainTextDemo } from './LetterPlainTextDemo';
 import { LetterWordExportDemo } from './LetterWordExportDemo';
 import { demoDocumentText, demoSelectedText, demoTextStats } from './letterEditorStats';
@@ -36,12 +37,12 @@ function ToolbarGroup({ title, children }: { title: string; children: React.Reac
     <div role="group" aria-label={`ابزار ${title}`} className="flex min-w-0 flex-wrap items-start gap-2 border-t border-slate-200 p-2">{children}</div>
   </details>;
 }
-function RichToolbar({ cc, sender, letterId, editor, pageLayout, onPageLayoutChange, pasteMode, setPasteMode, recipients, fallbackSalutation }: { cc: string; sender: string; letterId: string | null; recipients: DemoRecipient[]; fallbackSalutation: string; editor: Editor; pageLayout: DemoPageLayout; onPageLayoutChange: (layout: DemoPageLayout) => void; pasteMode: 'rich' | 'plain'; setPasteMode: (mode: 'rich' | 'plain') => void }) {
+function RichToolbar({ viewPreferences, setViewPreferences, cc, sender, letterId, editor, pageLayout, onPageLayoutChange, pasteMode, setPasteMode, recipients, fallbackSalutation }: { viewPreferences: LetterEditorViewPreferences; setViewPreferences: (preferences: LetterEditorViewPreferences) => void; cc: string; sender: string; letterId: string | null; recipients: DemoRecipient[]; fallbackSalutation: string; editor: Editor; pageLayout: DemoPageLayout; onPageLayoutChange: (layout: DemoPageLayout) => void; pasteMode: 'rich' | 'plain'; setPasteMode: (mode: 'rich' | 'plain') => void }) {
   const [selectedTab, setSelectedTab] = useState('home');
   const tabId = React.useId();
   const filesRef = useRef<HTMLDivElement>(null);
   const inTable = editor.isActive('table');
-  const tabs = [{ id: 'home', label: 'خانه' }, { id: 'insert', label: 'درج' }, { id: 'layout', label: 'چیدمان صفحه' }, { id: 'files', label: 'ابزارها و فایل' }, ...(inTable ? [{ id: 'table', label: 'جدول جاری' }] : [])];
+  const tabs = [{ id: 'home', label: 'خانه' }, { id: 'insert', label: 'درج' }, { id: 'layout', label: 'چیدمان صفحه' }, { id: 'view', label: 'نمایش' }, { id: 'files', label: 'ابزارها و فایل' }, ...(inTable ? [{ id: 'table', label: 'جدول جاری' }] : [])];
   const activeTab = selectedTab === 'table' && !inTable ? 'home' : selectedTab;
   React.useEffect(() => { if (!inTable && selectedTab === 'table') setSelectedTab('home'); }, [inTable, selectedTab]);
   const selectTab = (id: string) => {
@@ -124,6 +125,15 @@ function RichToolbar({ cc, sender, letterId, editor, pageLayout, onPageLayoutCha
     </div></details>
       </div></div>
     <div role="tabpanel" id={`${tabId}-layout-panel`} aria-labelledby={`${tabId}-layout`} hidden={activeTab !== 'layout'}><LetterPageSetupDemo layout={pageLayout} onChange={onPageLayoutChange} /></div>
+    <div role="tabpanel" id={`${tabId}-view-panel`} aria-labelledby={`${tabId}-view`} hidden={activeTab !== 'view'}><div className="rounded-lg border border-slate-200 bg-slate-50/70 p-3">
+      <div className="flex flex-wrap gap-x-5 gap-y-1" role="group" aria-label="گزینه‌های نمایش ویرایشگر">
+        <label className="flex min-h-[44px] cursor-pointer items-center gap-2 text-sm text-slate-700"><input type="checkbox" className="h-4 w-4 accent-sky-700" checked={viewPreferences.rulers} onChange={event => setViewPreferences({ ...viewPreferences, rulers: event.currentTarget.checked })} />خط‌کش‌ها</label>
+        <label className="flex min-h-[44px] cursor-pointer items-center gap-2 text-sm text-slate-700"><input type="checkbox" className="h-4 w-4 accent-sky-700" checked={viewPreferences.margins} onChange={event => setViewPreferences({ ...viewPreferences, margins: event.currentTarget.checked })} />خطوط حاشیه</label>
+        <label className="flex min-h-[44px] items-center gap-2 text-sm text-slate-400"><input type="checkbox" disabled />گرید صفحه (در آینده)</label>
+        <label className="flex min-h-[44px] items-center gap-2 text-sm text-slate-400"><input type="checkbox" disabled />راهنمای تراز (در آینده)</label>
+        <label className="flex min-h-[44px] items-center gap-2 text-sm text-slate-400"><input type="checkbox" disabled />چسبیدن به راهنما (در آینده)</label>
+      </div><p className="mt-1 text-xs leading-5 text-slate-600">این گزینه‌ها فقط نمای ویرایشگر را تغییر می‌دهند و در صورت مجازبودن ذخیره‌سازی در این مرورگر نگهداری می‌شوند؛ حاشیه واقعی یا فایل Word را تغییر نمی‌دهند. گرید و تراز هنوز فعال نشده‌اند.</p>
+    </div></div>
     <div ref={filesRef} role="tabpanel" id={`${tabId}-files-panel`} aria-labelledby={`${tabId}-files`} hidden={activeTab !== 'files'}>
       <div className="flex flex-wrap items-start gap-2">
     <label className="flex min-h-[44px] items-center gap-1 rounded-lg border bg-white px-2 text-xs font-bold">چسباندن<select aria-label="شیوه چسباندن متن" value={pasteMode} className="min-h-[40px] bg-white" onChange={event => setPasteMode(event.currentTarget.value === 'plain' ? 'plain' : 'rich')}><option value="rich">قالب پشتیبانی‌شده</option><option value="plain">فقط متن</option></select></label>
@@ -167,6 +177,8 @@ export function LetterRichTextEditor({ onReady, items, currentId, inlineReferenc
     if ((!steps.length || historyCallbacks.current.validateRecipientHistory(steps)) && (!refSteps.length || applyDemoInlineReferenceHistory(referenceRef.current, refSteps) !== null)) return true;
     queueMicrotask(() => historyCallbacks.current.onHistoryConflict()); return false;
   } })]; } }));
+  const [viewPreferences, setViewPreferencesState] = useState<LetterEditorViewPreferences>(readLetterViewPreferences);
+  const setViewPreferences = (value: LetterEditorViewPreferences) => { setViewPreferencesState(value); writeLetterViewPreferences(value); };
   const [pasteMode, setPasteModeState] = useState<'rich' | 'plain'>('rich');
   const pasteModeRef = useRef<'rich' | 'plain'>('rich'); const inPlainPaste = useRef(false);
   const setPasteMode = (mode: 'rich' | 'plain') => { pasteModeRef.current = mode; setPasteModeState(mode); };
@@ -176,7 +188,7 @@ export function LetterRichTextEditor({ onReady, items, currentId, inlineReferenc
   React.useEffect(() => { if (editor && sheetRef.current) readyRef.current?.(sheetRef.current); }, [editor]);
   const paper = demoPageDimensions(pageLayout);
   const pagePadding = (mm: number) => `${mm / paper.width * 100}%`;
-  return <div className="overflow-visible rounded-xl border border-slate-300 bg-white">{editor && <RichToolbar sender={sender} cc={cc} letterId={letterId} recipients={recipients} fallbackSalutation={fallbackSalutation} editor={editor} pageLayout={pageLayout} onPageLayoutChange={onPageLayoutChange} pasteMode={pasteMode} setPasteMode={setPasteMode} />}<div className="bg-slate-100 px-2 py-3 sm:px-4"><p className="mx-auto mb-2 max-w-[650px] text-xs leading-5 text-slate-600">خط‌کش بر حسب سانتی‌متر است؛ خطوط حاشیه را بکشید یا با کلیدهای جهت تنظیم کنید (۵ تا ۵۰ میلی‌متر). نمای برگه شماتیک است؛ شکست صفحه و چاپ واقعی را نشان نمی‌دهد. نام یا سمت را در یک خط، یا شماره نامه را در متن تایپ کنید؛ انتخاب پیشنهاد با Enter انجام می‌شود و متن دستی قابل ویرایش می‌ماند. پیوندها فقط نمونه‌اند.</p><LetterPageRulers layout={pageLayout} onChange={onPageLayoutChange}>{margins => <div dir="rtl" ref={sheetRef} tabIndex={-1} role="region" aria-label="برگه ویرایش نامه" className="relative mx-auto w-full max-w-[650px] border border-slate-300 bg-white shadow-sm" style={{ aspectRatio: `${paper.width} / ${paper.height}`, paddingTop: pagePadding(margins.top), paddingRight: pagePadding(margins.right), paddingBottom: pagePadding(margins.bottom), paddingLeft: pagePadding(margins.left) }}>{attachmentHeader}<EditorContent editor={editor} /><EditorRecipientSuggestions controller={suggestionController} editor={editor} container={sheetRef} fallback={fallbackSalutation} canApply={validateRecipientHistory} />{senderEditor}{copyEditor}</div>}</LetterPageRulers><EditorInlineReferences editor={editor} controller={referenceController} container={sheetRef} items={items} currentId={currentId} references={inlineReferences} onOpen={onOpenReference} /></div>{editor && <LetterTextStatistics editor={editor} />}</div>;
+  return <div className="overflow-visible rounded-xl border border-slate-300 bg-white">{editor && <RichToolbar viewPreferences={viewPreferences} setViewPreferences={setViewPreferences} sender={sender} cc={cc} letterId={letterId} recipients={recipients} fallbackSalutation={fallbackSalutation} editor={editor} pageLayout={pageLayout} onPageLayoutChange={onPageLayoutChange} pasteMode={pasteMode} setPasteMode={setPasteMode} />}<div className="bg-slate-100 px-2 py-3 sm:px-4"><p className="mx-auto mb-2 max-w-[650px] text-xs leading-5 text-slate-600">خط‌کش بر حسب سانتی‌متر است؛ نمایش آن و خطوط حاشیه از سربرگ «نمایش» تنظیم می‌شود. خطوط حاشیه را بکشید یا با کلیدهای جهت تنظیم کنید (۵ تا ۵۰ میلی‌متر). نمای برگه شماتیک است؛ شکست صفحه و چاپ واقعی را نشان نمی‌دهد. نام یا سمت را در یک خط، یا شماره نامه را در متن تایپ کنید؛ انتخاب پیشنهاد با Enter انجام می‌شود و متن دستی قابل ویرایش می‌ماند. پیوندها فقط نمونه‌اند.</p><LetterPageRulers layout={pageLayout} onChange={onPageLayoutChange} showRulers={viewPreferences.rulers} showMargins={viewPreferences.margins}>{margins => <div dir="rtl" ref={sheetRef} tabIndex={-1} role="region" aria-label="برگه ویرایش نامه" className="relative mx-auto w-full max-w-[650px] border border-slate-300 bg-white shadow-sm" style={{ aspectRatio: `${paper.width} / ${paper.height}`, paddingTop: pagePadding(margins.top), paddingRight: pagePadding(margins.right), paddingBottom: pagePadding(margins.bottom), paddingLeft: pagePadding(margins.left) }}>{attachmentHeader}<EditorContent editor={editor} /><EditorRecipientSuggestions controller={suggestionController} editor={editor} container={sheetRef} fallback={fallbackSalutation} canApply={validateRecipientHistory} />{senderEditor}{copyEditor}</div>}</LetterPageRulers><EditorInlineReferences editor={editor} controller={referenceController} container={sheetRef} items={items} currentId={currentId} references={inlineReferences} onOpen={onOpenReference} /></div>{editor && <LetterTextStatistics editor={editor} />}</div>;
 }
 export function LetterRichTextView({ document, inlineReferences = [], onOpenReference, items }: { document: JSONContent; inlineReferences?: DemoInlineReference[]; onOpenReference?: (id: string) => void; items?: InboxDemoItem[] }) {
   const clickRef = useRef({ inlineReferences, onOpenReference }); clickRef.current = { inlineReferences, onOpenReference };

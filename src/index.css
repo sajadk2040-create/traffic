@@ -174,12 +174,15 @@ input[type='range'].studio-range::-moz-range-thumb {
 .letter-rich-content .demo-inline-reference-invalid { color: #92400e; text-decoration-style: wavy; }
 
 /* Nominal paper rulers: the guides overlay the sheet but do not intercept its text. */
-.letter-ruler-frame { max-width: 682px; margin: 0 auto; padding: 28px 0 0 32px; direction: ltr; }
+.letter-ruler-frame { max-width: 682px; margin: 0 auto; padding: 23px 0 0 25px; direction: ltr; }
 .letter-ruler-page { position: relative; width: 100%; }
 .letter-ruler-overlay { position: absolute; inset: 0 auto auto 0; width: 100%; pointer-events: none; z-index: 10; }
-.letter-ruler-horizontal, .letter-ruler-vertical { position: absolute; background: #f8fafc; border: 1px solid #94a3b8; color: #334155; font: 9px sans-serif; overflow: hidden; }
-.letter-ruler-horizontal { bottom: 100%; left: 0; width: 100%; height: 24px; }
-.letter-ruler-vertical { right: 100%; top: 0; height: 100%; width: 28px; }
+.letter-ruler-horizontal, .letter-ruler-vertical { position: absolute; background: rgba(248, 250, 252, .58); border: 1px solid rgba(100, 116, 139, .22); color: #475569; font: 9px sans-serif; overflow: hidden; opacity: .45; pointer-events: auto; transition: opacity .16s ease, background-color .16s ease; }
+.letter-ruler-horizontal:hover, .letter-ruler-vertical:hover, .letter-ruler-overlay:focus-within .letter-ruler-horizontal, .letter-ruler-overlay:focus-within .letter-ruler-vertical { opacity: 1; background: #f8fafc; }
+.letter-ruler-horizontal[hidden], .letter-ruler-vertical[hidden] { display: none; }
+@media (prefers-reduced-motion: reduce) { .letter-ruler-horizontal, .letter-ruler-vertical { transition: none; } }
+.letter-ruler-horizontal { bottom: 100%; left: 0; width: 100%; height: 19px; }
+.letter-ruler-vertical { right: 100%; top: 0; height: 100%; width: 21px; }
 .letter-ruler-tick { position: absolute; bottom: 0; height: 5px; border-left: 1px solid #64748b; }
 .letter-ruler-tick.major { height: 9px; }
 .letter-ruler-tick span { position: absolute; bottom: 8px; left: 2px; white-space: nowrap; }
