@@ -605,7 +605,7 @@ import { canApplyDemoEdgePreset, applyDemoEdgePreset, validDemoCellEdges } from 
 import { canInsertDemoPageBreak } from '${path.join(ROOT, 'src/components/letterPageBreak.ts')}';
 import { canInsertDemoHorizontalRule } from '${path.join(ROOT, 'src/components/letterHorizontalRule.ts')}';
 import { selectedDemoImage, sameDemoImageTarget, replaceDemoSelectedImage, setDemoImageDescription } from '${path.join(ROOT, 'src/components/letterImageReplace.ts')}';
-import { demoTableSortInfo, sortDemoTable, parseDemoTableDecimal, compareDemoTableDecimals } from '${path.join(ROOT, 'src/components/letterTableSort.ts')}';
+import { demoTableSortInfo, sortDemoTable, parseDemoTableDecimal, compareDemoTableDecimals, parseDemoJalaliSortDate } from '${path.join(ROOT, 'src/components/letterTableSort.ts')}';
 import { canMoveDemoTable, moveDemoTable, moveDemoTableToBoundary } from '${path.join(ROOT, 'src/components/letterTableMove.ts')}';
 import { unzipSync, strFromU8 } from '${path.join(ROOT, 'node_modules/fflate/esm/index.mjs')}';
 import { demoLetterSchema, demoLetterDocumentFromText, setDemoBlockAttribute, setDemoBlockStyle, getDemoBlockStyle, getDemoCellAttribute, setDemoCellAttribute, selectDemoTableRange, DEMO_SYMBOLS } from '${path.join(ROOT, 'src/components/letterEditorSchema.ts')}';
@@ -2792,6 +2792,35 @@ function memStore() {
   const numericWord = await makeDemoWordBlob(numericState.doc);
   const numericXml = strFromU8(unzipSync(new Uint8Array(await numericWord.blob.arrayBuffer()))['word/document.xml']);
   assert.ok(numericXml.indexOf('بزرگتر') < numericXml.indexOf('هزار') && numericXml.indexOf('منفی') < numericXml.indexOf('خالی'));
+  assert.equal(parseDemoJalaliSortDate('۱۴۰۳/۱۲/۳۰'), '1403/12/30');
+  assert.equal(parseDemoJalaliSortDate(' ١٤٠٤/٣/٢ '), '1404/03/02');
+  assert.equal(parseDemoJalaliSortDate('۱۲۰۰/۱/۱'), '1200/01/01');
+  assert.equal(parseDemoJalaliSortDate('۱۶۰۰/۱۲/۲۹'), '1600/12/29');
+  for (const date of ['۱۴۰۴/۱۲/۳۰', '۱۴۰۳/۰۷/۳۱', '۱۴۰۳/۱۳/۱', '۱۴۰۳/۰/۱', '۱۴۰۳/۱/۰', '۱۱۹۹/۱۲/۲۹', '۱۶۰۱/۱/۱', '2026/12/15', '۱۴۰۳-۱۲-۳۰', '۱۴۰۳/۱۲/۳۰ ۱۰:۰۰', '۱۴۰۳/۱۲/۳۰ مورخ', '۱۴۰۳/۱۲/۳۰'.repeat(4)]) assert.equal(parseDemoJalaliSortDate(date), null, date);
+  const jalaliDoc = letterSchema.nodeFromJSON({ type: 'doc', content: [{ type: 'table', content: [
+    sortRow('تاریخ', 'عنوان', 'tableHeader'), sortRow('۱۴۰۴/۰۱/۰۱', 'جدید اول'), sortRow('۱۴۰۳/۱۲/۳۰', 'کبیسه'), sortRow('1404/1/1', 'جدید دوم'), sortRow('', 'بدون تاریخ'), sortRow('۱۴۰۲/۶/۳۱', 'قدیمی'), sortRow('۱۴۰۳/۱۲/۲۹', 'پیش از کبیسه')
+  ] }, { type: 'paragraph' }] }); jalaliDoc.check();
+  let jalaliCursor = 0; jalaliDoc.descendants((node, pos) => { if (node.isText && node.text === '۱۴۰۴/۰۱/۰۱') jalaliCursor = pos + 1; });
+  let jalaliState = EditorState.create({ doc: jalaliDoc, selection: TextSelection.create(jalaliDoc, jalaliCursor), plugins: [history()] });
+  const jalaliView = { editable: true, get state() { return jalaliState; }, dispatch(tr) { jalaliState = jalaliState.apply(tr); } };
+  const jalaliLabels = () => Array.from({ length: jalaliState.doc.firstChild.childCount }, (_, index) => jalaliState.doc.firstChild.child(index).child(1).textContent);
+  assert.equal(demoTableSortInfo(jalaliState, 'jalali').ok, true);
+  assert.equal(sortDemoTable(jalaliView, 'ascending', 'jalali'), true);
+  assert.deepEqual(jalaliLabels(), ['عنوان', 'قدیمی', 'پیش از کبیسه', 'کبیسه', 'جدید اول', 'جدید دوم', 'بدون تاریخ']);
+  assert.equal(jalaliState.selection.$from.parent.textContent, '۱۴۰۴/۰۱/۰۱');
+  assert.equal(undo(jalaliState, tr => { jalaliState = jalaliState.apply(tr); }), true); assert.deepEqual(jalaliState.doc.toJSON(), jalaliDoc.toJSON());
+  assert.equal(redo(jalaliState, tr => { jalaliState = jalaliState.apply(tr); }), true);
+  assert.equal(sortDemoTable(jalaliView, 'descending', 'jalali'), true);
+  assert.deepEqual(jalaliLabels(), ['عنوان', 'جدید اول', 'جدید دوم', 'کبیسه', 'پیش از کبیسه', 'قدیمی', 'بدون تاریخ']);
+  const invalidDateJson = jalaliDoc.toJSON(); invalidDateJson.content[0].content[1].content[0].content[0].content[0].text = '۱۴۰۴/۱۲/۳۰';
+  const invalidDateDoc = letterSchema.nodeFromJSON(invalidDateJson); invalidDateDoc.check();
+  const invalidDateState = EditorState.create({ doc: invalidDateDoc, selection: TextSelection.create(invalidDateDoc, jalaliCursor) });
+  const invalidDateInfo = demoTableSortInfo(invalidDateState, 'jalali'); assert.equal(invalidDateInfo.ok, false); assert.ok(invalidDateInfo.reason.includes('ردیف ۲'));
+  assert.equal(demoTableSortInfo(invalidDateState, 'text').ok, true);
+  assert.equal(sortDemoTable({ editable: true, state: invalidDateState, dispatch() { throw new Error('unexpected dispatch'); } }, 'ascending', 'jalali'), false);
+  const jalaliWord = await makeDemoWordBlob(jalaliState.doc);
+  const jalaliXml = strFromU8(unzipSync(new Uint8Array(await jalaliWord.blob.arrayBuffer()))['word/document.xml']);
+  assert.ok(jalaliXml.indexOf('جدید اول') < jalaliXml.indexOf('کبیسه') && jalaliXml.indexOf('قدیمی') < jalaliXml.indexOf('بدون تاریخ'));
   const mergedSortDoc = letterSchema.nodeFromJSON({ type: 'doc', content: [{ type: 'table', content: [
     { type: 'tableRow', content: [sortCell('ادغام', { colspan: 2 })] }, sortRow('۱', 'ب')
   ] }] }); mergedSortDoc.check();

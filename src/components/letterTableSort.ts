@@ -4,9 +4,10 @@ import { TextSelection, type EditorState } from '@tiptap/pm/state';
 import { isInTable, selectionCell, TableMap } from '@tiptap/pm/tables';
 import type { EditorView } from '@tiptap/pm/view';
 import { normalizeDemoSearch } from './letterEditorSearch';
+import { normalizeDemoRegistrationDate } from '../sim/letterReferenceDateDemo';
 
 type Direction = 'ascending' | 'descending';
-export type DemoTableSortMode = 'text' | 'numeric';
+export type DemoTableSortMode = 'text' | 'numeric' | 'jalali';
 type Decimal = { negative: boolean; integer: string; fraction: string };
 type Plan = { table: PMNode; pos: number; column: number; header: number; selectedRow: number; rowPos: number; rows: PMNode[] };
 export type DemoTableSortInfo = { ok: true; column: number; header: boolean } | { ok: false; reason: string };
@@ -70,15 +71,26 @@ export function compareDemoTableDecimals(a: Decimal, b: Decimal): number {
   const left = a.fraction.padEnd(width, '0'), right = b.fraction.padEnd(width, '0');
   return (left === right ? 0 : left < right ? -1 : 1) * sign;
 }
+/** Explicitly interpreted as Jalali; no calendar inference or time zone conversion. */
+export function parseDemoJalaliSortDate(value: string): string | null {
+  if (value.length > 32) return null;
+  return normalizeDemoRegistrationDate(value);
+}
 function cellValue(row: PMNode, column: number): string {
   const cell = row.child(column); return cell.textBetween(0, cell.content.size, ' ', ' ').trim();
 }
 function validateMode(plan: Plan, mode: DemoTableSortMode): string | null {
-  if (!['text', 'numeric'].includes(mode)) return 'نوع مرتب‌سازی معتبر نیست.';
+  if (!['text', 'numeric', 'jalali'].includes(mode)) return 'نوع مرتب‌سازی معتبر نیست.';
   if (mode === 'numeric') {
     for (let index = plan.header; index < plan.rows.length; index++) {
       const value = cellValue(plan.rows[index], plan.column);
       if (value && !parseDemoTableDecimal(value)) return `ردیف ${new Intl.NumberFormat('fa-IR').format(index + 1)} در ستون انتخاب‌شده عدد معتبر نیست؛ آن را اصلاح کنید یا مرتب‌سازی متنی را انتخاب کنید.`;
+    }
+  }
+  if (mode === 'jalali') {
+    for (let index = plan.header; index < plan.rows.length; index++) {
+      const value = cellValue(plan.rows[index], plan.column);
+      if (value && !parseDemoJalaliSortDate(value)) return `ردیف ${new Intl.NumberFormat('fa-IR').format(index + 1)} در ستون انتخاب‌شده تاریخ شمسی معتبر نیست؛ آن را اصلاح کنید یا مرتب‌سازی متنی را انتخاب کنید.`;
     }
   }
   return null;
@@ -89,16 +101,17 @@ export function demoTableSortInfo(state: EditorState, mode: DemoTableSortMode = 
   const issue = validateMode(plan, mode);
   return issue ? { ok: false, reason: issue } : { ok: true, column: plan.column + 1, header: !!plan.header };
 }
-/** Stable, locale-aware ordering; empty cells always remain after nonempty cells. */
+/** Stable ordering by the explicit mode; empty cells always follow nonempty cells. */
 export function sortDemoTable(view: EditorView, direction: Direction, mode: DemoTableSortMode = 'text'): boolean {
   if (!view.editable || !['ascending', 'descending'].includes(direction)) return false;
   const state = view.state, plan = planSort(state); if (typeof plan === 'string' || validateMode(plan, mode)) return false;
   const { table, pos, column, header, rows, selectedRow, rowPos } = plan;
   const collator = new Intl.Collator('fa', { numeric: true, sensitivity: 'base' });
-  const entries = rows.slice(header).map((row, offset) => { const value = cellValue(row, column); return { row, index: offset + header, value: normalizeDemoSearch(value), decimal: mode === 'numeric' && value ? parseDemoTableDecimal(value) : null }; });
+  const entries = rows.slice(header).map((row, offset) => { const value = cellValue(row, column); return { row, index: offset + header, value: normalizeDemoSearch(value), decimal: mode === 'numeric' && value ? parseDemoTableDecimal(value) : null, date: mode === 'jalali' && value ? parseDemoJalaliSortDate(value) : null }; });
   entries.sort((a, b) => {
     if (!a.value || !b.value) return a.value ? -1 : b.value ? 1 : a.index - b.index;
-    const result = (mode === 'numeric' && a.decimal && b.decimal ? compareDemoTableDecimals(a.decimal, b.decimal) : collator.compare(a.value, b.value)) * (direction === 'ascending' ? 1 : -1);
+    const comparison = mode === 'numeric' && a.decimal && b.decimal ? compareDemoTableDecimals(a.decimal, b.decimal) : mode === 'jalali' && a.date && b.date ? (a.date === b.date ? 0 : a.date < b.date ? -1 : 1) : collator.compare(a.value, b.value);
+    const result = comparison * (direction === 'ascending' ? 1 : -1);
     return result || a.index - b.index;
   });
   const reordered = [...rows.slice(0, header), ...entries.map(entry => entry.row)];
