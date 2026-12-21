@@ -602,7 +602,7 @@ import { makeDemoWordBlob, createDemoWordDocument, demoWordParagraphSpacing, DEM
 import { demoWordRaster, demoWordImageSize } from '${path.join(ROOT, 'src/components/letterWordImageDemo.ts')}';
 import { demoWordSnapshotCurrent } from '${path.join(ROOT, 'src/components/letterWordExportFreshness.ts')}';
 import { unzipSync, strFromU8 } from '${path.join(ROOT, 'node_modules/fflate/esm/index.mjs')}';
-import { demoLetterSchema, demoLetterDocumentFromText, setDemoBlockAttribute, setDemoBlockStyle, getDemoBlockStyle, getDemoCellAttribute, setDemoCellAttribute, DEMO_SYMBOLS } from '${path.join(ROOT, 'src/components/letterEditorSchema.ts')}';
+import { demoLetterSchema, demoLetterDocumentFromText, setDemoBlockAttribute, setDemoBlockStyle, getDemoBlockStyle, getDemoCellAttribute, setDemoCellAttribute, selectDemoTableRange, DEMO_SYMBOLS } from '${path.join(ROOT, 'src/components/letterEditorSchema.ts')}';
 import { EditorState, TextSelection, Plugin } from '${path.join(ROOT, 'node_modules/@tiptap/pm/state/index.ts')}';
 import { sinkListItem, liftListItem } from '${path.join(ROOT, 'node_modules/@tiptap/pm/schema-list/index.ts')}';
 import { history, undo, redo, closeHistory } from '${path.join(ROOT, 'node_modules/@tiptap/pm/history/index.ts')}';
@@ -2605,6 +2605,16 @@ function memStore() {
   const tableCells = [];
   checkedDoc.descendants((node, pos) => { if (node.type.name === 'tableHeader' || node.type.name === 'tableCell') tableCells.push(pos); });
   assert.equal(tableCells.length, 4);
+  for (const [kind, expected] of [['row', [tableCells[2], tableCells[3]]], ['column', [tableCells[1], tableCells[3]]], ['table', tableCells]]) {
+    const state = EditorState.create({ doc: checkedDoc, selection: TextSelection.create(checkedDoc, tableCells[3] + 2) });
+    const tr = state.tr; assert.equal(selectDemoTableRange(state, tr, kind), true);
+    const selected = []; tr.selection.forEachCell((_node, pos) => selected.push(pos));
+    assert.deepEqual(selected.sort((a, b) => a - b), [...expected].sort((a, b) => a - b));
+    assert.deepEqual(tr.doc.toJSON(), checkedDoc.toJSON());
+  }
+  const outsideTable = EditorState.create({ doc: checkedDoc, selection: TextSelection.create(checkedDoc, 1) });
+  assert.equal(selectDemoTableRange(outsideTable, outsideTable.tr, 'table'), false);
+
   let mergedEditorState = EditorState.create({ doc: checkedDoc, selection: CellSelection.create(checkedDoc, tableCells[0], tableCells[3]), plugins: [history()] });
   assert.equal(mergeCells(mergedEditorState, transaction => { mergedEditorState = mergedEditorState.apply(transaction); }), true);
   mergedEditorState.doc.check();

@@ -187,12 +187,18 @@ input[type='range'].studio-range::-moz-range-thumb {
 .letter-ruler-tick.vertical.major { width: 9px; }
 .letter-ruler-tick.vertical span { bottom: auto; top: 1px; left: auto; right: 9px; }
 .letter-margin-line { position: absolute; pointer-events: auto; touch-action: none; outline: none; }
-.letter-margin-line.vertical { top: 0; bottom: 0; width: 10px; transform: translateX(-50%); cursor: col-resize; }
-.letter-margin-line.horizontal { left: 0; right: 0; height: 10px; transform: translateY(-50%); cursor: row-resize; }
-.letter-margin-line::before { content: ''; position: absolute; border-color: #38bdf8; border-style: dashed; opacity: .8; }
+.letter-margin-line.vertical { top: 0; bottom: 0; width: 16px; transform: translateX(-50%); cursor: col-resize; }
+.letter-margin-line.horizontal { left: 0; right: 0; height: 16px; transform: translateY(-50%); cursor: row-resize; }
+.letter-margin-line::before { content: ''; position: absolute; border-color: rgba(14, 116, 144, .24); border-style: dashed; }
 .letter-margin-line.vertical::before { left: 50%; top: 0; bottom: 0; border-width: 0 0 0 1px; }
 .letter-margin-line.horizontal::before { top: 50%; left: 0; right: 0; border-width: 1px 0 0; }
-.letter-margin-line:hover::before, .letter-margin-line:focus-visible::before { border-color: #0369a1; border-style: solid; border-width: 2px; }
+.letter-margin-line:hover::before, .letter-margin-line:focus::before, .letter-margin-line.active::before { border-color: #0369a1; border-style: solid; }
+.letter-margin-line.vertical:hover::before, .letter-margin-line.vertical:focus::before, .letter-margin-line.vertical.active::before { border-left-width: 2px; }
+.letter-margin-line.horizontal:hover::before, .letter-margin-line.horizontal:focus::before, .letter-margin-line.horizontal.active::before { border-top-width: 2px; }
+.letter-margin-value { display: none; position: absolute; z-index: 2; padding: 3px 6px; border-radius: 4px; background: #075985; color: white; font: 11px sans-serif; white-space: nowrap; pointer-events: none; }
+.letter-margin-line.vertical .letter-margin-value { top: 8px; left: 8px; }
+.letter-margin-line.horizontal .letter-margin-value { top: 8px; right: 8px; }
+.letter-margin-line:hover .letter-margin-value, .letter-margin-line:focus .letter-margin-value, .letter-margin-line.active .letter-margin-value { display: block; }
 
 .letter-rich-content .demo-resizable-image { margin-block: .7em; text-align: right; }
 .letter-rich-content .demo-image-frame { display: inline-block; position: relative; max-width: 100%; vertical-align: top; }

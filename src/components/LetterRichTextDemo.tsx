@@ -17,7 +17,7 @@ import { LetterPlainTextDemo } from './LetterPlainTextDemo';
 import { LetterWordExportDemo } from './LetterWordExportDemo';
 import { demoDocumentText, demoSelectedText, demoTextStats } from './letterEditorStats';
 import { LetterImageInsertDemo } from './LetterImageInsertDemo';
-import { demoLetterExtensions, demoLetterDocumentFromText, DEMO_SYMBOLS, DEMO_LINE_HEIGHTS, DEMO_PARAGRAPH_SPACING, setDemoBlockAttribute, setDemoBlockStyle, getDemoBlockStyle, getDemoCellAttribute, setDemoCellAttribute, type DemoBlockAttribute } from './letterEditorSchema';
+import { demoLetterExtensions, demoLetterDocumentFromText, DEMO_SYMBOLS, DEMO_LINE_HEIGHTS, DEMO_PARAGRAPH_SPACING, setDemoBlockAttribute, setDemoBlockStyle, getDemoBlockStyle, getDemoCellAttribute, setDemoCellAttribute, selectDemoTableRange, type DemoBlockAttribute } from './letterEditorSchema';
 import type { JSONContent } from '@tiptap/core';
 import { demoPageDimensions, type DemoPageLayout } from '../sim/letterPageLayoutDemo';
 import { AlignCenter, AlignJustify, AlignLeft, AlignRight, Bold, Italic, Underline as UnderlineIcon, Strikethrough, RemoveFormatting, Superscript as SuperscriptIcon, Subscript as SubscriptIcon, List, ListOrdered, Redo2, Undo2, Table2, IndentIncrease, IndentDecrease, Languages } from 'lucide-react';
@@ -133,6 +133,9 @@ function RichToolbar({ cc, sender, letterId, editor, pageLayout, onPageLayoutCha
       </div></div>
     {inTable && <div role="tabpanel" id={`${tabId}-table-panel`} aria-labelledby={`${tabId}-table`} hidden={activeTab !== 'table'}><div role="group" aria-label="ابزار سریع جدول جاری" className="flex min-w-0 flex-wrap items-center gap-1 rounded-lg border border-teal-200 bg-teal-50 p-2">
       <span className="px-1 text-xs font-bold text-teal-900">جدول جاری</span>
+      <ToolButton label="انتخاب ردیف جاری" action={() => { editor.chain().focus().command(({ state, tr }) => selectDemoTableRange(state, tr, 'row')).run(); }}>انتخاب ردیف</ToolButton>
+      <ToolButton label="انتخاب ستون جاری" action={() => { editor.chain().focus().command(({ state, tr }) => selectDemoTableRange(state, tr, 'column')).run(); }}>انتخاب ستون</ToolButton>
+      <ToolButton label="انتخاب کل جدول" action={() => { editor.chain().focus().command(({ state, tr }) => selectDemoTableRange(state, tr, 'table')).run(); }}>انتخاب جدول</ToolButton>
       <ToolButton label="افزودن ردیف پس از ردیف جاری" disabled={!editor.isActive('table')} action={() => { editor.chain().focus().addRowAfter().run(); }}>ردیف بعد</ToolButton>
       <ToolButton label="افزودن ستون پس از ستون جاری" disabled={!editor.isActive('table')} action={() => { editor.chain().focus().addColumnAfter().run(); }}>ستون بعد</ToolButton>
       <ToolButton label="ادغام خانه‌های انتخاب‌شده" disabled={!editor.can().mergeCells()} action={() => { editor.chain().focus().mergeCells().run(); }}>ادغام خانه‌ها</ToolButton>

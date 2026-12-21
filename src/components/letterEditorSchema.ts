@@ -1,6 +1,6 @@
 import { Extension, getSchema, type JSONContent } from '@tiptap/core';
 import type { EditorState, Transaction } from '@tiptap/pm/state';
-import { CellSelection, isInTable, selectionCell } from '@tiptap/pm/tables';
+import { CellSelection, isInTable, selectionCell, TableMap } from '@tiptap/pm/tables';
 import StarterKit from '@tiptap/starter-kit';
 import TextAlign from '@tiptap/extension-text-align';
 import { TextStyle, FontSize, FontFamily, Color } from '@tiptap/extension-text-style';
@@ -39,6 +39,18 @@ const DemoCellFormatting = Extension.create({
     demoCellBorder: { default: null, parseHTML: element => { const value = element.getAttribute('data-demo-cell-border'); return hasKey(DEMO_CELL_BORDERS, value) ? value : null; }, renderHTML: attrs => hasKey(DEMO_CELL_BORDERS, attrs.demoCellBorder) ? { 'data-demo-cell-border': attrs.demoCellBorder, style: `border-width: ${DEMO_CELL_BORDERS[attrs.demoCellBorder as keyof typeof DEMO_CELL_BORDERS]}` } : {} },
   } }]; },
 });
+/** Explicitly select a row, column or complete table without changing its contents. */
+export function selectDemoTableRange(state: EditorState, tr: Transaction, kind: 'row' | 'column' | 'table'): boolean {
+  if (!isInTable(state)) return false;
+  const cell = selectionCell(state);
+  if (kind === 'row') tr.setSelection(CellSelection.rowSelection(tr.doc.resolve(cell.pos)));
+  else if (kind === 'column') tr.setSelection(CellSelection.colSelection(tr.doc.resolve(cell.pos)));
+  else {
+    const table = cell.node(-1), start = cell.start(-1), map = TableMap.get(table);
+    tr.setSelection(CellSelection.create(tr.doc, start + map.map[0], start + map.map[map.map.length - 1]));
+  }
+  return true;
+}
 type DemoCellAttribute = 'demoCellBackground' | 'demoCellBorder' | 'demoCellVerticalAlign';
 const cellAllowedValues: Record<DemoCellAttribute, object> = { demoCellBackground: DEMO_CELL_BACKGROUNDS, demoCellBorder: DEMO_CELL_BORDERS, demoCellVerticalAlign: DEMO_CELL_VERTICAL_ALIGN };
 function selectedDemoCells(state: EditorState): number[] {
