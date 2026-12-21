@@ -601,6 +601,7 @@ import { decodeDemoPlainText, exportDemoPlainText, DEMO_TEXT_FILE_MAX_BYTES, DEM
 import { makeDemoWordBlob, createDemoWordDocument, demoWordParagraphSpacing, DEMO_WORD_BASE_WARNING, DEMO_WORD_PAGE_FIELD_WARNING } from '${path.join(ROOT, 'src/components/letterWordExportDemo.ts')}';
 import { demoWordRaster, demoWordImageSize } from '${path.join(ROOT, 'src/components/letterWordImageDemo.ts')}';
 import { demoWordSnapshotCurrent } from '${path.join(ROOT, 'src/components/letterWordExportFreshness.ts')}';
+import { selectedDemoImage, sameDemoImageTarget, replaceDemoSelectedImage } from '${path.join(ROOT, 'src/components/letterImageReplace.ts')}';
 import { demoTableSortInfo, sortDemoTable } from '${path.join(ROOT, 'src/components/letterTableSort.ts')}';
 import { canMoveDemoTable, moveDemoTable, moveDemoTableToBoundary } from '${path.join(ROOT, 'src/components/letterTableMove.ts')}';
 import { unzipSync, strFromU8 } from '${path.join(ROOT, 'node_modules/fflate/esm/index.mjs')}';
@@ -2729,6 +2730,39 @@ function memStore() {
   assert.equal(demoTableSortInfo(imageSortState).ok, false);
   const selectedSortState = EditorState.create({ doc: sortDoc, selection: TextSelection.create(sortDoc, cursor - 1, cursor + 1) });
   assert.equal(demoTableSortInfo(selectedSortState).ok, false);
+  const replaceDoc = letterSchema.nodeFromJSON({ type: 'doc', content: [
+    { type: 'image', attrs: { src: pngUri, alt: 'قدیم', title: 'عنوان قدیم', width: 220, height: null, demoFloatPosition: { x: 4200, y: 3000 } } }, { type: 'paragraph', content: [{ type: 'text', text: 'متن' }] }
+  ] }); replaceDoc.check();
+  let imageState = EditorState.create({ doc: replaceDoc, selection: NodeSelection.create(replaceDoc, 0), plugins: [history()] });
+  const imageView = { editable: true, get state() { return imageState; }, dispatch(tr) { imageState = imageState.apply(tr); } };
+  const target = selectedDemoImage(imageView); assert.ok(target); assert.equal(sameDemoImageTarget(imageView, target), true);
+  assert.equal(replaceDemoSelectedImage(imageView, target, 'https://example.test/x.png', 'توضیح'), false);
+  assert.equal(replaceDemoSelectedImage(imageView, target, jpegUri, '  '), false);
+  assert.equal(replaceDemoSelectedImage(imageView, target, jpegUri, 'الف'.repeat(121)), false);
+  imageView.editable = false; assert.equal(replaceDemoSelectedImage(imageView, target, jpegUri, 'جدید'), false); imageView.editable = true;
+  assert.equal(replaceDemoSelectedImage(imageView, target, jpegUri, '  جدید  '), true);
+  assert.equal(imageState.doc.child(0).attrs.src, jpegUri); assert.equal(imageState.doc.child(0).attrs.alt, 'جدید');
+  assert.equal(imageState.doc.child(0).attrs.title, null); assert.equal(imageState.doc.child(0).attrs.width, 220);
+  assert.deepEqual(imageState.doc.child(0).attrs.demoFloatPosition, { x: 4200, y: 3000 });
+  assert.equal(imageState.selection instanceof NodeSelection, true);
+  assert.equal(sameDemoImageTarget(imageView, target), false); assert.equal(replaceDemoSelectedImage(imageView, target, pngUri, 'اشتباه'), false);
+  const otherImageDoc = letterSchema.nodeFromJSON({ type: 'doc', content: [
+    { type: 'image', attrs: { src: pngUri, alt: 'اول' } }, { type: 'image', attrs: { src: pngUri, alt: 'دوم' } }, { type: 'paragraph' }
+  ] });
+  let otherState = EditorState.create({ doc: otherImageDoc, selection: NodeSelection.create(otherImageDoc, 0) });
+  const otherView = { editable: true, get state() { return otherState; }, dispatch(tr) { otherState = otherState.apply(tr); } };
+  const originalTarget = selectedDemoImage(otherView);
+  otherState = otherState.apply(otherState.tr.setSelection(NodeSelection.create(otherState.doc, otherState.doc.child(0).nodeSize)));
+  assert.equal(sameDemoImageTarget(otherView, originalTarget), false);
+  assert.equal(replaceDemoSelectedImage(otherView, originalTarget, jpegUri, 'نامناسب'), false);
+  assert.deepEqual(otherState.doc.toJSON(), otherImageDoc.toJSON());
+  const replacedWord = await makeDemoWordBlob(imageState.doc);
+  const replacedZip = unzipSync(new Uint8Array(await replacedWord.blob.arrayBuffer()));
+  const replacedXml = strFromU8(replacedZip['word/document.xml']);
+  assert.ok(replacedXml.includes('wp:anchor') && replacedXml.includes('جدید'));
+  assert.ok(Object.keys(replacedZip).some(name => name.startsWith('word/media/') && name.endsWith('.jpg')));
+  assert.equal(undo(imageState, tr => { imageState = imageState.apply(tr); }), true); assert.deepEqual(imageState.doc.toJSON(), replaceDoc.toJSON());
+  assert.equal(redo(imageState, tr => { imageState = imageState.apply(tr); }), true); assert.equal(imageState.doc.child(0).attrs.src, jpegUri);
   const styledMoveTable = JSON.parse(JSON.stringify(tableDocument.content[1]));
   styledMoveTable.content[0].attrs = { demoRowHeight: 90 };
   styledMoveTable.content[0].content[0].attrs = { colwidth: [180], demoCellBackground: 'teal' };
