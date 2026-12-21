@@ -1,6 +1,6 @@
 import type { Editor } from '@tiptap/core';
 import { closeHistory } from '@tiptap/pm/history';
-import type { Node as PMNode } from '@tiptap/pm/model';
+import { Fragment, type Node as PMNode } from '@tiptap/pm/model';
 import { NodeSelection } from '@tiptap/pm/state';
 import type { NodeView } from '@tiptap/pm/view';
 import { demoImageDataUrlAllowed } from '../sim/letterImageDemo';
@@ -19,7 +19,12 @@ export function demoImageNodeView(initial: PMNode, editor: Editor, getPos: () =>
   handle.setAttribute('aria-label', 'تغییر عرض تصویر انتخاب‌شده'); handle.setAttribute('role', 'slider');
   handle.setAttribute('aria-valuemin', String(MIN_WIDTH)); handle.setAttribute('aria-valuemax', String(MAX_WIDTH));
   handle.title = 'برای تغییر اندازه بکشید یا از کلیدهای جهت استفاده کنید';
-  frame.append(img, handle); dom.append(frame);
+  const actions = document.createElement('div'); actions.className = 'demo-image-move-actions';
+  const up = document.createElement('button'), down = document.createElement('button');
+  up.type = down.type = 'button'; up.textContent = '↑'; down.textContent = '↓';
+  up.setAttribute('aria-label', 'بردن تصویر به بند قبل'); down.setAttribute('aria-label', 'بردن تصویر به بند بعد');
+  up.title = 'انتقال تصویر به قبل'; down.title = 'انتقال تصویر به بعد';
+  actions.append(up, down); frame.append(img, handle, actions); dom.append(frame);
   let drag: { pointer: number; startX: number; startWidth: number; width: number } | null = null;
   const limit = (width: number) => Math.max(MIN_WIDTH, Math.min(MAX_WIDTH, Math.round(width)));
   const showWidth = (width: number) => { img.style.width = `${width}px`; handle.setAttribute('aria-valuenow', String(width)); handle.setAttribute('aria-valuetext', `${fa(width)} پیکسل`); };
@@ -39,6 +44,31 @@ export function demoImageNodeView(initial: PMNode, editor: Editor, getPos: () =>
     const tr = closeHistory(editor.state.tr).setNodeMarkup(pos, undefined, { ...current.attrs, width: value, height: null });
     editor.view.dispatch(tr); editor.view.dispatch(closeHistory(editor.state.tr));
   };
+  const moveInfo = (direction: -1 | 1) => {
+    const pos = getPos(); if (pos === undefined || editor.isDestroyed || !editor.isEditable) return null;
+    const state = editor.state, current = state.doc.nodeAt(pos);
+    if (!current || current.type !== node.type) return null;
+    const $pos = state.doc.resolve(pos), index = $pos.index(), parent = $pos.parent;
+    const adjacent = parent.maybeChild(index + direction); if (!adjacent) return null;
+    const from = direction < 0 ? pos - adjacent.nodeSize : pos;
+    const to = direction < 0 ? pos + current.nodeSize : pos + current.nodeSize + adjacent.nodeSize;
+    const first = direction < 0 ? index - 1 : index;
+    const content = Fragment.fromArray(direction < 0 ? [current, adjacent] : [adjacent, current]);
+    if (!parent.canReplace(first, first + 2, content)) return null;
+    return { pos: direction < 0 ? from : pos + adjacent.nodeSize, from, to, content };
+  };
+  const updateActions = () => { up.disabled = !moveInfo(-1); down.disabled = !moveInfo(1); actions.hidden = !editor.isEditable; };
+  const move = (direction: -1 | 1) => {
+    const info = moveInfo(direction); if (!info) return;
+    const tr = closeHistory(editor.state.tr).replaceWith(info.from, info.to, info.content);
+    tr.setSelection(NodeSelection.create(tr.doc, info.pos));
+    editor.view.dispatch(tr); editor.view.dispatch(closeHistory(editor.state.tr)); editor.view.focus();
+  };
+  const moveUp = () => move(-1), moveDown = () => move(1);
+  const preventMoveMouseDown = (event: MouseEvent) => event.preventDefault();
+  up.addEventListener('click', moveUp); down.addEventListener('click', moveDown);
+  up.addEventListener('mousedown', preventMoveMouseDown); down.addEventListener('mousedown', preventMoveMouseDown);
+  editor.on('transaction', updateActions);
   const onPointerDown = (event: PointerEvent) => {
     if (event.button !== 0 || !editor.isEditable || drag) return;
     event.preventDefault(); event.stopPropagation(); select(); handle.focus();
@@ -65,12 +95,13 @@ export function demoImageNodeView(initial: PMNode, editor: Editor, getPos: () =>
   };
   handle.addEventListener('pointerdown', onPointerDown); handle.addEventListener('pointermove', onPointerMove); handle.addEventListener('pointerup', onPointerUp);
   handle.addEventListener('pointercancel', cancel); handle.addEventListener('lostpointercapture', cancel); handle.addEventListener('keydown', onKeyDown);
-  sync();
+  if (editor.isEditable) dom.title = 'برای جابه‌جایی، تصویر را در مسیر متن بکشید';
+  sync(); updateActions();
   return {
     dom,
     update(updated) { if (updated.type !== node.type) return false; node = updated; if (!drag) sync(); return true; },
-    stopEvent(event) { return event.target === handle; },
+    stopEvent(event) { return event.target === handle || event.target === up || event.target === down; },
     ignoreMutation() { return true; },
-    destroy() { handle.removeEventListener('pointerdown', onPointerDown); handle.removeEventListener('pointermove', onPointerMove); handle.removeEventListener('pointerup', onPointerUp); handle.removeEventListener('pointercancel', cancel); handle.removeEventListener('lostpointercapture', cancel); handle.removeEventListener('keydown', onKeyDown); },
+    destroy() { editor.off('transaction', updateActions); up.removeEventListener('click', moveUp); down.removeEventListener('click', moveDown); up.removeEventListener('mousedown', preventMoveMouseDown); down.removeEventListener('mousedown', preventMoveMouseDown); handle.removeEventListener('pointerdown', onPointerDown); handle.removeEventListener('pointermove', onPointerMove); handle.removeEventListener('pointerup', onPointerUp); handle.removeEventListener('pointercancel', cancel); handle.removeEventListener('lostpointercapture', cancel); handle.removeEventListener('keydown', onKeyDown); },
   };
 }

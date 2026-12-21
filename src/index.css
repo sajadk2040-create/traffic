@@ -212,3 +212,14 @@ input[type='range'].studio-range::-moz-range-thumb {
 .letter-rich-content .demo-resizable-image.ProseMirror-selectednode .demo-image-resize, .letter-rich-content .demo-image-resize:focus-visible { display: block; }
 .letter-rich-content .demo-image-resize:focus-visible { outline: 3px solid #f59e0b; outline-offset: 2px; }
 .letter-rich-content .demo-image-resize[hidden] { display: none; }
+
+/* Flow insertion marker is not a page alignment or snapping guide. */
+.letter-drop-marker { background-color: #0284c7; border-radius: 2px; box-shadow: 0 0 0 1px rgba(255,255,255,.8); }
+[data-insertion-marker='off'] .letter-drop-marker { display: none; }
+.letter-rich-content[contenteditable='true'] .demo-resizable-image[draggable='true'] .demo-image-frame img { cursor: grab; }
+.letter-rich-content .demo-image-move-actions { position: absolute; top: 5px; left: 5px; display: none; gap: 3px; direction: ltr; }
+.letter-rich-content .demo-resizable-image.ProseMirror-selectednode .demo-image-move-actions { display: flex; }
+.letter-rich-content .demo-image-move-actions[hidden] { display: none; }
+.letter-rich-content .demo-image-move-actions button { width: 32px; height: 32px; border: 1px solid #94a3b8; border-radius: 5px; background: white; color: #075985; font: bold 18px sans-serif; }
+.letter-rich-content .demo-image-move-actions button:disabled { opacity: .45; }
+.letter-rich-content .demo-image-move-actions button:focus-visible { outline: 3px solid #f59e0b; outline-offset: 2px; }
