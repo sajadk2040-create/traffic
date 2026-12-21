@@ -605,7 +605,7 @@ import { canApplyDemoEdgePreset, applyDemoEdgePreset, validDemoCellEdges } from 
 import { canInsertDemoPageBreak } from '${path.join(ROOT, 'src/components/letterPageBreak.ts')}';
 import { canInsertDemoHorizontalRule } from '${path.join(ROOT, 'src/components/letterHorizontalRule.ts')}';
 import { selectedDemoImage, sameDemoImageTarget, replaceDemoSelectedImage, setDemoImageDescription } from '${path.join(ROOT, 'src/components/letterImageReplace.ts')}';
-import { demoTableSortInfo, sortDemoTable, parseDemoTableDecimal, compareDemoTableDecimals, parseDemoJalaliSortDate } from '${path.join(ROOT, 'src/components/letterTableSort.ts')}';
+import { demoTableSortInfo, sortDemoTable, parseDemoTableDecimal, compareDemoTableDecimals, parseDemoJalaliSortDate, parseDemoGregorianSortDate } from '${path.join(ROOT, 'src/components/letterTableSort.ts')}';
 import { canMoveDemoTable, moveDemoTable, moveDemoTableToBoundary } from '${path.join(ROOT, 'src/components/letterTableMove.ts')}';
 import { unzipSync, strFromU8 } from '${path.join(ROOT, 'node_modules/fflate/esm/index.mjs')}';
 import { demoLetterSchema, demoLetterDocumentFromText, setDemoBlockAttribute, setDemoBlockStyle, getDemoBlockStyle, getDemoCellAttribute, setDemoCellAttribute, selectDemoTableRange, DEMO_SYMBOLS } from '${path.join(ROOT, 'src/components/letterEditorSchema.ts')}';
@@ -2821,6 +2821,36 @@ function memStore() {
   const jalaliWord = await makeDemoWordBlob(jalaliState.doc);
   const jalaliXml = strFromU8(unzipSync(new Uint8Array(await jalaliWord.blob.arrayBuffer()))['word/document.xml']);
   assert.ok(jalaliXml.indexOf('جدید اول') < jalaliXml.indexOf('کبیسه') && jalaliXml.indexOf('قدیمی') < jalaliXml.indexOf('بدون تاریخ'));
+  assert.equal(parseDemoGregorianSortDate(' ۲۰۲۴/۲/۲۹ '), '2024-02-29');
+  assert.equal(parseDemoGregorianSortDate('٢٠٠٠-٢-٢٩'), '2000-02-29');
+  assert.equal(parseDemoGregorianSortDate('2400-2-29'), '2400-02-29');
+  assert.equal(parseDemoGregorianSortDate('1000/1/1'), '1000-01-01');
+  assert.equal(parseDemoGregorianSortDate('9999/12/31'), '9999-12-31');
+  for (const date of ['1900-02-29', '2100-02-29', '2023-02-29', '2024-04-31', '2024-13-1', '2024/0/1', '2024/1/0', '0999-12-31', '2024/2-29', '2024-02-29T10:00', '2024.02.29', '2024-02-29'.repeat(4)]) assert.equal(parseDemoGregorianSortDate(date), null, date);
+  const gregorianDoc = letterSchema.nodeFromJSON({ type: 'doc', content: [{ type: 'table', content: [
+    sortRow('تاریخ', 'عنوان', 'tableHeader'), sortRow('۲۰۲۵/۱/۱', 'جدید اول'), sortRow('2024-02-29', 'کبیسه میلادی'), sortRow('2025-01-01', 'جدید دوم'), sortRow('', 'بدون تاریخ'), sortRow('1999/12/31', 'قدیمی میلادی'), sortRow('2024/2/28', 'پیش از کبیسه')
+  ] }, { type: 'paragraph' }] }); gregorianDoc.check();
+  let gregorianCursor = 0; gregorianDoc.descendants((node, pos) => { if (node.isText && node.text === '۲۰۲۵/۱/۱') gregorianCursor = pos + 1; });
+  let gregorianState = EditorState.create({ doc: gregorianDoc, selection: TextSelection.create(gregorianDoc, gregorianCursor), plugins: [history()] });
+  const gregorianView = { editable: true, get state() { return gregorianState; }, dispatch(tr) { gregorianState = gregorianState.apply(tr); } };
+  const gregorianLabels = () => Array.from({ length: gregorianState.doc.firstChild.childCount }, (_, index) => gregorianState.doc.firstChild.child(index).child(1).textContent);
+  assert.equal(demoTableSortInfo(gregorianState, 'gregorian').ok, true);
+  assert.equal(sortDemoTable(gregorianView, 'ascending', 'gregorian'), true);
+  assert.deepEqual(gregorianLabels(), ['عنوان', 'قدیمی میلادی', 'پیش از کبیسه', 'کبیسه میلادی', 'جدید اول', 'جدید دوم', 'بدون تاریخ']);
+  assert.equal(gregorianState.selection.$from.parent.textContent, '۲۰۲۵/۱/۱');
+  assert.equal(undo(gregorianState, tr => { gregorianState = gregorianState.apply(tr); }), true); assert.deepEqual(gregorianState.doc.toJSON(), gregorianDoc.toJSON());
+  assert.equal(redo(gregorianState, tr => { gregorianState = gregorianState.apply(tr); }), true);
+  assert.equal(sortDemoTable(gregorianView, 'descending', 'gregorian'), true);
+  assert.deepEqual(gregorianLabels(), ['عنوان', 'جدید اول', 'جدید دوم', 'کبیسه میلادی', 'پیش از کبیسه', 'قدیمی میلادی', 'بدون تاریخ']);
+  const invalidGregorianJson = gregorianDoc.toJSON(); invalidGregorianJson.content[0].content[1].content[0].content[0].content[0].text = '1900-02-29';
+  const invalidGregorianDoc = letterSchema.nodeFromJSON(invalidGregorianJson); invalidGregorianDoc.check();
+  const invalidGregorianState = EditorState.create({ doc: invalidGregorianDoc, selection: TextSelection.create(invalidGregorianDoc, gregorianCursor) });
+  const invalidGregorianInfo = demoTableSortInfo(invalidGregorianState, 'gregorian'); assert.equal(invalidGregorianInfo.ok, false); assert.ok(invalidGregorianInfo.reason.includes('ردیف ۲'));
+  assert.equal(demoTableSortInfo(invalidGregorianState, 'text').ok, true);
+  assert.equal(sortDemoTable({ editable: true, state: invalidGregorianState, dispatch() { throw new Error('unexpected dispatch'); } }, 'ascending', 'gregorian'), false);
+  const gregorianWord = await makeDemoWordBlob(gregorianState.doc);
+  const gregorianXml = strFromU8(unzipSync(new Uint8Array(await gregorianWord.blob.arrayBuffer()))['word/document.xml']);
+  assert.ok(gregorianXml.indexOf('جدید اول') < gregorianXml.indexOf('کبیسه میلادی') && gregorianXml.indexOf('قدیمی میلادی') < gregorianXml.indexOf('بدون تاریخ'));
   const mergedSortDoc = letterSchema.nodeFromJSON({ type: 'doc', content: [{ type: 'table', content: [
     { type: 'tableRow', content: [sortCell('ادغام', { colspan: 2 })] }, sortRow('۱', 'ب')
   ] }] }); mergedSortDoc.check();

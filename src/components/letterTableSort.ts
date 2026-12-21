@@ -7,7 +7,7 @@ import { normalizeDemoSearch } from './letterEditorSearch';
 import { normalizeDemoRegistrationDate } from '../sim/letterReferenceDateDemo';
 
 type Direction = 'ascending' | 'descending';
-export type DemoTableSortMode = 'text' | 'numeric' | 'jalali';
+export type DemoTableSortMode = 'text' | 'numeric' | 'jalali' | 'gregorian';
 type Decimal = { negative: boolean; integer: string; fraction: string };
 type Plan = { table: PMNode; pos: number; column: number; header: number; selectedRow: number; rowPos: number; rows: PMNode[] };
 export type DemoTableSortInfo = { ok: true; column: number; header: boolean } | { ok: false; reason: string };
@@ -76,21 +76,34 @@ export function parseDemoJalaliSortDate(value: string): string | null {
   if (value.length > 32) return null;
   return normalizeDemoRegistrationDate(value);
 }
+/** Gregorian calendar, independent of local time zone and DST. */
+export function parseDemoGregorianSortDate(value: string): string | null {
+  if (value.length > 32) return null;
+  const text = normalizeDemoSearch(value.trim());
+  const match = /^(\d{4})([/-])(\d{1,2})\2(\d{1,2})$/.exec(text);
+  if (!match) return null;
+  const year = Number(match[1]), month = Number(match[3]), day = Number(match[4]);
+  if (year < 1000 || year > 9999 || month < 1 || month > 12 || day < 1) return null;
+  const leap = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
+  const length = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1];
+  return day <= length ? `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}` : null;
+}
 function cellValue(row: PMNode, column: number): string {
   const cell = row.child(column); return cell.textBetween(0, cell.content.size, ' ', ' ').trim();
 }
 function validateMode(plan: Plan, mode: DemoTableSortMode): string | null {
-  if (!['text', 'numeric', 'jalali'].includes(mode)) return 'نوع مرتب‌سازی معتبر نیست.';
+  if (!['text', 'numeric', 'jalali', 'gregorian'].includes(mode)) return 'نوع مرتب‌سازی معتبر نیست.';
   if (mode === 'numeric') {
     for (let index = plan.header; index < plan.rows.length; index++) {
       const value = cellValue(plan.rows[index], plan.column);
       if (value && !parseDemoTableDecimal(value)) return `ردیف ${new Intl.NumberFormat('fa-IR').format(index + 1)} در ستون انتخاب‌شده عدد معتبر نیست؛ آن را اصلاح کنید یا مرتب‌سازی متنی را انتخاب کنید.`;
     }
   }
-  if (mode === 'jalali') {
+  if (mode === 'jalali' || mode === 'gregorian') {
+    const parse = mode === 'jalali' ? parseDemoJalaliSortDate : parseDemoGregorianSortDate;
     for (let index = plan.header; index < plan.rows.length; index++) {
       const value = cellValue(plan.rows[index], plan.column);
-      if (value && !parseDemoJalaliSortDate(value)) return `ردیف ${new Intl.NumberFormat('fa-IR').format(index + 1)} در ستون انتخاب‌شده تاریخ شمسی معتبر نیست؛ آن را اصلاح کنید یا مرتب‌سازی متنی را انتخاب کنید.`;
+      if (value && !parse(value)) return `ردیف ${new Intl.NumberFormat('fa-IR').format(index + 1)} در ستون انتخاب‌شده تاریخ ${mode === 'jalali' ? 'شمسی' : 'میلادی'} معتبر نیست؛ آن را اصلاح کنید یا مرتب‌سازی متنی را انتخاب کنید.`;
     }
   }
   return null;
@@ -107,10 +120,10 @@ export function sortDemoTable(view: EditorView, direction: Direction, mode: Demo
   const state = view.state, plan = planSort(state); if (typeof plan === 'string' || validateMode(plan, mode)) return false;
   const { table, pos, column, header, rows, selectedRow, rowPos } = plan;
   const collator = new Intl.Collator('fa', { numeric: true, sensitivity: 'base' });
-  const entries = rows.slice(header).map((row, offset) => { const value = cellValue(row, column); return { row, index: offset + header, value: normalizeDemoSearch(value), decimal: mode === 'numeric' && value ? parseDemoTableDecimal(value) : null, date: mode === 'jalali' && value ? parseDemoJalaliSortDate(value) : null }; });
+  const entries = rows.slice(header).map((row, offset) => { const value = cellValue(row, column); return { row, index: offset + header, value: normalizeDemoSearch(value), decimal: mode === 'numeric' && value ? parseDemoTableDecimal(value) : null, date: value && mode === 'jalali' ? parseDemoJalaliSortDate(value) : value && mode === 'gregorian' ? parseDemoGregorianSortDate(value) : null }; });
   entries.sort((a, b) => {
     if (!a.value || !b.value) return a.value ? -1 : b.value ? 1 : a.index - b.index;
-    const comparison = mode === 'numeric' && a.decimal && b.decimal ? compareDemoTableDecimals(a.decimal, b.decimal) : mode === 'jalali' && a.date && b.date ? (a.date === b.date ? 0 : a.date < b.date ? -1 : 1) : collator.compare(a.value, b.value);
+    const comparison = mode === 'numeric' && a.decimal && b.decimal ? compareDemoTableDecimals(a.decimal, b.decimal) : (mode === 'jalali' || mode === 'gregorian') && a.date && b.date ? (a.date === b.date ? 0 : a.date < b.date ? -1 : 1) : collator.compare(a.value, b.value);
     const result = comparison * (direction === 'ascending' ? 1 : -1);
     return result || a.index - b.index;
   });
