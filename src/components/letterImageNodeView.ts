@@ -4,6 +4,7 @@ import { Fragment, type Node as PMNode } from '@tiptap/pm/model';
 import { NodeSelection } from '@tiptap/pm/state';
 import type { NodeView } from '@tiptap/pm/view';
 import { demoImageDataUrlAllowed } from '../sim/letterImageDemo';
+import { demoImageAlignmentTargets, snapDemoImageWidth } from './letterAlignmentGuide';
 
 const MIN_WIDTH = 40, MAX_WIDTH = 480;
 const fa = (value: number) => new Intl.NumberFormat('fa-IR').format(value);
@@ -79,7 +80,12 @@ export function demoImageNodeView(initial: PMNode, editor: Editor, getPos: () =>
     if (!drag || event.pointerId !== drag.pointer) return;
     // Handle is on the physical left; dragging left increases the width.
     const containerWidth = dom.getBoundingClientRect().width;
-    drag.width = limit(Math.min(containerWidth || MAX_WIDTH, drag.startWidth + drag.startX - event.clientX));
+    const maxWidth = Math.min(MAX_WIDTH, containerWidth || MAX_WIDTH);
+    drag.width = limit(Math.min(maxWidth, drag.startWidth + drag.startX - event.clientX));
+    if (dom.closest('[data-image-alignment-snap]')?.getAttribute('data-image-alignment-snap') === 'on') {
+      const data = demoImageAlignmentTargets(img);
+      if (data) drag.width = snapDemoImageWidth(drag.width, img.getBoundingClientRect().right, data.targets, MIN_WIDTH, maxWidth);
+    }
     showWidth(drag.width);
   };
   const onPointerUp = (event: PointerEvent) => { if (!drag || event.pointerId !== drag.pointer) return; onPointerMove(event); const value = drag.width; drag = null; commit(value); };

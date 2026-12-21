@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { nearestDemoAlignment } from './letterAlignmentGuide';
+import { demoImageAlignmentTargets, nearestDemoAlignment } from './letterAlignmentGuide';
 import { DEMO_MARGIN_MAX, DEMO_MARGIN_MIN, demoPageDimensions, type DemoPageLayout } from '../sim/letterPageLayoutDemo';
 
 type Side = keyof DemoPageLayout['margins'];
@@ -42,20 +42,10 @@ export function LetterPageRulers({ layout, onChange, showRulers, showMargins, sh
     const clear = () => { image = null; pointer = null; cancelAnimationFrame(frame); frame = 0; setImageGuide(null); };
     const draw = () => {
       frame = 0;
-      const sheet = overlay.current?.getBoundingClientRect();
-      if (!image?.isConnected || !sheet || !sheet.width || !sheet.height) { setImageGuide(null); return; }
-      const rect = image.getBoundingClientRect();
-      if (rect.bottom < sheet.top || rect.top > sheet.bottom) { setImageGuide(null); return; }
-      const left = sheet.left + sheet.width * margins.left / width;
-      const right = sheet.right - sheet.width * margins.right / width;
-      const targets = [left, (left + right) / 2, right];
-      page.current?.querySelectorAll<HTMLImageElement>('.letter-rich-content .demo-image-frame img').forEach(other => {
-        if (other === image) return;
-        const peer = other.getBoundingClientRect();
-        if (peer.bottom >= sheet.top && peer.top <= sheet.bottom && peer.width) targets.push(peer.left, (peer.left + peer.right) / 2, peer.right);
-      });
-      const match = nearestDemoAlignment(rect.left, targets);
-      setImageGuide(match === null || match < sheet.left || match > sheet.right ? null : (match - sheet.left) / sheet.width * 100);
+      const data = image ? demoImageAlignmentTargets(image) : null;
+      if (!image || !data) { setImageGuide(null); return; }
+      const match = nearestDemoAlignment(image.getBoundingClientRect().left, data.targets);
+      setImageGuide(match === null ? null : (match - data.sheet.left) / data.sheet.width * 100);
     };
     const schedule = () => { if (image && !frame) frame = requestAnimationFrame(draw); };
     const down = (event: PointerEvent) => {
@@ -79,7 +69,7 @@ export function LetterPageRulers({ layout, onChange, showRulers, showMargins, sh
   });
   return <div className="letter-ruler-frame" dir="ltr"><div ref={page} className="letter-ruler-page">
     {children(margins)}
-    <div ref={overlay} className="letter-ruler-overlay" style={{ aspectRatio: `${width} / ${height}` }}>
+    <div ref={overlay} className="letter-ruler-overlay" data-left-margin={margins.left / width} data-right-margin={margins.right / width} style={{ aspectRatio: `${width} / ${height}` }}>
       {imageGuide !== null && <div className="letter-image-alignment-guide" aria-hidden="true" style={{ left: `${imageGuide}%` }} />}
       {showGrid && <div className="letter-paper-grid" aria-hidden="true" style={{ backgroundSize: `${5 / width * 100}% ${5 / height * 100}%` }} />}
       <div hidden={!showRulers} className="letter-ruler-horizontal" aria-hidden="true">{ticks(width, false)}</div>
