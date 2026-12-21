@@ -211,6 +211,7 @@ input[type='range'].studio-range::-moz-range-thumb {
 .letter-rich-content .demo-image-resize { display: none; position: absolute; left: -7px; bottom: -7px; width: 16px; height: 16px; padding: 0; border: 2px solid white; border-radius: 50%; background: #0369a1; cursor: nwse-resize; touch-action: none; box-shadow: 0 0 0 1px #0369a1; }
 .letter-rich-content .demo-resizable-image.ProseMirror-selectednode .demo-image-resize, .letter-rich-content .demo-image-resize:focus-visible { display: block; }
 .letter-rich-content .demo-image-resize:focus-visible { outline: 3px solid #f59e0b; outline-offset: 2px; }
+.letter-rich-content .demo-resizable-image[data-demo-image-align='left']:not(.is-floating) .demo-image-resize { left: auto; right: -7px; }
 .letter-rich-content .demo-image-resize[hidden] { display: none; }
 
 /* Flow insertion marker is not a page alignment or snapping guide. */

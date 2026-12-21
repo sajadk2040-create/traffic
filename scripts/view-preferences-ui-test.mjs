@@ -30,7 +30,7 @@ try {
   assert.deepEqual(readLetterViewPreferences(), { rulers: true, margins: true, grid: false, insertionMarker: true, imageAlignmentGuide: true, imageAlignmentSnap: false });
   assert.doesNotThrow(() => writeLetterViewPreferences({ rulers: false, margins: false, grid: false, insertionMarker: true, imageAlignmentGuide: true, imageAlignmentSnap: false }));
   buildSync({ entryPoints: ['src/components/letterAlignmentGuide.ts'], outfile: guideOut, bundle: true, platform: 'node', format: 'cjs', logLevel: 'silent' });
-  const { nearestDemoAlignment, nearestDemoAlignmentDelta, demoFloatingAlignmentTargets, snapDemoFloatingImageWidth, snapDemoImageWidth } = createRequire(import.meta.url)(guideOut);
+  const { nearestDemoAlignment, nearestDemoAlignmentDelta, demoFloatingAlignmentTargets, snapDemoFloatingImageWidth, snapDemoImageWidth, snapDemoAlignedImageWidth } = createRequire(import.meta.url)(guideOut);
   assert.deepEqual(nearestDemoAlignmentDelta([101, 151, 201], [100, 155]), { target: 100, delta: -1 });
   assert.deepEqual(nearestDemoAlignmentDelta([101], [100, 103], 4, 0, 5), { target: 103, delta: 2 });
   assert.equal(nearestDemoAlignmentDelta([101], [100], 4, 0, 5), null);
@@ -41,6 +41,11 @@ try {
   assert.equal(snapDemoImageWidth(196, 300, [100], 40, 480), 200);
   assert.equal(snapDemoImageWidth(193, 300, [100], 40, 480), 193);
   assert.equal(snapDemoImageWidth(196, 300, [100], 40, 199), 196);
+  assert.equal(snapDemoAlignedImageWidth(196, 300, 'right', [100], 40, 480), 200);
+  assert.equal(snapDemoAlignedImageWidth(196, 100, 'left', [300], 40, 480), 200);
+  assert.equal(snapDemoAlignedImageWidth(196, 200, 'center', [100], 40, 480), 200);
+  assert.equal(snapDemoAlignedImageWidth(180, 200, 'center', [100], 40, 480), 180);
+  assert.equal(snapDemoAlignedImageWidth(196, 100, 'left', [300], 40, 199), 196);
   assert.equal(parseLetterViewPreferences({ imageAlignmentSnap: true }).imageAlignmentSnap, true);
   assert.equal(parseLetterViewPreferences({ imageAlignmentSnap: 'true' }).imageAlignmentSnap, false);
   assert.equal(nearestDemoAlignment(100, [30, 104, 102]), 102);

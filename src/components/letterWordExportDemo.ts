@@ -4,6 +4,7 @@ import { demoSenderDisplay } from '../sim/letterSenderDemo';
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model';
 import { TableMap } from '@tiptap/pm/tables';
 import { AlignmentType, BorderStyle, Document, Footer, Header, HeadingLevel, HeightRule, HorizontalPositionRelativeFrom, VerticalPositionRelativeFrom, TextWrappingType, ImageRun, LevelFormat, LevelSuffix, LineRuleType, PageNumber, PageOrientation, PageBreak, Packer, Paragraph, Table, TableCell, TableRow, TableLayoutType, TextRun, VerticalAlignTable, WidthType, type IRunOptions, type ISpacingProperties, type NumberingDefinition } from 'docx';
+import { demoImageAlignment } from './letterImageAlignment';
 import { validDemoCellEdges } from './letterTableBorders';
 import { DEMO_CELL_BACKGROUNDS, DEMO_CELL_BORDER_COLORS, DEMO_LINE_HEIGHTS, DEMO_PARAGRAPH_SPACING } from './letterEditorSchema';
 import { demoWordImageSize, demoWordRaster } from './letterWordImageDemo';
@@ -251,7 +252,7 @@ export function createDemoWordDocument(doc: ProseMirrorNode, pageLayout?: unknow
     const offsets = allowFloat && isDemoFloatingPosition(position) ? demoFloatingWordOffsets(layout, position, size.width, size.height) : null;
     if (position != null && !offsets) warnings.add('موقعیت شناور نامعتبر یا در این محل پشتیبانی‌نشده است؛ تصویر در جریان متن قرار گرفت.');
     if (offsets) warnings.add('تصویر شناور نسبت به برگهٔ محل لنگر در Word جای‌گذاری می‌شود؛ با تغییر صفحه‌بندی یا در برنامه‌های مختلف ممکن است جابه‌جا شود و روی متن قرار بگیرد.');
-    return new Paragraph({ bidirectional: true, alignment: AlignmentType.RIGHT, ...(offsets ? { spacing: { before: 0, after: 0, line: 20, lineRule: LineRuleType.EXACT } } : {}), children: [new ImageRun({ type: image.type, data: image.data, transformation: offsets ? { width: offsets.widthPx, height: offsets.heightPx } : size, ...(offsets ? { floating: { horizontalPosition: { relative: HorizontalPositionRelativeFrom.PAGE, offset: offsets.x }, verticalPosition: { relative: VerticalPositionRelativeFrom.PAGE, offset: offsets.y }, wrap: { type: TextWrappingType.NONE }, behindDocument: false, layoutInCell: false } } : {}), altText: { name: 'تصویر نامه نمونه', description: alt } })] });
+    return new Paragraph({ bidirectional: true, alignment: offsets ? AlignmentType.RIGHT : alignments[demoImageAlignment(node.attrs.demoImageAlign)], ...(offsets ? { spacing: { before: 0, after: 0, line: 20, lineRule: LineRuleType.EXACT } } : {}), children: [new ImageRun({ type: image.type, data: image.data, transformation: offsets ? { width: offsets.widthPx, height: offsets.heightPx } : size, ...(offsets ? { floating: { horizontalPosition: { relative: HorizontalPositionRelativeFrom.PAGE, offset: offsets.x }, verticalPosition: { relative: VerticalPositionRelativeFrom.PAGE, offset: offsets.y }, wrap: { type: TextWrappingType.NONE }, behindDocument: false, layoutInCell: false } } : {}), altText: { name: 'تصویر نامه نمونه', description: alt } })] });
   };
   const listParagraphs = (list: ProseMirrorNode, header = false): Paragraph[] => {
     const listStyle = simpleListStyle(list);

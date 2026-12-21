@@ -35,6 +35,18 @@ export function snapDemoImageWidth(width: number, fixedRight: number, targets: n
   return target === null ? width : Math.round(fixedRight - target);
 }
 
+/** Snap a flow image's moving edge for a fixed left, centre or right anchor. */
+export function snapDemoAlignedImageWidth(width: number, anchor: number, align: 'left' | 'center' | 'right', targets: number[], min: number, max: number, tolerance = 6): number {
+  if (![width, anchor, min, max, tolerance].every(Number.isFinite) || min > max || tolerance < 0) return width;
+  const factor = align === 'left' ? 1 : align === 'center' ? -0.5 : -1;
+  let result = width, best = Infinity;
+  for (const target of targets) {
+    const candidate = (target - anchor) / factor, distance = Math.abs(target - (anchor + factor * width));
+    if (Number.isFinite(target) && candidate >= min && candidate <= max && distance <= tolerance && distance < best) { result = Math.round(candidate); best = distance; }
+  }
+  return result;
+}
+
 export type DemoAlignmentMatch = { target: number; delta: number };
 /** Find the smallest correction, ignoring alignments that would leave the permitted bounds. */
 export function nearestDemoAlignmentDelta(edges: number[], targets: number[], tolerance = 4, minDelta = -Infinity, maxDelta = Infinity): DemoAlignmentMatch | null {

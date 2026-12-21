@@ -52,7 +52,8 @@ export function LetterPageRulers({ layout, onChange, showRulers, showMargins, sh
       } else {
         const data = demoImageAlignmentTargets(image);
         if (!data) { setImageGuide(null); return; }
-        const match = nearestDemoAlignment(image.getBoundingClientRect().left, data.targets);
+        const rect = image.getBoundingClientRect(), align = image.closest<HTMLElement>('.demo-resizable-image')?.dataset.demoImageAlign;
+        const match = nearestDemoAlignment(align === 'left' ? rect.right : rect.left, data.targets);
         setImageGuide(match === null ? null : { x: (match - data.sheet.left) / data.sheet.width * 100, y: null });
       }
     };
