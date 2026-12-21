@@ -46,7 +46,8 @@ test('experimental floating image can move, undo, cancel and survive save', asyn
   await page.mouse.up();
   expect(Math.abs((await image.boundingBox()).x - after.x)).toBeLessThan(2);
   await dialog.getByRole('button', { name: 'ثبت تغییر محلی' }).click();
-  await expect(dialog.getByText('این پیش‌نمایش ساده تصویر شناور را در جریان متن نشان می‌دهد', { exact: false }).first()).toBeVisible();
+  const preview = dialog.getByRole('region', { name: 'پیش‌نمایش شماتیک صفحه نمونه' });
+  await expect(preview.locator('.demo-resizable-image.is-floating')).toBeVisible();
   await dialog.getByRole('button', { name: 'ویرایش پیش‌نویس فرضی' }).click();
   await expect(root).toHaveClass(/is-floating/);
   expect(Math.abs((await image.boundingBox()).x - after.x)).toBeLessThan(3);

@@ -241,3 +241,6 @@ input[type='range'].studio-range::-moz-range-thumb {
 .letter-image-alignment-guide-horizontal { position: absolute; left: 0; right: 0; height: 0; border-top: 2px solid #db2777; pointer-events: none; z-index: 1; }
 .letter-rich-content .demo-resizable-image.is-floating .demo-image-resize { left: auto; right: -7px; cursor: nwse-resize; }
 .letter-rich-content .demo-resizable-image.is-floating .demo-image-resize:disabled { opacity: .5; cursor: not-allowed; }
+/* A selected read-only image must not expose editing controls. */
+.letter-rich-content .demo-resizable-image.ProseMirror-selectednode .demo-image-move-actions[hidden],
+.letter-rich-content .demo-resizable-image.ProseMirror-selectednode .demo-image-resize[hidden] { display: none; }

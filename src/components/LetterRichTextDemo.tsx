@@ -15,6 +15,8 @@ import { Plugin } from '@tiptap/pm/state';
 import { demoRecipientAddressParagraphs, type DemoRecipient } from '../sim/letterRecipientsDemo';
 import { LetterPageSetupDemo } from './LetterPageLayoutDemo';
 import { LetterPageRulers } from './LetterPageRulers';
+import { LetterPagePreviewContext } from './LetterPageLayoutDemo';
+import { isDemoFloatingPosition } from './letterFloatingImageGeometry';
 import { readLetterViewPreferences, writeLetterViewPreferences, type LetterEditorViewPreferences } from './letterEditorViewPreferences';
 import { LetterPlainTextDemo } from './LetterPlainTextDemo';
 import { LetterWordExportDemo } from './LetterWordExportDemo';
@@ -218,9 +220,10 @@ export function LetterRichTextView({ document, inlineReferences = [], onOpenRefe
   React.useEffect(() => {
     if (editor && !editor.isDestroyed) syncDemoInlineReferenceAccessibility(editor.view.dom, editor.state.doc, inlineReferences, !!onOpenReference);
   }, [editor, document, inlineReferences, onOpenReference]);
-  let hasFloating = false;
-  editor?.state.doc.descendants(node => { if (node.type.name === 'image' && node.attrs.demoFloatPosition != null) hasFloating = true; });
-  return <>{hasFloating && <p role="note" className="rounded bg-amber-50 p-2 text-xs leading-6 text-amber-900">این پیش‌نمایش ساده تصویر شناور را در جریان متن نشان می‌دهد؛ برای دیدن موقعیت آزمایشی، نامه را ویرایش کنید. جای تصویر در Word به صفحه‌بندی وابسته است.</p>}<EditorContent className="mt-2" editor={editor} />{editor && inlineReferences.map(ref => {
+  const hasPagePreview = React.useContext(LetterPagePreviewContext);
+  let hasFallbackFloating = false;
+  editor?.state.doc.descendants((node, _pos, parent) => { if (node.type.name === 'image' && node.attrs.demoFloatPosition != null && (!hasPagePreview || !isDemoFloatingPosition(node.attrs.demoFloatPosition) || parent?.type.name !== 'doc')) hasFallbackFloating = true; });
+  return <>{hasFallbackFloating && <p role="note" className="rounded bg-amber-50 p-2 text-xs leading-6 text-amber-900">این پیش‌نمایش ساده تصویر شناور را در جریان متن نشان می‌دهد؛ برای دیدن موقعیت آزمایشی، نامه را ویرایش کنید. جای تصویر در Word به صفحه‌بندی وابسته است.</p>}<EditorContent className="mt-2" editor={editor} />{editor && inlineReferences.map(ref => {
     const valid = demoInlineReferenceMatches(editor.state.doc, ref), target = items?.find(item => item.id === ref.targetId && item.resource.kind === 'letter');
     const dateStatus = demoInlineReferenceDateStatus(editor.state.doc, ref, target ? target.registrationDate ?? null : undefined);
     if (valid && !dateStatus.textMismatch && !dateStatus.sourceChanged) return null;
