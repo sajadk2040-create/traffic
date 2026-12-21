@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { nearestDemoAlignment } from './letterAlignmentGuide';
 import { DEMO_MARGIN_MAX, DEMO_MARGIN_MIN, demoPageDimensions, type DemoPageLayout } from '../sim/letterPageLayoutDemo';
 
 type Side = keyof DemoPageLayout['margins'];
@@ -7,8 +8,10 @@ const fa = (n: number) => new Intl.NumberFormat('fa-IR').format(n);
 const clamp = (n: number) => Math.min(DEMO_MARGIN_MAX, Math.max(DEMO_MARGIN_MIN, Math.round(n)));
 
 /** The overlay represents one nominal sheet, not document pagination. */
-export function LetterPageRulers({ layout, onChange, showRulers, showMargins, showGrid, children }: { layout: DemoPageLayout; onChange: (layout: DemoPageLayout) => void; showRulers: boolean; showMargins: boolean; showGrid: boolean; children: (margins: DemoPageLayout['margins']) => React.ReactNode }) {
+export function LetterPageRulers({ layout, onChange, showRulers, showMargins, showGrid, showImageAlignmentGuide, children }: { layout: DemoPageLayout; onChange: (layout: DemoPageLayout) => void; showRulers: boolean; showMargins: boolean; showGrid: boolean; showImageAlignmentGuide: boolean; children: (margins: DemoPageLayout['margins']) => React.ReactNode }) {
   const [draft, setDraft] = useState<DemoPageLayout['margins'] | null>(null);
+  const [imageGuide, setImageGuide] = useState<number | null>(null);
+  const page = useRef<HTMLDivElement>(null);
   const drag = useRef<{ side: Side; pointer: number; initial: DemoPageLayout; value: number } | null>(null);
   const overlay = useRef<HTMLDivElement>(null);
   const latest = useRef({ layout, onChange }); latest.current = { layout, onChange };
@@ -32,13 +35,52 @@ export function LetterPageRulers({ layout, onChange, showRulers, showMargins, sh
     current.value = clamp(current.side === 'right' ? width - distance : current.side === 'bottom' ? height - distance : distance);
     setDraft({ ...current.initial.margins, [current.side]: current.value });
   };
+  useEffect(() => {
+    setImageGuide(null);
+    if (!showImageAlignmentGuide) return;
+    let image: HTMLImageElement | null = null, pointer: number | null = null, frame = 0;
+    const clear = () => { image = null; pointer = null; cancelAnimationFrame(frame); frame = 0; setImageGuide(null); };
+    const draw = () => {
+      frame = 0;
+      const sheet = overlay.current?.getBoundingClientRect();
+      if (!image?.isConnected || !sheet || !sheet.width || !sheet.height) { setImageGuide(null); return; }
+      const rect = image.getBoundingClientRect();
+      if (rect.bottom < sheet.top || rect.top > sheet.bottom) { setImageGuide(null); return; }
+      const left = sheet.left + sheet.width * margins.left / width;
+      const right = sheet.right - sheet.width * margins.right / width;
+      const targets = [left, (left + right) / 2, right];
+      page.current?.querySelectorAll<HTMLImageElement>('.letter-rich-content .demo-image-frame img').forEach(other => {
+        if (other === image) return;
+        const peer = other.getBoundingClientRect();
+        if (peer.bottom >= sheet.top && peer.top <= sheet.bottom && peer.width) targets.push(peer.left, (peer.left + peer.right) / 2, peer.right);
+      });
+      const match = nearestDemoAlignment(rect.left, targets);
+      setImageGuide(match === null || match < sheet.left || match > sheet.right ? null : (match - sheet.left) / sheet.width * 100);
+    };
+    const schedule = () => { if (image && !frame) frame = requestAnimationFrame(draw); };
+    const down = (event: PointerEvent) => {
+      const target = event.target instanceof Element ? event.target.closest('.demo-image-resize') : null;
+      if (event.button !== 0 || !target || !page.current?.contains(target)) return;
+      const found = target.closest('.demo-image-frame')?.querySelector('img');
+      if (!(found instanceof HTMLImageElement)) return;
+      image = found; pointer = event.pointerId; schedule();
+    };
+    const move = (event: PointerEvent) => { if (event.pointerId === pointer) schedule(); };
+    const up = (event: PointerEvent) => { if (event.pointerId === pointer) clear(); };
+    const key = (event: KeyboardEvent) => { if (event.key === 'Escape' && image) clear(); };
+    window.addEventListener('pointerdown', down, true); window.addEventListener('pointermove', move, true);
+    window.addEventListener('pointerup', up, true); window.addEventListener('pointercancel', up, true); window.addEventListener('lostpointercapture', up, true);
+    window.addEventListener('keydown', key, true); window.addEventListener('scroll', schedule, true); window.addEventListener('resize', schedule);
+    return () => { window.removeEventListener('pointerdown', down, true); window.removeEventListener('pointermove', move, true); window.removeEventListener('pointerup', up, true); window.removeEventListener('pointercancel', up, true); window.removeEventListener('lostpointercapture', up, true); window.removeEventListener('keydown', key, true); window.removeEventListener('scroll', schedule, true); window.removeEventListener('resize', schedule); cancelAnimationFrame(frame); };
+  }, [showImageAlignmentGuide, margins.left, margins.right, width]);
   const ticks = (length: number, vertical: boolean) => Array.from({ length: Math.floor(length / 5) + 1 }, (_, i) => {
     const mm = i * 5, major = mm % 10 === 0, position = `${mm / length * 100}%`;
     return <span key={mm} className={`letter-ruler-tick ${vertical ? 'vertical' : ''} ${major ? 'major' : ''}`} style={vertical ? { top: position } : { left: position }}>{major && <span>{fa(mm / 10)}</span>}</span>;
   });
-  return <div className="letter-ruler-frame" dir="ltr"><div className="letter-ruler-page">
+  return <div className="letter-ruler-frame" dir="ltr"><div ref={page} className="letter-ruler-page">
     {children(margins)}
     <div ref={overlay} className="letter-ruler-overlay" style={{ aspectRatio: `${width} / ${height}` }}>
+      {imageGuide !== null && <div className="letter-image-alignment-guide" aria-hidden="true" style={{ left: `${imageGuide}%` }} />}
       {showGrid && <div className="letter-paper-grid" aria-hidden="true" style={{ backgroundSize: `${5 / width * 100}% ${5 / height * 100}%` }} />}
       <div hidden={!showRulers} className="letter-ruler-horizontal" aria-hidden="true">{ticks(width, false)}</div>
       <div hidden={!showRulers} className="letter-ruler-vertical" aria-hidden="true">{ticks(height, true)}</div>
