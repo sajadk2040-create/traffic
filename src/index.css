@@ -270,3 +270,7 @@ input[type='range'].studio-range::-moz-range-thumb {
 
 .letter-rich-content .demo-bookmark { display: inline-block; padding: 0 2px; color: #0369a1; font-size: .8em; opacity: .55; user-select: none; }
 .letter-rich-content .demo-bookmark:hover, .letter-rich-content .demo-bookmark.ProseMirror-selectednode { opacity: 1; outline: 1px solid #0284c7; }
+
+.letter-rich-content .demo-bookmark-link { color: #0369a1; text-decoration: underline dotted; text-underline-offset: 3px; cursor: text; }
+.letter-rich-content .demo-bookmark-link-invalid { color: #9a3412; text-decoration-style: dashed; }
+.letter-rich-content .demo-bookmark-link[role='link']:focus-visible { outline: 2px solid #0369a1; outline-offset: 2px; }

@@ -27,7 +27,7 @@ function planSort(state: EditorState): Plan | string {
         if (node.attrs.colspan !== 1 || node.attrs.rowspan !== 1 || !['cell', 'header_cell'].includes(node.type.spec.tableRole || '')) invalid = true;
         if (rowIndex > 0 && node.type.spec.tableRole === 'header_cell') invalid = true;
         node.descendants(child => {
-          if (child.marks.some(mark => mark.type.name === 'demoInlineReference')) invalid = true;
+          if (child.marks.some(mark => ['demoInlineReference', 'demoBookmarkLink'].includes(mark.type.name))) invalid = true;
           if (!child.isText && child.type.name !== 'paragraph' && child.type.name !== 'heading' && child.type.name !== 'hardBreak') invalid = true;
         });
       });

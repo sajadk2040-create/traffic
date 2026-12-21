@@ -59,6 +59,7 @@ function runsFor(block: ProseMirrorNode, warnings: Set<string>, prefix = '', hea
           else if (font) warnings.add('بعضی قلم‌ها قابل تبدیل نیستند.');
           break;
         }
+        case 'demoBookmarkLink': warnings.add('پیوند متن به نشانه در Word منتقل نمی‌شود؛ متن پیوند حفظ می‌شود.'); break;
         case 'demoInlineReference': warnings.add('اتصال شماره نامه در Word منتقل نمی‌شود؛ شماره فقط به‌صورت متن است.'); break;
         case 'highlight': warnings.add('رنگ برجسته‌سازی در خروجی حفظ نمی‌شود.'); break;
         default: warnings.add('بعضی قالب‌های متن در خروجی حفظ نمی‌شوند.');
@@ -243,6 +244,7 @@ export function createDemoWordDocument(doc: ProseMirrorNode, pageLayout?: unknow
   doc.descendants((node, pos) => {
     if (node.type.name === 'image') totalImages++;
     if (node.type.name === 'demoBookmark') totalBookmarks++;
+    if (node.isText && node.marks.some(mark => mark.type.name === 'demoBookmarkLink')) warnings.add('پیوند متن به نشانه در Word منتقل نمی‌شود؛ متن پیوند حفظ می‌شود.');
     if (node.type.name === 'demoWordTableOfContents' && doc.resolve(pos).depth !== 0) warnings.add('فهرست پویای Word خارج از بدنهٔ اصلی منتقل نمی‌شود.');
     if (node.type.name === 'demoPageBreak' && doc.resolve(pos).depth !== 0) warnings.add('شکست صفحه خارج از بدنه اصلی به Word منتقل نمی‌شود.');
   });

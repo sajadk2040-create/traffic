@@ -38,13 +38,13 @@ export function applyDemoInlineReferenceHistory(current: DemoInlineReference[], 
 /** Optional suffix edit is relative to the original number's end. Null replacement
  * keeps existing text. Selection, number mark, and date edit form one history event. */
 export function insertDemoInlineReference(tr: Transaction, from: number, to: number, query: string, reference: DemoInlineReference, dateEdit?: { suffix: string; start: number; end: number; replacement: string | null }): Transaction {
-  const markType = tr.doc.type.schema.marks.demoInlineReference;
-  if (from >= to || tr.doc.textBetween(from, to, '', '') !== query || tr.doc.rangeHasMark(from, to, markType)) throw new RangeError('Reference query changed');
+  const markType = tr.doc.type.schema.marks.demoInlineReference, bookmarkMark = tr.doc.type.schema.marks.demoBookmarkLink;
+  if (from >= to || tr.doc.textBetween(from, to, '', '') !== query || (tr.doc.rangeHasMark(from, to, markType) || (bookmarkMark && tr.doc.rangeHasMark(from, to, bookmarkMark)))) throw new RangeError('Reference query changed');
   if (dateEdit) {
     const end = tr.doc.resolve(to);
     const suffix = end.parent.textBetween(end.parentOffset, end.parent.content.size, '\ufffc', '\ufffc');
     if (suffix !== dateEdit.suffix || !Number.isInteger(dateEdit.start) || !Number.isInteger(dateEdit.end) || dateEdit.start < 0 || dateEdit.end < dateEdit.start || dateEdit.end > suffix.length) throw new RangeError('Reference date changed');
-    if (dateEdit.replacement !== null && dateEdit.start !== dateEdit.end && tr.doc.rangeHasMark(to + dateEdit.start, to + dateEdit.end, markType)) throw new RangeError('Existing date is linked');
+    if (dateEdit.replacement !== null && dateEdit.start !== dateEdit.end && (tr.doc.rangeHasMark(to + dateEdit.start, to + dateEdit.end, markType) || (bookmarkMark && tr.doc.rangeHasMark(to + dateEdit.start, to + dateEdit.end, bookmarkMark)))) throw new RangeError('Existing date is linked');
   }
   const mark = markType.create({ occurrenceId: reference.occurrenceId, targetId: reference.targetId });
   closeHistory(tr).insertText(reference.number, from, to);
@@ -122,7 +122,7 @@ export function reattachDemoInlineReference(tr: Transaction, reference: DemoInli
   let conflict = false;
   doc.nodesBetween(from, to, node => {
     if (!node.isText) return;
-    if (node.marks.some(mark => mark.type.name === 'demoInlineReference' && (mark.attrs.occurrenceId !== reference.occurrenceId || mark.attrs.targetId !== reference.targetId))) conflict = true;
+    if (node.marks.some(mark => mark.type.name === 'demoBookmarkLink' || (mark.type.name === 'demoInlineReference' && (mark.attrs.occurrenceId !== reference.occurrenceId || mark.attrs.targetId !== reference.targetId)))) conflict = true;
   });
   if (conflict) throw new RangeError('Number already linked');
   const type = doc.type.schema.marks.demoInlineReference;

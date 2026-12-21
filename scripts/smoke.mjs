@@ -605,6 +605,7 @@ import { canApplyDemoEdgePreset, applyDemoEdgePreset, validDemoCellEdges } from 
 import { canInsertDemoPageBreak } from '${path.join(ROOT, 'src/components/letterPageBreak.ts')}';
 import { canInsertDemoWordToc, insertDemoWordToc } from '${path.join(ROOT, 'src/components/letterWordTableOfContents.ts')}';
 import { demoBookmarks, validDemoBookmarkName, canInsertDemoBookmark, demoWordBookmarkNames } from '${path.join(ROOT, 'src/components/letterBookmark.ts')}';
+import { canLinkDemoBookmarkSelection, findDemoBookmarkById, linkDemoBookmarkSelection, selectedDemoBookmarkLink, removeDemoBookmarkLink, goToDemoBookmarkLink, brokenDemoBookmarkLinkCount } from '${path.join(ROOT, 'src/components/letterBookmarkLink.ts')}';
 import { demoDocumentOutline, goToDemoOutlineEntry, DEMO_OUTLINE_LIMIT } from '${path.join(ROOT, 'src/components/letterOutlineModel.ts')}';
 import { planDemoTableOfContents, insertDemoTableOfContents } from '${path.join(ROOT, 'src/components/letterTableOfContents.ts')}';
 import { canInsertDemoHorizontalRule } from '${path.join(ROOT, 'src/components/letterHorizontalRule.ts')}';
@@ -2613,6 +2614,64 @@ function memStore() {
   const nestedWordTocWord = await makeDemoWordBlob(nestedWordToc); assert.ok(nestedWordTocWord.warnings.some(warning => warning.includes('خارج از بدنهٔ اصلی منتقل نمی‌شود')));
   const nestedWordTocXml = strFromU8(unzipSync(new Uint8Array(await nestedWordTocWord.blob.arrayBuffer()))['word/document.xml']); assert.ok(!nestedWordTocXml.includes('فهرست مطالب'));
   assert.ok(!strFromU8(unzipSync(new Uint8Array(await nestedWordTocWord.blob.arrayBuffer()))['word/settings.xml']).includes('<w:updateFields/>'));
+  const bookmarkLinkDoc = letterSchema.nodeFromJSON({ type: 'doc', content: [
+    { type: 'paragraph', content: [{ type: 'text', text: 'متن پیوند' }] },
+    { type: 'paragraph', content: [{ type: 'text', text: 'مقصد ' }, { type: 'demoBookmark', attrs: { name: 'نقطه هدف' } }, { type: 'text', text: ' پایان' }] }
+  ] }); bookmarkLinkDoc.check();
+  let bookmarkLinkPos = 0; bookmarkLinkDoc.descendants((node, pos) => { if (node.type.name === 'demoBookmark') bookmarkLinkPos = pos; });
+  let bookmarkLinkState = EditorState.create({ doc: bookmarkLinkDoc, selection: TextSelection.create(bookmarkLinkDoc, 1, 5), plugins: [history()] });
+  let bookmarkLinkFocused = false; const bookmarkLinkView = { editable: true, get state() { return bookmarkLinkState; }, dispatch(tr) { bookmarkLinkState = bookmarkLinkState.apply(tr); }, focus() { bookmarkLinkFocused = true; } };
+  assert.equal(canLinkDemoBookmarkSelection(bookmarkLinkState), true);
+  assert.equal(linkDemoBookmarkSelection(bookmarkLinkView, bookmarkLinkDoc, bookmarkLinkPos, bookmarkLinkDoc.nodeAt(bookmarkLinkPos)), true);
+  const bookmarkLinkId = selectedDemoBookmarkLink(bookmarkLinkState); assert.ok(/^bm_[a-f0-9]{32}$/.test(bookmarkLinkId));
+  assert.equal(bookmarkLinkState.doc.nodeAt(bookmarkLinkPos).attrs.bookmarkId, bookmarkLinkId);
+  assert.equal(findDemoBookmarkById(bookmarkLinkState.doc, bookmarkLinkId).pos, bookmarkLinkPos);
+  assert.equal(brokenDemoBookmarkLinkCount(bookmarkLinkState.doc), 0);
+  assert.equal(canLinkDemoBookmarkSelection(bookmarkLinkState), false);
+  assert.equal(linkDemoBookmarkSelection(bookmarkLinkView, bookmarkLinkDoc, bookmarkLinkPos, bookmarkLinkDoc.nodeAt(bookmarkLinkPos)), false);
+  const linkedDoc = bookmarkLinkState.doc;
+  assert.equal(undo(bookmarkLinkState, tr => { bookmarkLinkState = bookmarkLinkState.apply(tr); }), true); assert.deepEqual(bookmarkLinkState.doc.toJSON(), bookmarkLinkDoc.toJSON());
+  assert.equal(redo(bookmarkLinkState, tr => { bookmarkLinkState = bookmarkLinkState.apply(tr); }), true); assert.deepEqual(bookmarkLinkState.doc.toJSON(), linkedDoc.toJSON());
+  const linkCursor = EditorState.create({ doc: linkedDoc, selection: TextSelection.create(linkedDoc, 2) });
+  assert.equal(canInsertDemoBookmark(linkCursor), false); assert.equal(canInsertDemoPageBreak(linkCursor), false); assert.equal(canInsertDemoHorizontalRule(linkCursor), false);
+  const linkNumberRef = { occurrenceId: 'ref-test', targetId: 'target-test', number: 'متن' };
+  assert.throws(() => insertDemoInlineReference(linkCursor.tr, 1, 4, 'متن', linkNumberRef));
+  assert.throws(() => reattachDemoInlineReference(linkCursor.tr.setSelection(TextSelection.create(linkedDoc, 1, 4)), linkNumberRef));
+  const linkedWord = await makeDemoWordBlob(linkedDoc);
+  assert.ok(linkedWord.warnings.some(warning => warning.includes('پیوند متن به نشانه در Word منتقل نمی‌شود')));
+  const linkedXml = strFromU8(unzipSync(new Uint8Array(await linkedWord.blob.arrayBuffer()))['word/document.xml']);
+  assert.ok(linkedXml.includes('w:name="LetterMark_1"') && !linkedXml.includes('w:hyperlink') && linkedXml.includes('متن'));
+  const hiddenLinkTableJson = fallbackDoc.toJSON(); hiddenLinkTableJson.content[0].content[0].content[0].content[0].content[0].marks = [{ type: 'demoBookmarkLink', attrs: { targetId: bookmarkLinkId } }];
+  const hiddenLinkWord = await makeDemoWordBlob(letterSchema.nodeFromJSON(hiddenLinkTableJson));
+  assert.ok(hiddenLinkWord.warnings.some(warning => warning.includes('پیوند متن به نشانه در Word منتقل نمی‌شود')));
+
+  assert.deepEqual(letterSchema.nodeFromJSON(linkedDoc.toJSON()).toJSON(), linkedDoc.toJSON());
+  assert.equal(removeDemoBookmarkLink(bookmarkLinkView), true); assert.equal(selectedDemoBookmarkLink(bookmarkLinkState), null);
+  assert.equal(undo(bookmarkLinkState, tr => { bookmarkLinkState = bookmarkLinkState.apply(tr); }), true); assert.equal(selectedDemoBookmarkLink(bookmarkLinkState), bookmarkLinkId);
+  assert.equal(goToDemoBookmarkLink(bookmarkLinkView, bookmarkLinkId), true); assert.equal(bookmarkLinkFocused, true); assert.equal(bookmarkLinkState.selection.from, bookmarkLinkPos);
+  const targetNode = bookmarkLinkState.doc.nodeAt(bookmarkLinkPos); bookmarkLinkState = bookmarkLinkState.apply(bookmarkLinkState.tr.delete(bookmarkLinkPos, bookmarkLinkPos + targetNode.nodeSize));
+  assert.equal(brokenDemoBookmarkLinkCount(bookmarkLinkState.doc), 1); assert.equal(goToDemoBookmarkLink(bookmarkLinkView, bookmarkLinkId), false);
+  const replacement = letterSchema.nodes.demoBookmark.create({ name: 'نقطه هدف', bookmarkId: 'bm_22222222222222222222222222222222' });
+  bookmarkLinkState = bookmarkLinkState.apply(bookmarkLinkState.tr.insert(bookmarkLinkPos, replacement));
+  assert.equal(goToDemoBookmarkLink(bookmarkLinkView, bookmarkLinkId), false); assert.equal(brokenDemoBookmarkLinkCount(bookmarkLinkState.doc), 1);
+  const duplicateLinkDoc = letterSchema.node('doc', null, [linkedDoc.child(0), linkedDoc.child(1), linkedDoc.child(1)]);
+  assert.equal(findDemoBookmarkById(duplicateLinkDoc, bookmarkLinkId), null); assert.equal(brokenDemoBookmarkLinkCount(duplicateLinkDoc), 1);
+  const invalidDuplicate = linkedDoc.toJSON().content[1]; invalidDuplicate.content[1].attrs.name = '';
+  const mixedDuplicate = letterSchema.node('doc', null, [linkedDoc.child(0), linkedDoc.child(1), letterSchema.nodeFromJSON(invalidDuplicate)]);
+  assert.equal(findDemoBookmarkById(mixedDuplicate, bookmarkLinkId), null); assert.equal(brokenDemoBookmarkLinkCount(mixedDuplicate), 1);
+
+  const changedNameDoc = linkedDoc.toJSON(); changedNameDoc.content[1].content[1].attrs.name = '';
+  assert.equal(findDemoBookmarkById(letterSchema.nodeFromJSON(changedNameDoc), bookmarkLinkId), null);
+  const beforeDoc = letterSchema.node('doc', null, [bookmarkLinkDoc.child(1), bookmarkLinkDoc.child(0)]); let beforeTarget = -1, beforeText = -1;
+  beforeDoc.descendants((node, pos) => { if (node.type.name === 'demoBookmark') beforeTarget = pos; if (node.isText && node.text === 'متن پیوند') beforeText = pos; });
+  let beforeState = EditorState.create({ doc: beforeDoc, selection: TextSelection.create(beforeDoc, beforeText, beforeText + 3), plugins: [history()] });
+  const beforeView = { editable: true, get state() { return beforeState; }, dispatch(tr) { beforeState = beforeState.apply(tr); } };
+  assert.equal(linkDemoBookmarkSelection(beforeView, beforeDoc, beforeTarget, beforeDoc.nodeAt(beforeTarget)), true);
+  assert.equal(findDemoBookmarkById(beforeState.doc, selectedDemoBookmarkLink(beforeState)).pos, beforeTarget);
+  const crossParagraphSelection = EditorState.create({ doc: bookmarkLinkDoc, selection: TextSelection.create(bookmarkLinkDoc, 1, bookmarkLinkPos) });
+  assert.equal(canLinkDemoBookmarkSelection(crossParagraphSelection), false);
+  const refSelectionDoc = letterSchema.nodeFromJSON({ type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: '123', marks: [{ type: 'demoInlineReference', attrs: { occurrenceId: 'x', targetId: 'y' } }] }] }] });
+  assert.equal(canLinkDemoBookmarkSelection(EditorState.create({ doc: refSelectionDoc, selection: TextSelection.create(refSelectionDoc, 1, 4) })), false);
   const pageBreakDoc = letterSchema.nodeFromJSON({ type: 'doc', content: [
     { type: 'paragraph', content: [{ type: 'text', text: 'بند قبل شکست' }] }, { type: 'demoPageBreak' },
     { type: 'paragraph', content: [{ type: 'text', text: 'بند بعد شکست' }] },
@@ -3001,6 +3060,11 @@ function memStore() {
   const refSortDoc = letterSchema.nodeFromJSON(refSortJSON); refSortDoc.check();
   const refSortState = EditorState.create({ doc: refSortDoc, selection: TextSelection.create(refSortDoc, cursor) });
   assert.equal(demoTableSortInfo(refSortState).ok, false);
+  const bookmarkSortJSON = sortDoc.toJSON();
+  bookmarkSortJSON.content[0].content[1].content[0].content[0].content[0].marks = [{ type: 'demoBookmarkLink', attrs: { targetId: bookmarkLinkId } }];
+  const bookmarkSortDoc = letterSchema.nodeFromJSON(bookmarkSortJSON); bookmarkSortDoc.check();
+  assert.equal(demoTableSortInfo(EditorState.create({ doc: bookmarkSortDoc, selection: TextSelection.create(bookmarkSortDoc, cursor) })).ok, false);
+
   const imageSortJSON = sortDoc.toJSON();
   imageSortJSON.content[0].content[1].content[1].content.push({ type: 'image', attrs: { src: 'data:image/png;base64,' + pngBase64, alt: 'نمونه' } });
   const imageSortDoc = letterSchema.nodeFromJSON(imageSortJSON); imageSortDoc.check();

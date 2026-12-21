@@ -16,7 +16,7 @@ export function canInsertDemoPageBreak(state: EditorState): boolean {
   const selection = state.selection;
   if (!(selection instanceof TextSelection) || !selection.empty) return false;
   const { $from } = selection;
-  return $from.depth === 1 && ['paragraph', 'heading'].includes($from.parent.type.name) && !$from.marks().some(mark => mark.type.name === 'demoInlineReference');
+  return $from.depth === 1 && ['paragraph', 'heading'].includes($from.parent.type.name) && !$from.marks().some(mark => ['demoInlineReference', 'demoBookmarkLink'].includes(mark.type.name));
 }
 export function insertDemoPageBreak(editor: Editor): boolean {
   if (editor.isDestroyed || !editor.isEditable || !canInsertDemoPageBreak(editor.state) || !editor.can().insertContent({ type: 'demoPageBreak' })) return false;

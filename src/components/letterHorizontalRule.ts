@@ -8,7 +8,7 @@ export function canInsertDemoHorizontalRule(state: EditorState): boolean {
   if (!(selection instanceof TextSelection) || !selection.empty) return false;
   const { $from } = selection;
   if (!['paragraph', 'heading'].includes($from.parent.type.name)) return false;
-  if ($from.marks().some(mark => mark.type.name === 'demoInlineReference')) return false;
+  if ($from.marks().some(mark => ['demoInlineReference', 'demoBookmarkLink'].includes(mark.type.name))) return false;
   if ($from.depth === 1) return true;
   return $from.depth === 4 && ['tableCell', 'tableHeader'].includes($from.node(3).type.name) && $from.node(2).type.name === 'tableRow' && $from.node(1).type.name === 'table';
 }

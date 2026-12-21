@@ -42,7 +42,7 @@ export function EditorInlineReferences({ editor, controller, container, items, c
       const token = demoInlineNumberAtCursor(before, after);
       if (!token) { set(null); return; }
       const { query } = token, from = selection.from - token.left, to = selection.from + token.right;
-      if (from < pos.start() || to > pos.end() || doc.rangeHasMark(from, to, doc.type.schema.marks.demoInlineReference)) { set(null); return; }
+      if (from < pos.start() || to > pos.end() || (doc.rangeHasMark(from, to, doc.type.schema.marks.demoInlineReference) || (doc.type.schema.marks.demoBookmarkLink && doc.rangeHasMark(from, to, doc.type.schema.marks.demoBookmarkLink)))) { set(null); return; }
       const found = searchDemoInlineLetters(items, currentId, query);
       if (!found.length) { set(null); return; }
       const rect = instance.view.coordsAtPos(selection.from), root = container.current.getBoundingClientRect(), width = Math.min(400, root.width * 0.9);
@@ -65,7 +65,7 @@ export function EditorInlineReferences({ editor, controller, container, items, c
       editor.view.dispatch(closeHistory(editor.state.tr));
       setNotice('اتصال همان نامه به شماره انتخاب‌شده بازگردانده شد؛ برای ثبت، فرم را ذخیره کنید.');
       editor.commands.focus();
-    } catch { setNotice(`ابتدا شماره ${ref.number} را دقیقاً در متن انتخاب کنید؛ شماره نباید به نامه دیگری متصل باشد.`); }
+    } catch { setNotice(`ابتدا شماره ${ref.number} را دقیقاً در متن انتخاب کنید؛ شماره نباید پیوند دیگری داشته باشد.`); }
   };
   const detach = (ref: DemoInlineReference) => {
     if (!editor || !window.confirm('اتصال این شماره برداشته شود؟ متن باقی می‌ماند.')) return;
