@@ -604,6 +604,7 @@ import { demoWordSnapshotCurrent } from '${path.join(ROOT, 'src/components/lette
 import { canApplyDemoEdgePreset, applyDemoEdgePreset, validDemoCellEdges } from '${path.join(ROOT, 'src/components/letterTableBorders.ts')}';
 import { canInsertDemoPageBreak } from '${path.join(ROOT, 'src/components/letterPageBreak.ts')}';
 import { demoBookmarks, validDemoBookmarkName, canInsertDemoBookmark } from '${path.join(ROOT, 'src/components/letterBookmark.ts')}';
+import { demoDocumentOutline, goToDemoOutlineEntry, DEMO_OUTLINE_LIMIT } from '${path.join(ROOT, 'src/components/letterDocumentOutline.ts')}';
 import { canInsertDemoHorizontalRule } from '${path.join(ROOT, 'src/components/letterHorizontalRule.ts')}';
 import { selectedDemoImage, sameDemoImageTarget, replaceDemoSelectedImage, setDemoImageDescription } from '${path.join(ROOT, 'src/components/letterImageReplace.ts')}';
 import { demoTableSortInfo, sortDemoTable, parseDemoTableDecimal, compareDemoTableDecimals, parseDemoJalaliSortDate, parseDemoGregorianSortDate } from '${path.join(ROOT, 'src/components/letterTableSort.ts')}';
@@ -2476,6 +2477,27 @@ function memStore() {
 
 
 
+  const outlineDoc = letterSchema.nodeFromJSON({ type: 'doc', content: [
+    { type: 'heading', attrs: { level: 1 }, content: [{ type: 'text', text: 'عنوان اول' }] },
+    { type: 'paragraph', content: [{ type: 'text', text: 'متن عادی' }] },
+    { type: 'heading', attrs: { level: 2 }, content: [{ type: 'text', text: 'تکراری' }] },
+    { type: 'table', content: [{ type: 'tableRow', content: [{ type: 'tableCell', content: [{ type: 'heading', attrs: { level: 3 }, content: [{ type: 'text', text: 'تکراری' }] }] }] }] },
+    { type: 'heading', attrs: { level: 1 } },
+    { type: 'heading', attrs: { level: 2 }, content: [{ type: 'text', text: 'ن'.repeat(121) }] },
+  ] }); outlineDoc.check();
+  const outline = demoDocumentOutline(outlineDoc);
+  assert.deepEqual(outline.entries.map(({ level, label }) => [level, label]), [[1, 'عنوان اول'], [2, 'تکراری'], [3, 'تکراری'], [1, 'عنوان بدون متن'], [2, 'ن'.repeat(120) + '…']]);
+  assert.equal(outline.truncated, false); assert.ok(outline.entries[2].pos > outline.entries[1].pos);
+  let outlineState = EditorState.create({ doc: outlineDoc, plugins: [history()] }); let outlineFocused = false;
+  const outlineEditor = { isDestroyed: false, get state() { return outlineState; }, view: { dispatch(tr) { outlineState = outlineState.apply(tr); }, focus() { outlineFocused = true; } } };
+  assert.equal(goToDemoOutlineEntry(outlineEditor, outline.entries[2]), true); assert.equal(outlineFocused, true);
+  assert.equal(outlineState.selection.from, outline.entries[2].pos + 1); assert.equal(outlineState.selection.$from.parent.type.name, 'heading');
+  assert.equal(undo(outlineState), false);
+  const stale = { ...outline.entries[2], pos: outline.entries[1].pos };
+  assert.equal(goToDemoOutlineEntry(outlineEditor, stale), false);
+  outlineEditor.isDestroyed = true; assert.equal(goToDemoOutlineEntry(outlineEditor, outline.entries[0]), false);
+  const manyHeadings = letterSchema.node('doc', null, Array.from({ length: DEMO_OUTLINE_LIMIT + 1 }, () => letterSchema.node('heading', { level: 1 })));
+  const limitedOutline = demoDocumentOutline(manyHeadings); assert.equal(limitedOutline.entries.length, DEMO_OUTLINE_LIMIT); assert.equal(limitedOutline.truncated, true);
   const bookmarkDoc = letterSchema.nodeFromJSON({ type: 'doc', content: [{ type: 'paragraph', content: [
     { type: 'text', text: 'متن پیش ' }, { type: 'demoBookmark', attrs: { name: 'آغاز نامه' } }, { type: 'text', text: ' متن پس' }
   ] }] }); bookmarkDoc.check();

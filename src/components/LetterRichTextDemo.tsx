@@ -24,6 +24,7 @@ import { LetterPlainTextDemo } from './LetterPlainTextDemo';
 import { LetterWordExportDemo } from './LetterWordExportDemo';
 import { demoDocumentText, demoSelectedText, demoTextStats } from './letterEditorStats';
 import { LetterBookmarks } from './LetterBookmarks';
+import { LetterDocumentOutline } from './LetterDocumentOutline';
 import { canInsertDemoPageBreak, insertDemoPageBreak } from './letterPageBreak';
 import { canInsertDemoHorizontalRule, insertDemoHorizontalRule } from './letterHorizontalRule';
 import { LetterFormatPanel } from './LetterFormatPanel';
@@ -169,6 +170,7 @@ function RichToolbar({ openSearchRef, openTableMenu, viewPreferences, setViewPre
         <label className="flex min-h-[44px] cursor-pointer items-center gap-2 text-sm text-slate-700"><input type="checkbox" className="h-4 w-4 accent-sky-700" checked={viewPreferences.imageAlignmentGuide} onChange={event => setViewPreferences({ ...viewPreferences, imageAlignmentGuide: event.currentTarget.checked })} />راهنمای تراز هنگام تغییر اندازه تصویر و جابه‌جایی شناور</label>
         <label className="flex min-h-[44px] cursor-pointer items-center gap-2 text-sm text-slate-700"><input type="checkbox" className="h-4 w-4 accent-sky-700" checked={viewPreferences.imageAlignmentSnap} onChange={event => setViewPreferences({ ...viewPreferences, imageAlignmentSnap: event.currentTarget.checked })} />چسبیدن هنگام کشیدن لبه تصویر یا جابه‌جایی شناور</label>
       </div><p className="mt-1 text-xs leading-5 text-slate-600">تنظیم‌ها در صورت مجازبودن در این مرورگر نگهداری می‌شوند و خطوط راهنما در Word ظاهر نمی‌شوند. گرید فقط محدوده برگه شماتیک را نشان می‌دهد. راهنما و چسبندگی هنگام تغییر عرض تصویر یا جابه‌جایی شناور مستقل از هم کار می‌کنند؛ تراز با حاشیه‌ها، مرکز محدوده متن و تصویرهای دیگر و در حالت شناور با جدول‌ها بررسی می‌شود. چسبندگی فقط هنگام کشیدن اعمال می‌شود؛ کلیدهای جهت بدون چسبندگی‌اند. موقعیت شناور ثبت‌شده به Word منتقل می‌شود، ولی نتیجه به صفحه‌بندی وابسته است.</p>
+    <LetterDocumentOutline editor={editor} />
     </div></div>
     <div ref={filesRef} role="tabpanel" id={`${tabId}-files-panel`} aria-labelledby={`${tabId}-files`} hidden={activeTab !== 'files'}>
       <div className="flex flex-wrap items-start gap-2">
