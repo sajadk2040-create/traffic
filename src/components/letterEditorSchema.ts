@@ -15,6 +15,7 @@ import { demoSearchHighlightPlugin } from './letterEditorSearchHighlight';
 import { DemoInlineReferenceMark } from './letterInlineReference';
 import { DemoTableColumnResize, DemoTableView } from './letterTableResize';
 import { DemoTableRowResize } from './letterTableRowResize';
+import { DemoTableDrag } from './letterTableDrag';
 import { isDemoFloatingPosition } from './letterFloatingImageGeometry';
 
 export const DEMO_LINE_HEIGHTS = ['1', '1.15', '1.5', '2'] as const;
@@ -141,7 +142,7 @@ export const demoLetterExtensions = [
   Highlight.configure({ multicolor: true }), Subscript.extend({ excludes: 'superscript' }), Superscript.extend({ excludes: 'subscript' }),
   Extension.create({ name: 'demoSearchHighlight', addProseMirrorPlugins: () => [demoSearchHighlightPlugin()] }),
   DemoParagraphFormat, DemoListFormatting, TextAlign.configure({ types: ['heading', 'paragraph'] }),
-  TableKit.configure({ table: { resizable: false, renderWrapper: true, cellMinWidth: 80, View: DemoTableView } }), DemoCellFormatting, DemoTableColumnResize, DemoTableRowResize, DemoLocalImage,
+  TableKit.configure({ table: { resizable: false, renderWrapper: true, cellMinWidth: 80, View: DemoTableView } }), DemoCellFormatting, DemoTableColumnResize, DemoTableRowResize, DemoTableDrag, DemoLocalImage,
 ];
 export const demoLetterSchema = () => getSchema(demoLetterExtensions);
 export const demoLetterDocumentFromText = (text: string): JSONContent => ({ type: 'doc', content: text.split('\n').map(line => ({ type: 'paragraph', ...(line ? { content: [{ type: 'text', text: line }] } : {}) })) });

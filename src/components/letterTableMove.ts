@@ -44,3 +44,29 @@ export function moveDemoTable(view: EditorView, direction: Direction): boolean {
   } catch { return false; }
   view.dispatch(tr); view.dispatch(closeHistory(view.state.tr)); return true;
 }
+
+/** Reorder a top-level table to an original document boundary in one history event. */
+export function moveDemoTableToBoundary(view: EditorView, boundary: number, expectedDoc = view.state.doc): boolean {
+  const state = view.state;
+  if (!view.editable || state.doc !== expectedDoc || !Number.isInteger(boundary) || boundary < 0 || boundary > state.doc.childCount || !isInTable(state)) return false;
+  const selection = state.selection;
+  if (!(selection instanceof CellSelection || selection instanceof TextSelection || selection instanceof NodeSelection)) return false;
+  try {
+    const cell = selectionCell(state), table = cell.node(-1), pos = cell.before(-1), $table = state.doc.resolve(pos);
+    if ($table.depth !== 0 || table.type.spec.tableRole !== 'table' || selection.from < pos || selection.to > pos + table.nodeSize) return false;
+    const index = $table.index(), last = state.doc.lastChild;
+    if (boundary === index || boundary === index + 1) return false;
+    if (boundary === state.doc.childCount && last?.type.name === 'paragraph' && last.content.size === 0) return false;
+    const insertIndex = boundary > index ? boundary - 1 : boundary;
+    const tr = closeHistory(state.tr).delete(pos, pos + table.nodeSize);
+    if (!tr.doc.canReplaceWith(insertIndex, insertIndex, table.type, table.marks)) return false;
+    let insertPos = 0;
+    for (let i = 0; i < insertIndex; i++) insertPos += tr.doc.child(i).nodeSize;
+    tr.insert(insertPos, table);
+    const delta = insertPos - pos;
+    if (selection instanceof CellSelection) tr.setSelection(CellSelection.create(tr.doc, selection.$anchorCell.pos + delta, selection.$headCell.pos + delta));
+    else if (selection instanceof NodeSelection) tr.setSelection(NodeSelection.create(tr.doc, selection.from + delta));
+    else tr.setSelection(TextSelection.create(tr.doc, selection.anchor + delta, selection.head + delta));
+    view.dispatch(tr); view.dispatch(closeHistory(view.state.tr)); return true;
+  } catch { return false; }
+}

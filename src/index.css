@@ -244,3 +244,7 @@ input[type='range'].studio-range::-moz-range-thumb {
 /* A selected read-only image must not expose editing controls. */
 .letter-rich-content .demo-resizable-image.ProseMirror-selectednode .demo-image-move-actions[hidden],
 .letter-rich-content .demo-resizable-image.ProseMirror-selectednode .demo-image-resize[hidden] { display: none; }
+.letter-rich-content .demo-table-drag { position: absolute; right: 3px; top: 2px; z-index: 6; width: 28px; height: 24px; border: 1px solid #94a3b8; border-radius: 5px; background: rgba(255,255,255,.85); color: #075985; font: bold 16px sans-serif; cursor: grab; touch-action: none; opacity: .55; }
+.letter-rich-content .demo-table-drag:hover, .letter-rich-content .demo-table-drag:focus, .letter-rich-content .demo-table-drag.is-dragging { opacity: 1; border-color: #0284c7; }
+.letter-rich-content .demo-table-drag.is-dragging { cursor: grabbing; }
+.demo-table-drop-indicator { position: fixed; height: 3px; transform: translateY(-50%); border-radius: 2px; background: #0284c7; box-shadow: 0 0 0 1px white; z-index: 1000; pointer-events: none; }

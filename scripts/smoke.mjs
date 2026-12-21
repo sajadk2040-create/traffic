@@ -601,7 +601,7 @@ import { decodeDemoPlainText, exportDemoPlainText, DEMO_TEXT_FILE_MAX_BYTES, DEM
 import { makeDemoWordBlob, createDemoWordDocument, demoWordParagraphSpacing, DEMO_WORD_BASE_WARNING, DEMO_WORD_PAGE_FIELD_WARNING } from '${path.join(ROOT, 'src/components/letterWordExportDemo.ts')}';
 import { demoWordRaster, demoWordImageSize } from '${path.join(ROOT, 'src/components/letterWordImageDemo.ts')}';
 import { demoWordSnapshotCurrent } from '${path.join(ROOT, 'src/components/letterWordExportFreshness.ts')}';
-import { canMoveDemoTable, moveDemoTable } from '${path.join(ROOT, 'src/components/letterTableMove.ts')}';
+import { canMoveDemoTable, moveDemoTable, moveDemoTableToBoundary } from '${path.join(ROOT, 'src/components/letterTableMove.ts')}';
 import { unzipSync, strFromU8 } from '${path.join(ROOT, 'node_modules/fflate/esm/index.mjs')}';
 import { demoLetterSchema, demoLetterDocumentFromText, setDemoBlockAttribute, setDemoBlockStyle, getDemoBlockStyle, getDemoCellAttribute, setDemoCellAttribute, selectDemoTableRange, DEMO_SYMBOLS } from '${path.join(ROOT, 'src/components/letterEditorSchema.ts')}';
 import { EditorState, TextSelection, NodeSelection, Plugin } from '${path.join(ROOT, 'node_modules/@tiptap/pm/state/index.ts')}';
@@ -2669,6 +2669,22 @@ function memStore() {
     assert.equal(moveDemoTable(view, 1), true); assert.deepEqual(state.doc.toJSON(), moveDoc.toJSON());
     view.editable = false; assert.equal(moveDemoTable(view, 1), false);
   }
+  for (const target of [0, 3]) {
+    let state = EditorState.create({ doc: moveDoc, selection: CellSelection.create(moveDoc, moveCells[0], moveCells[3]), plugins: [history()] });
+    const view = { editable: true, get state() { return state; }, dispatch(tr) { state = state.apply(tr); } };
+    assert.equal(moveDemoTableToBoundary(view, 1), false);
+    assert.equal(moveDemoTableToBoundary(view, 2), false);
+    assert.equal(moveDemoTableToBoundary(view, 9), false);
+    assert.equal(moveDemoTableToBoundary(view, target, checkedDoc), false);
+    assert.equal(moveDemoTableToBoundary(view, target, moveDoc), true);
+    assert.equal(state.doc.child(target === 0 ? 0 : 2).type.name, 'table');
+    assert.equal(state.selection instanceof CellSelection, true);
+    const selected = []; state.selection.forEachCell((node) => selected.push(node.textContent));
+    assert.deepEqual(selected, ['عنوان', 'مقدار', 'کالا', '۲']);
+    const result = state.doc.toJSON();
+    assert.equal(undo(state, tr => { state = state.apply(tr); }), true); assert.deepEqual(state.doc.toJSON(), moveDoc.toJSON());
+    assert.equal(redo(state, tr => { state = state.apply(tr); }), true); assert.deepEqual(state.doc.toJSON(), result);
+  }
   const styledMoveTable = JSON.parse(JSON.stringify(tableDocument.content[1]));
   styledMoveTable.content[0].attrs = { demoRowHeight: 90 };
   styledMoveTable.content[0].content[0].attrs = { colwidth: [180], demoCellBackground: 'teal' };
@@ -2677,8 +2693,12 @@ function memStore() {
   let imagePosition = -1; styledMoveDoc.descendants((node, pos) => { if (node.type.name === 'image') imagePosition = pos; });
   let nodeMoveState = EditorState.create({ doc: styledMoveDoc, selection: NodeSelection.create(styledMoveDoc, imagePosition), plugins: [history()] });
   const nodeMoveView = { editable: true, get state() { return nodeMoveState; }, dispatch(tr) { nodeMoveState = nodeMoveState.apply(tr); } };
-  assert.equal(moveDemoTable(nodeMoveView, -1), true);
+  assert.equal(moveDemoTableToBoundary(nodeMoveView, 0), true);
   assert.ok(nodeMoveState.doc.firstChild.eq(styledMoveDoc.child(1)));
+  assert.equal(nodeMoveState.selection.node.attrs.alt, 'تصویر در جدول');
+  assert.equal(undo(nodeMoveState, tr => { nodeMoveState = nodeMoveState.apply(tr); }), true);
+  assert.deepEqual(nodeMoveState.doc.toJSON(), styledMoveDoc.toJSON());
+  assert.equal(moveDemoTable(nodeMoveView, -1), true);
   assert.equal(nodeMoveState.selection.node.attrs.alt, 'تصویر در جدول');
   assert.equal(undo(nodeMoveState, tr => { nodeMoveState = nodeMoveState.apply(tr); }), true);
   assert.deepEqual(nodeMoveState.doc.toJSON(), styledMoveDoc.toJSON());
@@ -2692,6 +2712,7 @@ function memStore() {
   let nestedMoveState = EditorState.create({ doc: nestedMoveDoc, selection: TextSelection.create(nestedMoveDoc, nestedCellPos + 2), plugins: [history()] });
   const nestedMoveView = { editable: true, get state() { return nestedMoveState; }, dispatch(tr) { nestedMoveState = nestedMoveState.apply(tr); } };
   assert.equal(canMoveDemoTable(nestedMoveState, -1), false);
+  assert.equal(moveDemoTableToBoundary(nestedMoveView, 0), false);
   assert.equal(moveDemoTable(nestedMoveView, 1), true);
   assert.equal(nestedMoveState.doc.firstChild.firstChild.lastChild.type.name, 'table');
   assert.equal(nestedMoveState.doc.lastChild.type.name, 'paragraph');
@@ -2699,6 +2720,7 @@ function memStore() {
   assert.deepEqual(nestedMoveState.doc.toJSON(), nestedMoveDoc.toJSON());
   const trailingState = EditorState.create({ doc: checkedDoc, selection: TextSelection.create(checkedDoc, tableCells[3] + 2) });
   assert.equal(canMoveDemoTable(trailingState, 1), false);
+  assert.equal(moveDemoTableToBoundary({ editable: true, state: trailingState, dispatch() { throw new Error('unexpected dispatch'); } }, trailingState.doc.childCount), false);
   let tableReordered = EditorState.create({ doc: moveDoc, selection: TextSelection.create(moveDoc, moveCells[3] + 2), plugins: [history()] });
   const reorderView = { editable: true, get state() { return tableReordered; }, dispatch(tr) { tableReordered = tableReordered.apply(tr); } };
   assert.equal(moveDemoTable(reorderView, -1), true);
