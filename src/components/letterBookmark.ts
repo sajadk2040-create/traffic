@@ -51,3 +51,15 @@ export function goToDemoBookmark(editor: Editor, pos: number, name: string): boo
   editor.view.dispatch(editor.state.tr.setSelection(TextSelection.create(editor.state.doc, pos)).scrollIntoView());
   editor.view.focus(); return true;
 }
+
+/** Word-safe generated names for valid bookmarks in top-level text blocks only. */
+export function demoWordBookmarkNames(doc: PMNode): Map<number, string> {
+  const names = new Map<number, string>();
+  doc.forEach((block, blockPos) => {
+    if (block.type.name !== 'paragraph' && block.type.name !== 'heading') return;
+    block.forEach((child, offset) => {
+      if (child.type.name === 'demoBookmark' && validDemoBookmarkName(child.attrs.name)) names.set(blockPos + 1 + offset, `LetterMark_${names.size + 1}`);
+    });
+  });
+  return names;
+}

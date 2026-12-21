@@ -3,7 +3,8 @@ import { demoLetterIdentifier } from '../sim/letterIdentifierDemo';
 import { demoSenderDisplay } from '../sim/letterSenderDemo';
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model';
 import { TableMap } from '@tiptap/pm/tables';
-import { AlignmentType, BorderStyle, Document, Footer, Header, HeadingLevel, HeightRule, HorizontalPositionRelativeFrom, VerticalPositionRelativeFrom, TextWrappingType, ImageRun, LevelFormat, LevelSuffix, LineRuleType, PageNumber, PageOrientation, PageBreak, Packer, Paragraph, Table, TableCell, TableRow, TableLayoutType, TextRun, VerticalAlignTable, WidthType, type IRunOptions, type ISpacingProperties, type NumberingDefinition } from 'docx';
+import { AlignmentType, BorderStyle, Document, Footer, Header, HeadingLevel, HeightRule, HorizontalPositionRelativeFrom, VerticalPositionRelativeFrom, TextWrappingType, ImageRun, Bookmark, LevelFormat, LevelSuffix, LineRuleType, PageNumber, PageOrientation, PageBreak, Packer, Paragraph, Table, TableCell, TableRow, TableLayoutType, TextRun, VerticalAlignTable, WidthType, type IRunOptions, type ISpacingProperties, type NumberingDefinition, type ParagraphChild } from 'docx';
+import { demoWordBookmarkNames } from './letterBookmark';
 import { demoImageAlignment } from './letterImageAlignment';
 import { validDemoCellEdges } from './letterTableBorders';
 import { DEMO_CELL_BACKGROUNDS, DEMO_CELL_BORDER_COLORS, DEMO_LINE_HEIGHTS, DEMO_PARAGRAPH_SPACING } from './letterEditorSchema';
@@ -25,11 +26,15 @@ function safeXmlText(text: string, warnings: Set<string>): string {
   if (result !== text) warnings.add('نویسه‌های نامعتبر XML از متن خروجی حذف شدند.');
   return result;
 }
-function runsFor(block: ProseMirrorNode, warnings: Set<string>, prefix = '', header = false): TextRun[] {
+function runsFor(block: ProseMirrorNode, warnings: Set<string>, prefix = '', header = false, bookmarkNames?: ReadonlyMap<number, string>, blockPos?: number): ParagraphChild[] {
   const rtl = block.attrs.demoDirection !== 'ltr';
-  const runs = prefix ? [new TextRun({ text: prefix, rightToLeft: rtl })] : [];
-  block.forEach(child => {
-    if (child.type.name === 'demoBookmark') { warnings.add('نشانه‌های متن به Word منتقل نمی‌شوند.'); return; }
+  const runs: ParagraphChild[] = prefix ? [new TextRun({ text: prefix, rightToLeft: rtl })] : [];
+  block.forEach((child, offset) => {
+    if (child.type.name === 'demoBookmark') {
+      const name = blockPos === undefined ? undefined : bookmarkNames?.get(blockPos + 1 + offset);
+      if (name) runs.push(new Bookmark({ id: name, children: [] }));
+      return;
+    }
     if (child.type.name === 'hardBreak') { runs.push(new TextRun({ break: 1 })); return; }
     if (!child.isText) { warnings.add('اشیای درون متن به فایل منتقل نمی‌شوند.'); return; }
     const options: IRunOptions & { text: string } = { text: safeXmlText(child.text ?? '', warnings), rightToLeft: rtl };
@@ -79,14 +84,14 @@ export function demoWordParagraphSpacing(attrs: Record<string, unknown>): { spac
     ...(line !== undefined ? { line, lineRule: LineRuleType.AUTO } : {}),
   } } : {}) };
 }
-function paragraphFor(block: ProseMirrorNode, warnings: Set<string>, prefix = '', header = false, numbering?: { reference: string; level: number }): Paragraph {
+function paragraphFor(block: ProseMirrorNode, warnings: Set<string>, prefix = '', header = false, numbering?: { reference: string; level: number }, bookmarkNames?: ReadonlyMap<number, string>, blockPos?: number): Paragraph {
   const { spacing, approximate, invalid } = demoWordParagraphSpacing(block.attrs);
   if (approximate) warnings.add('فاصله خطوط و فاصله بند در Word تقریبی است و ممکن است متفاوت نمایش داده شود.');
   if (invalid) warnings.add('بعضی تنظیمات نامعتبر فاصله به Word منتقل نمی‌شوند.');
   const level = block.type.name === 'heading' && [1, 2, 3].includes(block.attrs.level) ? heading[block.attrs.level as 1 | 2 | 3] : undefined;
   if (block.type.name === 'heading' && !level) warnings.add('بعضی سبک‌های عنوان به متن عادی تبدیل می‌شوند.');
   const alignment = alignments[block.attrs.textAlign as keyof typeof alignments];
-  return new Paragraph({ children: runsFor(block, warnings, prefix, header), heading: level, numbering, spacing, bidirectional: block.attrs.demoDirection !== 'ltr', alignment });
+  return new Paragraph({ children: runsFor(block, warnings, prefix, header, bookmarkNames, blockPos), heading: level, numbering, spacing, bidirectional: block.attrs.demoDirection !== 'ltr', alignment });
 }
 function wordHorizontalRule(warnings: Set<string>): Paragraph {
   warnings.add('ظاهر خط افقی و فاصلهٔ آن در Word ممکن است با پیش‌نمایش متفاوت باشد.');
@@ -232,12 +237,15 @@ export function createDemoWordDocument(doc: ProseMirrorNode, pageLayout?: unknow
   const warnings = new Set<string>([layout.showPageNumber ? DEMO_WORD_PAGE_FIELD_WARNING : DEMO_WORD_BASE_WARNING]);
   const paragraphs: (Paragraph | Table)[] = [];
   const numbering: NumberingDefinition[] = [];
-  let totalImages = 0, exportedImages = 0;
+  let totalImages = 0, exportedImages = 0, totalBookmarks = 0;
+  const bookmarkNames = demoWordBookmarkNames(doc);
   doc.descendants((node, pos) => {
     if (node.type.name === 'image') totalImages++;
-    if (node.type.name === 'demoBookmark') warnings.add('نشانه‌های متن به Word منتقل نمی‌شوند.');
+    if (node.type.name === 'demoBookmark') totalBookmarks++;
     if (node.type.name === 'demoPageBreak' && doc.resolve(pos).depth !== 0) warnings.add('شکست صفحه خارج از بدنه اصلی به Word منتقل نمی‌شود.');
   });
+  if (bookmarkNames.size) warnings.add('نشانه‌های بدنهٔ اصلی با نام‌های تولیدشدهٔ LetterMark_1، LetterMark_2 و غیره به Word منتقل می‌شوند؛ نام اصلی منتقل نمی‌شود و شماره‌ها با تغییر ترتیب نشانه‌ها ممکن است عوض شوند.');
+  if (totalBookmarks > bookmarkNames.size) warnings.add('نشانه‌های داخل جدول یا فهرست و نشانه‌های نامعتبر به Word منتقل نمی‌شوند.');
   const imageParagraph = (node: ProseMirrorNode, maxWidth = 480, allowFloat = false): Paragraph | null => {
     const image = demoWordRaster(node.attrs.src);
     if (!image) {
@@ -287,8 +295,8 @@ export function createDemoWordDocument(doc: ProseMirrorNode, pageLayout?: unknow
     flatten(list, 0);
     return result;
   };
-  const visit = (node: ProseMirrorNode, prefix = '', topLevel = false) => {
-    if (node.type.name === 'paragraph' || node.type.name === 'heading') { paragraphs.push(paragraphFor(node, warnings, prefix)); return; }
+  const visit = (node: ProseMirrorNode, prefix = '', topLevel = false, blockPos?: number) => {
+    if (node.type.name === 'paragraph' || node.type.name === 'heading') { paragraphs.push(paragraphFor(node, warnings, prefix, false, undefined, topLevel ? bookmarkNames : undefined, topLevel ? blockPos : undefined)); return; }
     if (node.type.name === 'horizontalRule') { paragraphs.push(wordHorizontalRule(warnings)); return; }
     if (node.type.name === 'demoPageBreak') {
       if (topLevel) { paragraphs.push(new Paragraph({ children: [new PageBreak()] })); warnings.add('شکست صفحه دستی در Word اعمال می‌شود؛ پیش‌نمایش شماتیک صفحه‌بندی واقعی ندارد.'); }
@@ -334,7 +342,7 @@ export function createDemoWordDocument(doc: ProseMirrorNode, pageLayout?: unknow
     warnings.add('بعضی ساختارهای سند به متن ساده تبدیل می‌شوند.');
     paragraphs.push(new Paragraph({ bidirectional: true, children: [new TextRun({ text: safeXmlText(node.textBetween(0, node.content.size, ' ', () => ''), warnings), rightToLeft: true })] }));
   };
-  doc.forEach(node => visit(node, '', true));
+  doc.forEach((node, offset) => visit(node, '', true, offset));
   if (exportedImages < totalImages) warnings.add('برخی تصاویر در فایل Word وارد نمی‌شوند.');
   if (!paragraphs.length) paragraphs.push(new Paragraph(''));
   if (sender.trim()) {
