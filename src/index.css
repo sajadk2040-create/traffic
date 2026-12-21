@@ -177,6 +177,7 @@ input[type='range'].studio-range::-moz-range-thumb {
 .letter-ruler-frame { max-width: 682px; margin: 0 auto; padding: 23px 0 0 25px; direction: ltr; }
 .letter-ruler-page { position: relative; width: 100%; }
 .letter-ruler-overlay { position: absolute; inset: 0 auto auto 0; width: 100%; pointer-events: none; z-index: 10; }
+.letter-paper-grid { position: absolute; inset: 0; pointer-events: none; background-image: radial-gradient(circle, rgba(51, 65, 85, .19) 0.65px, transparent 0.9px); background-position: 0 0; }
 .letter-ruler-horizontal, .letter-ruler-vertical { position: absolute; background: rgba(248, 250, 252, .58); border: 1px solid rgba(100, 116, 139, .22); color: #475569; font: 9px sans-serif; overflow: hidden; opacity: .45; pointer-events: auto; transition: opacity .16s ease, background-color .16s ease; }
 .letter-ruler-horizontal:hover, .letter-ruler-vertical:hover, .letter-ruler-overlay:focus-within .letter-ruler-horizontal, .letter-ruler-overlay:focus-within .letter-ruler-vertical { opacity: 1; background: #f8fafc; }
 .letter-ruler-horizontal[hidden], .letter-ruler-vertical[hidden] { display: none; }

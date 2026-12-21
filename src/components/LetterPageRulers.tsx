@@ -7,7 +7,7 @@ const fa = (n: number) => new Intl.NumberFormat('fa-IR').format(n);
 const clamp = (n: number) => Math.min(DEMO_MARGIN_MAX, Math.max(DEMO_MARGIN_MIN, Math.round(n)));
 
 /** The overlay represents one nominal sheet, not document pagination. */
-export function LetterPageRulers({ layout, onChange, showRulers, showMargins, children }: { layout: DemoPageLayout; onChange: (layout: DemoPageLayout) => void; showRulers: boolean; showMargins: boolean; children: (margins: DemoPageLayout['margins']) => React.ReactNode }) {
+export function LetterPageRulers({ layout, onChange, showRulers, showMargins, showGrid, children }: { layout: DemoPageLayout; onChange: (layout: DemoPageLayout) => void; showRulers: boolean; showMargins: boolean; showGrid: boolean; children: (margins: DemoPageLayout['margins']) => React.ReactNode }) {
   const [draft, setDraft] = useState<DemoPageLayout['margins'] | null>(null);
   const drag = useRef<{ side: Side; pointer: number; initial: DemoPageLayout; value: number } | null>(null);
   const overlay = useRef<HTMLDivElement>(null);
@@ -39,6 +39,7 @@ export function LetterPageRulers({ layout, onChange, showRulers, showMargins, ch
   return <div className="letter-ruler-frame" dir="ltr"><div className="letter-ruler-page">
     {children(margins)}
     <div ref={overlay} className="letter-ruler-overlay" style={{ aspectRatio: `${width} / ${height}` }}>
+      {showGrid && <div className="letter-paper-grid" aria-hidden="true" style={{ backgroundSize: `${5 / width * 100}% ${5 / height * 100}%` }} />}
       <div hidden={!showRulers} className="letter-ruler-horizontal" aria-hidden="true">{ticks(width, false)}</div>
       <div hidden={!showRulers} className="letter-ruler-vertical" aria-hidden="true">{ticks(height, true)}</div>
       {showMargins && (['left', 'right', 'top', 'bottom'] as Side[]).map(side => {
