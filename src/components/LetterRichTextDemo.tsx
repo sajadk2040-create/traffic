@@ -154,7 +154,7 @@ function RichToolbar({ openTableMenu, viewPreferences, setViewPreferences, cc, s
       <ToolButton label="افزودن ستون پس از ستون جاری" disabled={!editor.isActive('table')} action={() => { editor.chain().focus().addColumnAfter().run(); }}>ستون بعد</ToolButton>
       <ToolButton label="ادغام خانه‌های انتخاب‌شده" disabled={!editor.can().mergeCells()} action={() => { editor.chain().focus().mergeCells().run(); }}>ادغام خانه‌ها</ToolButton>
       <ToolButton label="تقسیم خانه ادغام‌شده" disabled={!editor.can().splitCell()} action={() => { editor.chain().focus().splitCell().run(); }}>تقسیم خانه</ToolButton>
-      <span className="px-1 text-xs text-teal-900">برای تغییر عرض، لبه چپ هر خانه را بکشید؛ گزینه‌های بیشتر: درج ← جدول. عرض در Word ممکن است متفاوت باشد.</span>
+      <span className="px-1 text-xs text-teal-900">برای تغییر عرض، لبه چپ خانه و برای حداقل ارتفاع، لبه پایین ردیف را بکشید؛ متن بلند ردیف را گسترش می‌دهد. مرزهای کاملاً ادغام‌شده دستگیره ندارند.</span>
     </div></div>}
   </div>;
 }

@@ -2477,13 +2477,14 @@ function memStore() {
   assert.ok(mergedXml.includes('<w:tbl>') && mergedXml.includes('w:gridSpan w:val="2"'));
   assert.ok(mergedXml.includes('خانه ادغام') && mergedXml.includes('اول') && mergedXml.includes('دوم'));
   const resizedWordTable = letterSchema.nodeFromJSON({ type: 'doc', content: [{ type: 'table', content: [
-    { type: 'tableRow', content: [{ type: 'tableCell', attrs: { colspan: 2, colwidth: [120, 180] }, content: [{ type: 'paragraph' }] }] },
+    { type: 'tableRow', attrs: { demoRowHeight: 90 }, content: [{ type: 'tableCell', attrs: { colspan: 2, colwidth: [120, 180] }, content: [{ type: 'paragraph' }] }] },
     { type: 'tableRow', content: [{ type: 'tableCell', attrs: { colwidth: [120] }, content: [{ type: 'paragraph' }] }, { type: 'tableCell', attrs: { colwidth: [180] }, content: [{ type: 'paragraph' }] }] },
   ] }] });
   resizedWordTable.check();
   const resizedWord = await makeDemoWordBlob(resizedWordTable);
   const resizedXml = strFromU8(unzipSync(new Uint8Array(await resizedWord.blob.arrayBuffer()))['word/document.xml']);
   assert.ok(resizedXml.includes('w:tblLayout w:type="fixed"'));
+  assert.ok(resizedXml.includes('w:trHeight w:val="1350" w:hRule="atLeast"'));
   assert.ok(resizedXml.includes('w:gridCol w:w="1800"') && resizedXml.includes('w:gridCol w:w="2700"'));
   assert.ok(resizedXml.includes('w:tcW w:type="dxa" w:w="4500"'));
   const mergedCell = (text, attrs = {}) => ({ type: 'tableCell', attrs, content: [{ type: 'paragraph', content: [{ type: 'text', text }] }] });

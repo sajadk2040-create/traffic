@@ -3,7 +3,7 @@ import { demoLetterIdentifier } from '../sim/letterIdentifierDemo';
 import { demoSenderDisplay } from '../sim/letterSenderDemo';
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model';
 import { TableMap } from '@tiptap/pm/tables';
-import { AlignmentType, BorderStyle, Document, Footer, Header, HeadingLevel, ImageRun, LevelFormat, LevelSuffix, LineRuleType, PageNumber, PageOrientation, Packer, Paragraph, Table, TableCell, TableRow, TableLayoutType, TextRun, VerticalAlignTable, WidthType, type IRunOptions, type ISpacingProperties, type NumberingDefinition } from 'docx';
+import { AlignmentType, BorderStyle, Document, Footer, Header, HeadingLevel, HeightRule, ImageRun, LevelFormat, LevelSuffix, LineRuleType, PageNumber, PageOrientation, Packer, Paragraph, Table, TableCell, TableRow, TableLayoutType, TextRun, VerticalAlignTable, WidthType, type IRunOptions, type ISpacingProperties, type NumberingDefinition } from 'docx';
 import { DEMO_CELL_BACKGROUNDS, DEMO_LINE_HEIGHTS, DEMO_PARAGRAPH_SPACING } from './letterEditorSchema';
 import { demoWordImageSize, demoWordRaster } from './letterWordImageDemo';
 import { demoPageDimensions, normalizeDemoPageLayout } from '../sim/letterPageLayoutDemo';
@@ -155,7 +155,8 @@ function makeWordTable(table: ProseMirrorNode, warnings: Set<string>, usablePage
       if (!children.length) children.push(new Paragraph(''));
       cells.push(new TableCell({ children, columnSpan: cell.attrs.colspan, rowSpan: cell.attrs.rowspan, ...(cellWidth === null ? {} : { width: { size: cellWidth, type: WidthType.DXA } }), ...(fill ? { shading: { fill } } : {}), verticalAlign, ...(border ? { borders: { top: border, bottom: border, left: border, right: border } } : {}) }));
     });
-    rows.push(new TableRow({ children: cells, tableHeader: rowIndex === 0 && fullHeader }));
+    const height = row.attrs.demoRowHeight;
+    rows.push(new TableRow({ children: cells, tableHeader: rowIndex === 0 && fullHeader, ...(Number.isInteger(height) && height >= 24 && height <= 1000 ? { height: { value: height * 15, rule: HeightRule.ATLEAST } } : {}) }));
   });
   return new Table({ rows, visuallyRightToLeft: true, ...(columnWidths ? { columnWidths, layout: TableLayoutType.FIXED, width: { size: columnWidths.reduce((sum, n) => sum + n, 0), type: WidthType.DXA } } : { width: { size: 100, type: WidthType.PERCENTAGE } }) });
 }
