@@ -1,3 +1,6 @@
+export const DEMO_PASTEL_HIGHLIGHTS = ['#fef08a', '#bbf7d0', '#bae6fd', '#fecdd3'] as const;
+export function isDemoPastelHighlight(value: unknown): value is string { return typeof value === 'string' && (DEMO_PASTEL_HIGHLIGHTS as readonly string[]).includes(value.toLowerCase()); }
+
 /** The explicitly supported Word highlight palette, represented as CSS colors. */
 export const WORD_HIGHLIGHT_COLORS = {
   black: '#000000', blue: '#0000ff', cyan: '#00ffff', green: '#00ff00',

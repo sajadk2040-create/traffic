@@ -7,7 +7,7 @@ import { importDemoWord } from '../src/components/letterDocxImportModel.ts';
 import { applyDemoWordImport, canInsertDemoWord, containsDemoWordImportReferences, demoWordImportImageCounts } from '../src/components/letterWordImportCommands';
 import { makeDemoWordBlob } from '../src/components/letterWordExportDemo.ts';
 import { crc32 } from '../src/utils/crc32';
-import { WORD_HIGHLIGHT_COLORS } from '../src/components/letterWordHighlight';
+import { DEMO_PASTEL_HIGHLIGHTS, WORD_HIGHLIGHT_COLORS } from '../src/components/letterWordHighlight';
 
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
 const types = `<?xml version="1.0"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>`;
@@ -81,8 +81,17 @@ async function main() {
   const highlightedDoc = schema.nodeFromJSON({ type: 'doc', content: highlighted.content }); highlightedDoc.check();
   const highlightedBlob = await makeDemoWordBlob(highlightedDoc), highlightedRoundtrip = importDemoWord(new Uint8Array(await highlightedBlob.blob.arrayBuffer()));
   assert.deepEqual(highlightedRoundtrip.content.slice(0, 16).map(p => p.content?.[0].marks?.find(m => m.type === 'highlight')?.attrs?.color), Object.values(WORD_HIGHLIGHT_COLORS));
-  const pastelDoc = schema.nodeFromJSON({ type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'رنگ', marks: [{ type: 'highlight', attrs: { color: '#fef08a' } }] }] }] });
-  const pastelBlob = await makeDemoWordBlob(pastelDoc); assert.ok(pastelBlob.warnings.some(w => w.includes('رنگ‌های برجسته‌سازی')));
+  const pastelDoc = schema.nodeFromJSON({ type: 'doc', content: DEMO_PASTEL_HIGHLIGHTS.map(color => ({ type: 'paragraph', content: [{ type: 'text', text: 'رنگ', marks: [{ type: 'highlight', attrs: { color } }] }] })) });
+  const pastelBlob = await makeDemoWordBlob(pastelDoc); assert.ok(pastelBlob.warnings.some(w => w.includes('سایه متن در Word')));
+  const pastelParts = unzipSync(new Uint8Array(await pastelBlob.blob.arrayBuffer())); const pastelXml = strFromU8(pastelParts['word/document.xml']);
+  for (const color of DEMO_PASTEL_HIGHLIGHTS) assert.ok(pastelXml.toLowerCase().includes(`w:fill="${color.slice(1)}"`));
+  const pastelBack = importDemoWord(new Uint8Array(await pastelBlob.blob.arrayBuffer()));
+  assert.deepEqual(pastelBack.content.map(p => p.content?.[0].marks?.find(m => m.type === 'highlight')?.attrs?.color), [...DEMO_PASTEL_HIGHLIGHTS]);
+  assert.ok(pastelBack.warnings.some(w => w.includes('سایه متن Word به برجسته‌سازی ملایم')));
+  const oddShading = importDemoWord(zip(wrap(colored('<w:shd w:val="pct25" w:fill="FEF08A"/>') + colored('<w:shd w:val="clear" w:fill="FEF08A" w:themeFill="accent1"/>') + colored('<w:shd w:val="clear" w:fill="FEF08A"/><w:highlight w:val="yellow"/>') + colored('<w:shd w:val="clear" w:fill="123456"/>'))));
+  assert.ok(oddShading.warnings.some(w => w.includes('سایه بعضی متن‌های Word'))); assert.ok(!oddShading.content[0].content?.[0].marks?.some(m => m.type === 'highlight')); assert.equal(oddShading.content[2].content?.[0].marks?.find(m => m.type === 'highlight')?.attrs?.color, '#ffff00');
+  const unsupportedHighlight = schema.nodeFromJSON({ type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'رنگ', marks: [{ type: 'highlight', attrs: { color: '#123456' } }] }] }] });
+  assert.ok((await makeDemoWordBlob(unsupportedHighlight)).warnings.some(w => w.includes('رنگ‌های برجسته‌سازی')));
   const highlightedTable = importDemoWord(zip(wrap(`<w:tbl><w:tr><w:tc>${colored('<w:highlight w:val="yellow"/>')}</w:tc></w:tr></w:tbl>`)));
   assert.equal(highlightedTable.content[0].content?.[0].content?.[0].content?.[0].content?.[0].marks?.find(m => m.type === 'highlight')?.attrs?.color, '#ffff00');
   const fontAttrs = (name: string) => `w:ascii="${name}" w:hAnsi="${name}" w:cs="${name}" w:eastAsia="${name}"`;

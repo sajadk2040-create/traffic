@@ -1,4 +1,4 @@
-import { cssHighlightToWord } from './letterWordHighlight';
+import { cssHighlightToWord, isDemoPastelHighlight } from './letterWordHighlight';
 import { DEMO_FONT_NOTICE, DEMO_LETTER_TEMPLATE, demoCopyDisplayParts } from '../sim/letterTemplateDemo';
 import { demoLetterIdentifier } from '../sim/letterIdentifierDemo';
 import { demoSenderDisplay } from '../sim/letterSenderDemo';
@@ -64,7 +64,7 @@ function runsFor(block: ProseMirrorNode, warnings: Set<string>, prefix = '', hea
         }
         case 'demoBookmarkLink': break;
         case 'demoInlineReference': warnings.add('اتصال شماره نامه در Word منتقل نمی‌شود؛ شماره فقط به‌صورت متن است.'); break;
-        case 'highlight': { const color = cssHighlightToWord(mark.attrs.color); if (color) style.highlight = color; else warnings.add('بعضی رنگ‌های برجسته‌سازی در Word پشتیبانی نمی‌شوند و منتقل نشدند.'); break; }
+        case 'highlight': { const color = cssHighlightToWord(mark.attrs.color); if (color) style.highlight = color; else if (isDemoPastelHighlight(mark.attrs.color)) { style.shading = { type: 'clear', fill: mark.attrs.color.slice(1).toUpperCase() }; warnings.add('رنگ ملایم برجسته‌سازی به‌صورت سایه متن در Word منتقل می‌شود و ممکن است متفاوت نمایش داده شود.'); } else warnings.add('بعضی رنگ‌های برجسته‌سازی در Word پشتیبانی نمی‌شوند و منتقل نشدند.'); break; }
         default: warnings.add('بعضی قالب‌های متن در خروجی حفظ نمی‌شوند.');
       }
     });
