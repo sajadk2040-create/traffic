@@ -92,6 +92,10 @@ export function importDemoWord(bytes: Uint8Array): { content: JSONContent[]; war
   if (!validType || !body) throw new Error('document');
   let blocks = 0, chars = 0, pageBreakCount = 0, ruleCount = 0;
   const warnings = new Set<string>(['ورود Word محدود است: فقط متن، بند، عنوان‌های استاندارد ۱ تا ۳، جدول ساده، تصویر داخلی ساده، خط افقی محدود، شکست صفحه مستقل و شروع صریح بند ساده از صفحه بعد، تراز، جهت و فاصله‌گذاری، رنگ، اندازه و نام قلم صریح پشتیبانی‌شده و قالب ضخیم، مورب، زیرخط، خط‌خورده و بالانویس یا پایین‌نویس و برجسته‌سازی صریح پشتیبانی‌شده منتقل می‌شوند. فهرست‌های صریح و سادهٔ تک‌سطحی در بدنه، با عدد یا حروف لاتین و نشانه‌های پشتیبانی‌شده منتقل می‌شوند؛ فهرست‌های چندسطحی، داخل جدول یا وابسته به سبک بند ممکن است به بند عادی تبدیل شوند و شماره یا نشانهٔ آنها حذف شود. ظاهر و تورفتگی فهرست‌ها ممکن است تفاوت کند. متن پنهان و حذف‌شده، تصاویر پیچیده یا بیرونی، پیوند، یادداشت، میدان، سربرگ و پانوشت، صفحه‌بندی، جهت و تراز وابسته به سبک یا پشتیبانی‌نشده، فاصله‌ها، رنگ‌ها و اندازه‌ها، نام قلم، سایه و برجسته‌سازی وابسته به سبک یا پشتیبانی‌نشده، سرستون و ظاهر جدول و ساختارهای پیچیده ممکن است حذف یا تغییر کنند. فایل اصلی را نگه دارید و نتیجه را بررسی کنید.']);
+  // Relationships and bookmark identifiers are deliberately not resolved or fetched.
+  // Warn separately so plain imported link text is not mistaken for a working link.
+  if (body.getElementsByTagNameNS(W, 'hyperlink').length) warnings.add('پیوندهای داخلی و خارجی Word منتقل نمی‌شوند؛ فقط متن قابل‌خواندن آنها وارد می‌شود و هیچ مقصدی دریافت یا باز نمی‌شود.');
+  if (body.getElementsByTagNameNS(W, 'bookmarkStart').length || body.getElementsByTagNameNS(W, 'bookmarkEnd').length) warnings.add('نشانه‌های Word و مقصد پیوندهای وابسته به آنها وارد نمی‌شوند؛ اگر لازم‌اند، پس از ورود آنها را دوباره بسازید.');
   let numbering = new Map<string, { kind: 'bulletList' | 'orderedList'; style: string; start: number }>();
   let relationships: Document | null = null;
   try { if (parts['word/_rels/document.xml.rels']) relationships = xml(parts['word/_rels/document.xml.rels']); }

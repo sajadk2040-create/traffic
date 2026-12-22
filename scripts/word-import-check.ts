@@ -20,6 +20,7 @@ async function main() {
   const schema = demoLetterSchema(), parsed = importDemoWord(zip(source));
   assert.equal(parsed.content.length, 3); assert.equal(parsed.content[0].type, 'heading');
   assert.deepEqual(parsed.content[0].content?.[0].marks?.map(mark => mark.type), ['bold', 'italic']);
+  assert.ok(parsed.warnings.some(w => w.includes('پیوندهای داخلی و خارجی Word منتقل نمی‌شوند')));
   assert.equal(parsed.content[1].content?.[0].text, 'متن & امن'); assert.equal(parsed.content[1].content?.[1].text, '\t');
   assert.equal(parsed.content[2].type, 'table'); assert.equal(parsed.content[2].content?.[0].content?.length, 2);
   schema.nodeFromJSON({ type: 'doc', content: parsed.content }).check();
@@ -137,6 +138,11 @@ async function main() {
   assert.ok(!changedRule.content.some(n => n.type === 'horizontalRule')); assert.ok(changedRule.warnings.some(w => w.includes('حاشیهٔ بعضی بندهای Word')));
   const textBorder = importDemoWord(zip(wrap(rulePara!.replace('</w:pPr>', '</w:pPr><w:r><w:t>متن</w:t></w:r>'))));
   assert.equal(textBorder.content[0].type, 'paragraph'); assert.equal(textBorder.content[0].content?.[0].text, 'متن'); assert.ok(textBorder.warnings.some(w => w.includes('حاشیهٔ بعضی بندهای Word')));
+  const linkDoc = wrap(`<w:p><w:bookmarkStart w:id="1" w:name="dest"/><w:bookmarkEnd w:id="1"/><w:hyperlink w:anchor="dest"><w:r><w:t>داخلی</w:t></w:r></w:hyperlink><w:hyperlink xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" r:id="external"><w:r><w:t>بیرونی</w:t></w:r></w:hyperlink></w:p>`);
+  const linkResult = importDemoWord(zip(linkDoc));
+  assert.deepEqual(linkResult.content[0].content?.map(n => n.text), ['داخلی', 'بیرونی']);
+  assert.ok(linkResult.warnings.some(w => w.includes('پیوندهای داخلی و خارجی'))); assert.ok(linkResult.warnings.some(w => w.includes('نشانه‌های Word')));
+  assert.ok(!JSON.stringify(linkResult.content).includes('demoBookmark'));
   const listDoc = schema.nodeFromJSON({ type: 'doc', content: [
     { type: 'orderedList', attrs: { start: 4, demoListStyle: 'decimal' }, content: [{ type: 'listItem', content: [{ type: 'paragraph', attrs: { demoDirection: 'ltr', textAlign: 'left' }, content: [{ type: 'text', text: 'چهارم' }] }] }, { type: 'listItem', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'پنجم' }] }] }] },
     { type: 'bulletList', attrs: { demoListStyle: 'circle' }, content: [{ type: 'listItem', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'گلوله' }] }] }] },
