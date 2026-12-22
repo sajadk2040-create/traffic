@@ -115,6 +115,16 @@ async function main() {
   assert.deepEqual(mixedBreak.content[0].content?.map(n => n.type), ['text', 'hardBreak', 'text']); assert.ok(mixedBreak.warnings.some(w => w.includes('به شکست خط تبدیل شد')));
   const hiddenBreak = importDemoWord(zip(wrap(para('متن') + '<w:p><w:r><w:rPr><w:vanish/></w:rPr><w:br w:type="page"/></w:r></w:p>'))); assert.ok(!hiddenBreak.content.some(n => n.type === 'demoPageBreak'));
   const tableBreak = importDemoWord(zip(wrap(`<w:tbl><w:tr><w:tc>${para('متن')}${page}</w:tc></w:tr></w:tbl>`))); assert.ok(!JSON.stringify(tableBreak.content).includes('demoPageBreak')); assert.ok(tableBreak.warnings.some(w => w.includes('به شکست خط تبدیل شد')));
+  const beforePage = (val: string) => `<w:p><w:pPr><w:pageBreakBefore${val}/></w:pPr><w:r><w:t>بند</w:t></w:r></w:p>`;
+  const beforeImported = importDemoWord(zip(wrap(beforePage('') + beforePage(' w:val="true"') + beforePage(' w:val="0"') + beforePage(' w:val="maybe"'))));
+  assert.deepEqual(beforeImported.content.map(n => n.type), ['demoPageBreak', 'paragraph', 'demoPageBreak', 'paragraph', 'paragraph', 'paragraph']);
+  assert.ok(beforeImported.warnings.some(w => w.includes('دیگر به بند وابسته نیست'))); assert.ok(beforeImported.warnings.some(w => w.includes('تنظیم شروع از صفحهٔ بعد')));
+  const beforeTable = importDemoWord(zip(wrap(`<w:tbl><w:tr><w:tc>${beforePage('')}</w:tc></w:tr></w:tbl>`)));
+  assert.ok(!JSON.stringify(beforeTable.content).includes('demoPageBreak')); assert.ok(beforeTable.warnings.some(w => w.includes('تنظیم شروع از صفحهٔ بعد')));
+  const badBefore = importDemoWord(zip(wrap('<w:p><w:pPr><w:pageBreakBefore/><w:pageBreakBefore/></w:pPr><w:r><w:t>متن</w:t></w:r></w:p>')));
+  assert.ok(!badBefore.content.some(n => n.type === 'demoPageBreak')); assert.ok(badBefore.warnings.some(w => w.includes('تنظیم شروع از صفحهٔ بعد')));
+  const beforeBlob = await makeDemoWordBlob(schema.nodeFromJSON({ type: 'doc', content: beforeImported.content }));
+  const beforeBack = importDemoWord(new Uint8Array(await beforeBlob.blob.arrayBuffer())); assert.deepEqual(beforeBack.content.map(n => n.type), beforeImported.content.map(n => n.type));
   const listDoc = schema.nodeFromJSON({ type: 'doc', content: [
     { type: 'orderedList', attrs: { start: 4, demoListStyle: 'decimal' }, content: [{ type: 'listItem', content: [{ type: 'paragraph', attrs: { demoDirection: 'ltr', textAlign: 'left' }, content: [{ type: 'text', text: 'چهارم' }] }] }, { type: 'listItem', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'پنجم' }] }] }] },
     { type: 'bulletList', attrs: { demoListStyle: 'circle' }, content: [{ type: 'listItem', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'گلوله' }] }] }] },
@@ -131,6 +141,8 @@ async function main() {
   const numbering = `<w:numbering xmlns:w="${W}"><w:abstractNum w:abstractNumId="2"><w:lvl w:ilvl="0"><w:start w:val="1"/><w:numFmt w:val="decimal"/><w:lvlText w:val="%1."/></w:lvl></w:abstractNum><w:num w:numId="7"><w:abstractNumId w:val="2"/><w:lvlOverride w:ilvl="0"><w:startOverride w:val="5"/></w:lvlOverride></w:num></w:numbering>`;
   const listPara = (text: string, level = 0) => `<w:p><w:pPr><w:numPr><w:ilvl w:val="${level}"/><w:numId w:val="7"/></w:numPr></w:pPr><w:r><w:t>${text}</w:t></w:r></w:p>`;
   const numberedZip = (body: string, relationships = rel, number = numbering) => zipSync({ '[Content_Types].xml': strToU8(listTypes), 'word/document.xml': strToU8(wrap(body)), 'word/numbering.xml': strToU8(number), 'word/_rels/document.xml.rels': strToU8(relationships) });
+  const listBefore = importDemoWord(numberedZip(listPara('فهرست').replace('<w:numPr>', '<w:pageBreakBefore/><w:numPr>')));
+  assert.ok(!JSON.stringify(listBefore.content).includes('demoPageBreak')); assert.ok(listBefore.warnings.some(w => w.includes('تنظیم شروع از صفحهٔ بعد')));
   const split = importDemoWord(numberedZip(listPara('اول') + listPara('دوم') + para('وقفه') + listPara('سوم')));
   assert.deepEqual(split.content.map(item => item.type), ['orderedList', 'paragraph', 'orderedList']);
   assert.equal(split.content[0].attrs?.start, 5); assert.equal(split.content[2].attrs?.start, 7);

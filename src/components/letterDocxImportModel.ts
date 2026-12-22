@@ -91,7 +91,7 @@ export function importDemoWord(bytes: Uint8Array): { content: JSONContent[]; war
   const body = doc.documentElement.namespaceURI === W && doc.documentElement.localName === 'document' ? children(doc.documentElement, 'body')[0] : undefined;
   if (!validType || !body) throw new Error('document');
   let blocks = 0, chars = 0, pageBreakCount = 0;
-  const warnings = new Set<string>(['ورود Word محدود است: فقط متن، بند، عنوان‌های استاندارد ۱ تا ۳، جدول ساده، تصویر داخلی ساده، شکست صفحه مستقل، تراز، جهت و فاصله‌گذاری، رنگ، اندازه و نام قلم صریح پشتیبانی‌شده و قالب ضخیم، مورب، زیرخط، خط‌خورده و بالانویس یا پایین‌نویس و برجسته‌سازی صریح پشتیبانی‌شده منتقل می‌شوند. فهرست‌های صریح و سادهٔ تک‌سطحی در بدنه، با عدد یا حروف لاتین و نشانه‌های پشتیبانی‌شده منتقل می‌شوند؛ فهرست‌های چندسطحی، داخل جدول یا وابسته به سبک بند ممکن است به بند عادی تبدیل شوند و شماره یا نشانهٔ آنها حذف شود. ظاهر و تورفتگی فهرست‌ها ممکن است تفاوت کند. متن پنهان و حذف‌شده، تصاویر پیچیده یا بیرونی، پیوند، یادداشت، میدان، سربرگ و پانوشت، صفحه‌بندی، جهت و تراز وابسته به سبک یا پشتیبانی‌نشده، فاصله‌ها، رنگ‌ها و اندازه‌ها، نام قلم، سایه و برجسته‌سازی وابسته به سبک یا پشتیبانی‌نشده، سرستون و ظاهر جدول و ساختارهای پیچیده ممکن است حذف یا تغییر کنند. فایل اصلی را نگه دارید و نتیجه را بررسی کنید.']);
+  const warnings = new Set<string>(['ورود Word محدود است: فقط متن، بند، عنوان‌های استاندارد ۱ تا ۳، جدول ساده، تصویر داخلی ساده، شکست صفحه مستقل و شروع صریح بند ساده از صفحه بعد، تراز، جهت و فاصله‌گذاری، رنگ، اندازه و نام قلم صریح پشتیبانی‌شده و قالب ضخیم، مورب، زیرخط، خط‌خورده و بالانویس یا پایین‌نویس و برجسته‌سازی صریح پشتیبانی‌شده منتقل می‌شوند. فهرست‌های صریح و سادهٔ تک‌سطحی در بدنه، با عدد یا حروف لاتین و نشانه‌های پشتیبانی‌شده منتقل می‌شوند؛ فهرست‌های چندسطحی، داخل جدول یا وابسته به سبک بند ممکن است به بند عادی تبدیل شوند و شماره یا نشانهٔ آنها حذف شود. ظاهر و تورفتگی فهرست‌ها ممکن است تفاوت کند. متن پنهان و حذف‌شده، تصاویر پیچیده یا بیرونی، پیوند، یادداشت، میدان، سربرگ و پانوشت، صفحه‌بندی، جهت و تراز وابسته به سبک یا پشتیبانی‌نشده، فاصله‌ها، رنگ‌ها و اندازه‌ها، نام قلم، سایه و برجسته‌سازی وابسته به سبک یا پشتیبانی‌نشده، سرستون و ظاهر جدول و ساختارهای پیچیده ممکن است حذف یا تغییر کنند. فایل اصلی را نگه دارید و نتیجه را بررسی کنید.']);
   let numbering = new Map<string, { kind: 'bulletList' | 'orderedList'; style: string; start: number }>();
   let relationships: Document | null = null;
   try { if (parts['word/_rels/document.xml.rels']) relationships = xml(parts['word/_rels/document.xml.rels']); }
@@ -212,7 +212,19 @@ export function importDemoWord(bytes: Uint8Array): { content: JSONContent[]; war
     const attrs = { ...formatting.attrs, ...(match ? { level: Number(match[1]) } : {}) };
     return { type: match ? 'heading' : 'paragraph', ...(Object.keys(attrs).length ? { attrs } : {}), ...(content.length ? { content } : {}) };
   };
-  const wordParagraph = (element: Element, allowImage: boolean): JSONContent => {
+  const pageBreakBefore = (element: Element): 'absent' | 'on' | 'off' | 'invalid' => {
+    const properties = children(element, 'pPr'), flags = properties.flatMap(p => children(p, 'pageBreakBefore'));
+    if (!flags.length) return 'absent';
+    if (properties.length !== 1 || flags.length !== 1 || flags[0].children.length || Array.from(flags[0].attributes).some(a => a.namespaceURI === W && a.localName !== 'val')) return 'invalid';
+    const raw = attr(flags[0], 'val'), value = raw === null ? 'true' : raw.toLowerCase();
+    if (['true', '1', 'on'].includes(value)) return 'on';
+    if (['false', '0', 'off'].includes(value)) return 'off';
+    return 'invalid';
+  };
+  const pageBeforeWarning = 'تنظیم شروع از صفحهٔ بعد در بعضی بندها نامعتبر یا در ساختاری پشتیبانی‌نشده است و منتقل نشد.';
+  const wordParagraph = (element: Element, allowImage: boolean, handledPageBefore = false): JSONContent => {
+    const before = pageBreakBefore(element);
+    if (!handledPageBefore && (before === 'on' || before === 'invalid')) warnings.add(pageBeforeWarning);
     const hasImage = ['drawing', 'pict', 'object'].some(name => element.getElementsByTagNameNS(W, name).length > 0);
     if (hasImage) {
       const candidate = allowImage && imageCount < DEMO_IMAGE_MAX_COUNT ? imageReader.imageForParagraph(element) : null;
@@ -260,7 +272,13 @@ export function importDemoWord(bytes: Uint8Array): { content: JSONContent[]; war
       const info = paragraphListInfo(block), definition = info.id ? numbering.get(info.id) : undefined;
       const value = info.id && definition ? nextNumber.get(info.id) ?? definition.start : 0;
       const canGroup = info.present && info.id !== null && info.id !== '0' && info.level === '0' && !forbidden.has(info.id) && !!definition && value <= 2147483647;
-      const entry = wordParagraph(block, !info.present || info.id === '0');
+      const before = pageBreakBefore(block);
+      const hasObjects = ['drawing', 'pict', 'object'].some(name => block.getElementsByTagNameNS(W, name).length > 0);
+      if (before === 'on' && (!info.present || info.id === '0') && !hasObjects) {
+        countBlock(); pageBreakCount++; activeList = null; output.push({ type: 'demoPageBreak' });
+        warnings.add('شروع بند از صفحهٔ بعد به شکست صفحهٔ جدا تبدیل شد؛ این شکست دیگر به بند وابسته نیست و پیش‌نمایش صفحه‌بندی واقعی ندارد.');
+      } else if (before === 'on' || before === 'invalid') warnings.add(pageBeforeWarning);
+      const entry = wordParagraph(block, !info.present || info.id === '0', true);
       if (!canGroup || !definition || !info.id || entry.type !== 'paragraph') {
         if (info.present && info.id !== '0') warnings.add(listWarning);
         activeList = null; output.push(entry); continue;
