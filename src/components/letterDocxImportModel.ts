@@ -93,7 +93,7 @@ export function importDemoWord(bytes: Uint8Array): { content: JSONContent[]; war
   const body = doc.documentElement.namespaceURI === W && doc.documentElement.localName === 'document' ? children(doc.documentElement, 'body')[0] : undefined;
   if (!validType || !body) throw new Error('document');
   let blocks = 0, chars = 0, pageBreakCount = 0, ruleCount = 0, bookmarkCount = 0;
-  const warnings = new Set<string>(['ورود Word محدود است: فقط متن، بند، عنوان‌های استاندارد ۱ تا ۳، جدول ساده و ادغام افقی محدود با سرستون صریح ردیف اول، عرض ستون و حداقل ارتفاع ردیف ثابت محدود و رنگ، تراز عمودی و خطوط صریح محدود خانه، تصویر داخلی ساده، نشانه نقطه‌ای و پیوند داخلی سادهٔ محدود، خط افقی محدود، شکست صفحه مستقل یا در بند ساده و شروع صریح بند ساده از صفحه بعد، تراز، جهت و فاصله‌گذاری، رنگ، اندازه و نام قلم صریح پشتیبانی‌شده و قالب ضخیم، مورب، زیرخط، خط‌خورده و بالانویس یا پایین‌نویس و برجسته‌سازی صریح پشتیبانی‌شده منتقل می‌شوند. فهرست‌های صریح و سادهٔ تک‌سطحی در بدنه، با عدد یا حروف لاتین و نشانه‌های پشتیبانی‌شده منتقل می‌شوند؛ فهرست‌های چندسطحی، داخل جدول یا وابسته به سبک بند ممکن است به بند عادی تبدیل شوند و شماره یا نشانهٔ آنها حذف شود. ظاهر و تورفتگی فهرست‌ها ممکن است تفاوت کند. متن پنهان و حذف‌شده، تصاویر پیچیده یا بیرونی، پیوندهای خارجی و پیچیده، یادداشت، میدان، سربرگ و پانوشت، صفحه‌بندی، جهت و تراز وابسته به سبک یا پشتیبانی‌نشده، فاصله‌ها، رنگ‌ها و اندازه‌ها، نام قلم، سایه و برجسته‌سازی وابسته به سبک یا پشتیبانی‌نشده، سرستون‌های پیچیده و سایر ویژگی‌های ظاهر جدول و ساختارهای پیچیده ممکن است حذف یا تغییر کنند. فایل اصلی را نگه دارید و نتیجه را بررسی کنید.']);
+  const warnings = new Set<string>(['ورود Word محدود است: فقط متن، بند، عنوان‌های استاندارد ۱ تا ۳، جدول ساده و ادغام افقی و عمودی محدود با سرستون صریح ردیف اول، عرض ستون و حداقل ارتفاع ردیف ثابت محدود و رنگ، تراز عمودی و خطوط صریح محدود خانه، تصویر داخلی ساده، نشانه نقطه‌ای و پیوند داخلی سادهٔ محدود، خط افقی محدود، شکست صفحه مستقل یا در بند ساده و شروع صریح بند ساده از صفحه بعد، تراز، جهت و فاصله‌گذاری، رنگ، اندازه و نام قلم صریح پشتیبانی‌شده و قالب ضخیم، مورب، زیرخط، خط‌خورده و بالانویس یا پایین‌نویس و برجسته‌سازی صریح پشتیبانی‌شده منتقل می‌شوند. فهرست‌های صریح و سادهٔ تک‌سطحی در بدنه، با عدد یا حروف لاتین و نشانه‌های پشتیبانی‌شده منتقل می‌شوند؛ فهرست‌های چندسطحی، داخل جدول یا وابسته به سبک بند ممکن است به بند عادی تبدیل شوند و شماره یا نشانهٔ آنها حذف شود. ظاهر و تورفتگی فهرست‌ها ممکن است تفاوت کند. متن پنهان و حذف‌شده، تصاویر پیچیده یا بیرونی، پیوندهای خارجی و پیچیده، یادداشت، میدان، سربرگ و پانوشت، صفحه‌بندی، جهت و تراز وابسته به سبک یا پشتیبانی‌نشده، فاصله‌ها، رنگ‌ها و اندازه‌ها، نام قلم، سایه و برجسته‌سازی وابسته به سبک یا پشتیبانی‌نشده، سرستون‌های پیچیده و سایر ویژگی‌های ظاهر جدول و ساختارهای پیچیده ممکن است حذف یا تغییر کنند. فایل اصلی را نگه دارید و نتیجه را بررسی کنید.']);
   // External relationships are never followed; internal links resolve only against imported bookmarks.
   if (body.getElementsByTagNameNS(W, 'hyperlink').length) warnings.add('فقط پیوند داخلی ساده به نشانهٔ نقطه‌ای واردشده منتقل می‌شود؛ پیوندهای خارجی، پیچیده یا بی‌مقصد به متن تبدیل می‌شوند و هیچ مقصد بیرونی باز یا دریافت نمی‌شود.');
   const starts = Array.from(body.getElementsByTagNameNS(W, 'bookmarkStart')), ends = Array.from(body.getElementsByTagNameNS(W, 'bookmarkEnd'));
@@ -317,12 +317,50 @@ export function importDemoWord(bytes: Uint8Array): { content: JSONContent[]; war
   };
   const horizontalSpan = (cell: Element): number | null => {
     const properties = children(cell, 'tcPr');
-    if (properties.length > 1 || properties.some(p => children(p, 'vMerge').length || children(p, 'hMerge').length)) return null;
+    if (properties.length > 1 || properties.some(p => children(p, 'hMerge').length)) return null;
     const spans = properties.flatMap(p => children(p, 'gridSpan'));
     if (!spans.length) return 1;
     if (spans.length !== 1 || spans[0].children.length || !Array.from(spans[0].attributes).every(a => a.namespaceURI === W && a.localName === 'val')) return null;
     const raw = attr(spans[0], 'val'); if (!raw || !/^\d{1,2}$/.test(raw)) return null;
     const n = Number(raw); return n >= 1 && n <= 25 ? n : null;
+  };
+  // A vertical merge is representable only when each continuation is an empty,
+  // single-column cell with no independent style or other document content.
+  const verticalMergePlan = (rows: Element[], cells: Element[][], spans: (number | null)[][]): { heights: number[][]; skip: boolean[][]; hasMerge: boolean } | null => {
+    const heights = cells.map(row => row.map(() => 1)), skip = cells.map(row => row.map(() => false));
+    const anyMerge = cells.some(row => row.some(cell => children(cell, 'tcPr').some(p => children(p, 'vMerge').length)));
+    if (!anyMerge) return { heights, skip, hasMerge: false };
+    if (spans.some(row => row.some(span => span !== 1)) || rows.some(row => children(row, 'trPr').some(p => children(p, 'tblHeader').some(flag => !['0', 'false', 'off'].includes((attr(flag, 'val') ?? '').toLowerCase()))))) return null;
+    const open = new Map<number, { row: number; cell: number; width: string | null; props: Element }>(), origins: { row: number; cell: number }[] = [];
+    for (let row = 0; row < cells.length; row++) {
+      for (let col = 0; col < cells[row].length; col++) {
+        const cell = cells[row][col], props = children(cell, 'tcPr'), merges = props.flatMap(p => children(p, 'vMerge'));
+        if (!merges.length) { open.delete(col); continue; }
+        const merge = merges[0], raw = attr(merge, 'val'), kind = raw === null ? 'continue' : raw;
+        if (props.length !== 1 || merges.length !== 1 || merge.children.length || !Array.from(merge.attributes).every(a => a.namespaceURI === W && a.localName === 'val') || !['restart', 'continue'].includes(kind)) return null;
+        const widths = children(props[0], 'tcW');
+        if (widths.length > 1) return null;
+        const width = widths.length ? `${attr(widths[0], 'type')}:${attr(widths[0], 'w')}` : null;
+        if (kind === 'restart') { const origin = { row, cell: col, width, props: props[0] }; origins.push(origin); open.set(col, origin); continue; }
+        const origin = open.get(col); if (!origin || (width !== null && width !== origin.width)) return null;
+        const parts = Array.from(cell.children), ps = children(cell, 'p');
+        if (parts.some(p => p.namespaceURI !== W || !['tcPr', 'p'].includes(p.localName)) || ps.length !== 1 || ps[0].attributes.length) return null;
+        const pParts = Array.from(ps[0].children);
+        if (pParts.length && !(pParts.length === 1 && pParts[0].namespaceURI === W && pParts[0].localName === 'pPr' && !pParts[0].attributes.length && Array.from(pParts[0].children).every(p => p.namespaceURI === W && p.localName === 'bidi' && !p.children.length && !p.attributes.length))) return null;
+        const allowed = ['vMerge', 'tcW', 'gridSpan', 'shd', 'tcBorders', 'vAlign'];
+        if (Array.from(props[0].children).some(p => p.namespaceURI !== W || !allowed.includes(p.localName))) return null;
+        if (widths.some(w => w.children.length || !Array.from(w.attributes).every(a => a.namespaceURI === W && ['type', 'w'].includes(a.localName)))) return null;
+        // Do not silently discard distinct continuation formatting.
+        const signature = (element: Element): string => JSON.stringify([element.namespaceURI, element.localName, Array.from(element.attributes).map(a => [a.namespaceURI, a.localName, a.value]).sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b))), Array.from(element.children).map(signature)]);
+        for (const key of ['shd', 'tcBorders', 'vAlign']) {
+          const current = children(props[0], key), previous = children(origin.props, key);
+          if (current.length && (current.length !== 1 || previous.length !== 1 || signature(current[0]) !== signature(previous[0]))) return null;
+        }
+        skip[row][col] = true; heights[origin.row][origin.cell]++;
+      }
+    }
+    if (origins.some(origin => heights[origin.row][origin.cell] < 2)) return null;
+    return { heights, skip, hasMerge: true };
   };
   // Only an unambiguous fixed DXA grid with matching total and per-cell widths.
   // Word twips map approximately to CSS px at 96 dpi (15 twips per pixel).
@@ -460,18 +498,22 @@ export function importDemoWord(bytes: Uint8Array): { content: JSONContent[]; war
       const columnCounts = spans.map(row => row.reduce<number>((sum, span) => sum + (span ?? 0), 0));
       const simple = !omittedGridCells && rows.length > 0 && rows.length <= 25 && columnCounts[0] > 0 && columnCounts[0] <= 25 && (!columns || columns === columnCounts[0]) && cells.every((row, index) => row.length > 0 && columnCounts[index] === columnCounts[0] && spans[index].every(span => span !== null) && row.every(cell => !cell.getElementsByTagNameNS(W, 'tbl').length && children(cell, 'p').length > 0));
       if (!simple) { fallbackTable(block); continue; }
+      const mergePlan = verticalMergePlan(rows, cells, spans);
+      if (!mergePlan) { fallbackTable(block); continue; }
+      if (mergePlan.hasMerge) warnings.add('ادغام عمودی سادهٔ خانه‌های جدول وارد شد؛ ظاهر و مرز خانه‌ها ممکن است با Word متفاوت باشد.');
       const widths = fixedColumnWidths(block, cells);
       if (spans.some(row => row.some(span => (span ?? 0) > 1))) warnings.add('ادغام افقی سادهٔ خانه‌های جدول وارد شد؛ عرض و خطوط مشترک ممکن است در Word و ویرایشگر متفاوت باشد.');
       countBlock();
       output.push({ type: 'table', content: cells.map((row, rowIndex) => {
         const height = minimumRowHeight(rows[rowIndex]), header = firstHeaderRow(rows[rowIndex], rowIndex); let column = 0;
-        return { type: 'tableRow', ...(height !== null ? { attrs: { demoRowHeight: height } } : {}), content: row.map((cell, index) => {
+        return { type: 'tableRow', ...(height !== null ? { attrs: { demoRowHeight: height } } : {}), content: row.flatMap((cell, index) => {
+        if (mergePlan.skip[rowIndex][index]) { column += 1; return []; }
         const content = children(cell, 'p').map(p => wordParagraph(p, true));
         if (['image', 'horizontalRule'].includes(content[content.length - 1]?.type ?? '')) { countBlock(); content.push({ type: 'paragraph' }); }
         const background = cellBackground(cell), vertical = cellVerticalAlign(cell);
         const span = spans[rowIndex][index]!, start = column; column += span;
-        const attrs = { ...cellBorders(cell), ...(span > 1 ? { colspan: span } : {}), ...(background ? { demoCellBackground: background } : {}), ...(vertical ? { demoCellVerticalAlign: vertical } : {}), ...(widths ? { colwidth: widths.slice(start, column) } : {}) };
-        return { type: header ? 'tableHeader' : 'tableCell', ...(Object.keys(attrs).length ? { attrs } : {}), content };
+        const attrs = { ...cellBorders(cell), ...(span > 1 ? { colspan: span } : {}), ...(mergePlan.heights[rowIndex][index] > 1 ? { rowspan: mergePlan.heights[rowIndex][index] } : {}), ...(background ? { demoCellBackground: background } : {}), ...(vertical ? { demoCellVerticalAlign: vertical } : {}), ...(widths ? { colwidth: widths.slice(start, column) } : {}) };
+        return [{ type: header ? 'tableHeader' : 'tableCell', ...(Object.keys(attrs).length ? { attrs } : {}), content }];
       }) }; }) });
     }
   }
