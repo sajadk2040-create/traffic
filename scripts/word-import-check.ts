@@ -65,6 +65,15 @@ async function main() {
   const fontBlob = await makeDemoWordBlob(schema.nodeFromJSON({ type: 'doc', content: fontBlocks }));
   const fontRoundtrip = importDemoWord(new Uint8Array(await fontBlob.blob.arrayBuffer()));
   assert.deepEqual(fontRoundtrip.content.map(node => node.content?.[0].marks?.find(mark => mark.type === 'textStyle')?.attrs), fontBlocks.map(node => node.content[0].marks[0].attrs));
+  const vert = importDemoWord(zip(wrap(colored('<w:vertAlign w:val="superscript"/><w:color w:val="123456"/>') + colored('<w:vertAlign w:val="subscript"/>') + colored('<w:vertAlign w:val="baseline"/>') + colored('<w:vertAlign w:val="other"/>') + colored('<w:vertAlign w:val="superscript"/><w:vertAlign w:val="subscript"/>') + colored('<w:vertAlign w:val="superscript"/><w:position w:val="2"/>') + colored('<w:position w:val="2"/>'))));
+  assert.deepEqual(vert.content[0].content?.[0].marks?.map(m => m.type), ['bold', 'superscript', 'textStyle']);
+  assert.deepEqual(vert.content[1].content?.[0].marks?.map(m => m.type), ['bold', 'subscript']);
+  assert.ok(vert.content.slice(2).every(p => p.content?.[0].marks?.length === 1)); assert.ok(vert.warnings.some(w => w.includes('بالانویس یا پایین‌نویس بعضی متن‌ها')));
+  const vertDoc = schema.nodeFromJSON({ type: 'doc', content: vert.content }); vertDoc.check();
+  const vertBlob = await makeDemoWordBlob(vertDoc), vertRoundtrip = importDemoWord(new Uint8Array(await vertBlob.blob.arrayBuffer()));
+  assert.ok(vertRoundtrip.content[0].content?.[0].marks?.some(m => m.type === 'superscript')); assert.ok(vertRoundtrip.content[1].content?.[0].marks?.some(m => m.type === 'subscript'));
+  const tableVert = importDemoWord(zip(wrap(`<w:tbl><w:tr><w:tc>${colored('<w:vertAlign w:val="subscript"/>')}</w:tc></w:tr></w:tbl>`)));
+  assert.ok(tableVert.content[0].content?.[0].content?.[0].content?.[0].content?.[0].marks?.some(m => m.type === 'subscript'));
   const listDoc = schema.nodeFromJSON({ type: 'doc', content: [
     { type: 'orderedList', attrs: { start: 4, demoListStyle: 'decimal' }, content: [{ type: 'listItem', content: [{ type: 'paragraph', attrs: { demoDirection: 'ltr', textAlign: 'left' }, content: [{ type: 'text', text: 'چهارم' }] }] }, { type: 'listItem', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'پنجم' }] }] }] },
     { type: 'bulletList', attrs: { demoListStyle: 'circle' }, content: [{ type: 'listItem', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'گلوله' }] }] }] },
