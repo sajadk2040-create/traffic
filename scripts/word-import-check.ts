@@ -210,6 +210,15 @@ async function main() {
   const borderParts = unzipSync(borderBytes), borderXml = strFromU8(borderParts['word/document.xml']);
   const badBorder = importDemoWord(zipSync({ ...borderParts, 'word/document.xml': strToU8(borderXml.replace('w:sz="12"', 'w:sz="9"')) }));
   assert.ok(badBorder.warnings.some(w => w.includes('خطوط بعضی خانه‌های Word'))); assert.equal(badBorder.content[0].content?.[0].content?.[0].attrs?.demoCellEdges, undefined);
+  const headerInput = importDemoWord(zip(wrap(`<w:tbl><w:tr><w:trPr><w:tblHeader/></w:trPr>${cell('')}${cell('')}</w:tr><w:tr><w:trPr><w:tblHeader w:val="true"/></w:trPr>${cell('')}${cell('')}</w:tr><w:tr><w:trPr><w:tblHeader w:val="false"/></w:trPr>${cell('')}${cell('')}</w:tr></w:tbl>`)));
+  assert.deepEqual(headerInput.content[0].content?.map(row => row.content?.map(c => c.type)), [['tableHeader', 'tableHeader'], ['tableCell', 'tableCell'], ['tableCell', 'tableCell']]);
+  assert.ok(headerInput.warnings.some(w => w.includes('ردیف تکرارشوندهٔ اول Word'))); assert.ok(headerInput.warnings.some(w => w.includes('سرستون بعضی ردیف‌های Word')));
+  const badHeader = importDemoWord(zip(wrap(`<w:tbl><w:tr><w:trPr><w:tblHeader/><w:tblHeader/></w:trPr>${cell('')}</w:tr></w:tbl>`)));
+  assert.equal(badHeader.content[0].content?.[0].content?.[0].type, 'tableCell'); assert.ok(badHeader.warnings.some(w => w.includes('سرستون بعضی ردیف‌های Word')));
+  const headerDoc = schema.nodeFromJSON({ type: 'doc', content: [{ type: 'table', content: [{ type: 'tableRow', content: [{ type: 'tableHeader', attrs: { demoCellBackground: 'sky' }, content: [{ type: 'paragraph', content: [{ type: 'text', text: 'عنوان' }] }] }] }, { type: 'tableRow', content: [{ type: 'tableCell', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'متن' }] }] }] }] }] });
+  const headerBlob = await makeDemoWordBlob(headerDoc), headerBack = importDemoWord(new Uint8Array(await headerBlob.blob.arrayBuffer()));
+  assert.equal(headerBack.content[0].content?.[0].content?.[0].type, 'tableHeader'); assert.equal(headerBack.content[0].content?.[0].content?.[0].attrs?.demoCellBackground, 'sky');
+  schema.nodeFromJSON({ type: 'doc', content: headerBack.content }).check();
   const listDoc = schema.nodeFromJSON({ type: 'doc', content: [
     { type: 'orderedList', attrs: { start: 4, demoListStyle: 'decimal' }, content: [{ type: 'listItem', content: [{ type: 'paragraph', attrs: { demoDirection: 'ltr', textAlign: 'left' }, content: [{ type: 'text', text: 'چهارم' }] }] }, { type: 'listItem', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'پنجم' }] }] }] },
     { type: 'bulletList', attrs: { demoListStyle: 'circle' }, content: [{ type: 'listItem', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'گلوله' }] }] }] },
