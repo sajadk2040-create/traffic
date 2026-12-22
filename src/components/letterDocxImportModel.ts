@@ -91,7 +91,7 @@ export function importDemoWord(bytes: Uint8Array): { content: JSONContent[]; war
   const body = doc.documentElement.namespaceURI === W && doc.documentElement.localName === 'document' ? children(doc.documentElement, 'body')[0] : undefined;
   if (!validType || !body) throw new Error('document');
   let blocks = 0, chars = 0;
-  const warnings = new Set<string>(['ورود Word محدود است: فقط متن، بند، عنوان‌های استاندارد ۱ تا ۳، جدول ساده، تصویر داخلی ساده، تراز، جهت و فاصله‌گذاری، رنگ و اندازه قلم صریح پشتیبانی‌شده و قالب ضخیم، مورب، زیرخط، خط‌خورده و بالانویس یا پایین‌نویس و برجسته‌سازی صریح پشتیبانی‌شده منتقل می‌شوند. فهرست‌های صریح و سادهٔ تک‌سطحی در بدنه، با عدد یا حروف لاتین و نشانه‌های پشتیبانی‌شده منتقل می‌شوند؛ فهرست‌های چندسطحی، داخل جدول یا وابسته به سبک بند ممکن است به بند عادی تبدیل شوند و شماره یا نشانهٔ آنها حذف شود. ظاهر و تورفتگی فهرست‌ها ممکن است تفاوت کند. متن پنهان و حذف‌شده، تصاویر پیچیده یا بیرونی، پیوند، یادداشت، میدان، سربرگ و پانوشت، صفحه‌بندی، جهت و تراز وابسته به سبک یا پشتیبانی‌نشده، فاصله‌ها، رنگ‌ها و اندازه‌ها و برجسته‌سازی وابسته به سبک یا پشتیبانی‌نشده، نام قلم، سرستون و ظاهر جدول و ساختارهای پیچیده ممکن است حذف یا تغییر کنند. فایل اصلی را نگه دارید و نتیجه را بررسی کنید.']);
+  const warnings = new Set<string>(['ورود Word محدود است: فقط متن، بند، عنوان‌های استاندارد ۱ تا ۳، جدول ساده، تصویر داخلی ساده، تراز، جهت و فاصله‌گذاری، رنگ، اندازه و نام قلم صریح پشتیبانی‌شده و قالب ضخیم، مورب، زیرخط، خط‌خورده و بالانویس یا پایین‌نویس و برجسته‌سازی صریح پشتیبانی‌شده منتقل می‌شوند. فهرست‌های صریح و سادهٔ تک‌سطحی در بدنه، با عدد یا حروف لاتین و نشانه‌های پشتیبانی‌شده منتقل می‌شوند؛ فهرست‌های چندسطحی، داخل جدول یا وابسته به سبک بند ممکن است به بند عادی تبدیل شوند و شماره یا نشانهٔ آنها حذف شود. ظاهر و تورفتگی فهرست‌ها ممکن است تفاوت کند. متن پنهان و حذف‌شده، تصاویر پیچیده یا بیرونی، پیوند، یادداشت، میدان، سربرگ و پانوشت، صفحه‌بندی، جهت و تراز وابسته به سبک یا پشتیبانی‌نشده، فاصله‌ها، رنگ‌ها و اندازه‌ها، نام قلم و برجسته‌سازی وابسته به سبک یا پشتیبانی‌نشده، سرستون و ظاهر جدول و ساختارهای پیچیده ممکن است حذف یا تغییر کنند. فایل اصلی را نگه دارید و نتیجه را بررسی کنید.']);
   let numbering = new Map<string, { kind: 'bulletList' | 'orderedList'; style: string; start: number }>();
   let relationships: Document | null = null;
   try { if (parts['word/_rels/document.xml.rels']) relationships = xml(parts['word/_rels/document.xml.rels']); }
@@ -177,6 +177,17 @@ export function importDemoWord(bytes: Uint8Array): { content: JSONContent[]; war
             const normal = sizes.length === 1 ? attr(sizes[0], 'val') : null, complex = complexSizes.length === 1 ? attr(complexSizes[0], 'val') : null;
             if (allProps.length === 1 && normal !== null && complex !== null && /^\d{1,3}$/.test(normal) && /^\d{1,3}$/.test(complex) && Number(normal) === Number(complex) && Number(normal) >= 12 && Number(normal) <= 144) styleAttrs.fontSize = `${Number(normal) / 2}pt`;
             else warnings.add('اندازه قلم بعضی متن‌ها ناقص، ناسازگار یا خارج از محدوده است و منتقل نشد.');
+          }
+          const fonts = allProps.flatMap(p => children(p, 'rFonts'));
+          if (fonts.length) {
+            const font = fonts[0], values = ['ascii', 'hAnsi', 'cs', 'eastAsia'].map(key => attr(font, key));
+            const supported = ['B Mitra', 'Vazirmatn', 'Tahoma', 'Arial', 'Georgia'];
+            const name = values[0] && supported.find(item => item.toLowerCase() === values[0]!.toLowerCase());
+            const theme = Array.from(font.attributes).some(attribute => attribute.namespaceURI === W && /theme/i.test(attribute.localName));
+            if (allProps.length === 1 && fonts.length === 1 && name && !theme && values.every(value => value !== null && value.toLowerCase() === name.toLowerCase())) {
+              styleAttrs.fontFamily = name;
+              warnings.add('نام قلم وارد شده است، اما نصب‌بودن آن بررسی نشده؛ در نبود قلم، نمایش و خروجی ممکن است با Word تفاوت کند.');
+            } else warnings.add('نام قلم بعضی متن‌ها وابسته به قالب، ناسازگار یا پشتیبانی‌نشده است و منتقل نشد.');
           }
           if (Object.keys(styleAttrs).length) marks.push({ type: 'textStyle', attrs: styleAttrs });
           for (const run of children(child)) {

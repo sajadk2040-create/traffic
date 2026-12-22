@@ -84,6 +84,16 @@ async function main() {
   const pastelBlob = await makeDemoWordBlob(pastelDoc); assert.ok(pastelBlob.warnings.some(w => w.includes('رنگ‌های برجسته‌سازی')));
   const highlightedTable = importDemoWord(zip(wrap(`<w:tbl><w:tr><w:tc>${colored('<w:highlight w:val="yellow"/>')}</w:tc></w:tr></w:tbl>`)));
   assert.equal(highlightedTable.content[0].content?.[0].content?.[0].content?.[0].content?.[0].marks?.find(m => m.type === 'highlight')?.attrs?.color, '#ffff00');
+  const fontAttrs = (name: string) => `w:ascii="${name}" w:hAnsi="${name}" w:cs="${name}" w:eastAsia="${name}"`;
+  const fontImport = importDemoWord(zip(wrap(colored(`<w:rFonts ${fontAttrs('B Mitra')}/><w:color w:val="abcdef"/><w:sz w:val="27"/><w:szCs w:val="27"/>`) + colored(`<w:rFonts ${fontAttrs('arial')}/>` ) + colored('<w:rFonts w:ascii="Arial" w:hAnsi="Arial" w:cs="Tahoma" w:eastAsia="Arial"/>') + colored('<w:rFonts w:ascii="Arial"/>') + colored(`<w:rFonts ${fontAttrs('Arial')} w:asciiTheme="minorHAnsi"/>`) + colored(`<w:rFonts ${fontAttrs('Unknown')}/>`))));
+  assert.deepEqual(fontImport.content[0].content?.[0].marks?.find(m => m.type === 'textStyle')?.attrs, { color: '#abcdef', fontSize: '13.5pt', fontFamily: 'B Mitra' });
+  assert.equal(fontImport.content[1].content?.[0].marks?.find(m => m.type === 'textStyle')?.attrs?.fontFamily, 'Arial');
+  assert.ok(fontImport.content.slice(2).every(p => !p.content?.[0].marks?.some(m => m.type === 'textStyle')));
+  assert.ok(fontImport.warnings.some(w => w.includes('نصب‌بودن آن بررسی نشده'))); assert.ok(fontImport.warnings.some(w => w.includes('نام قلم بعضی متن‌ها')));
+  const familyBlocks = ['B Mitra', 'Vazirmatn', 'Tahoma', 'Arial', 'Georgia'].map(name => ({ type: 'paragraph', content: [{ type: 'text', text: 'قلم', marks: [{ type: 'textStyle', attrs: { fontFamily: name } }] }] }));
+  const familyBlob = await makeDemoWordBlob(schema.nodeFromJSON({ type: 'doc', content: familyBlocks }));
+  const familyRoundtrip = importDemoWord(new Uint8Array(await familyBlob.blob.arrayBuffer()));
+  assert.deepEqual(familyRoundtrip.content.map(p => p.content?.[0].marks?.find(m => m.type === 'textStyle')?.attrs?.fontFamily), familyBlocks.map(p => p.content[0].marks[0].attrs.fontFamily));
   const listDoc = schema.nodeFromJSON({ type: 'doc', content: [
     { type: 'orderedList', attrs: { start: 4, demoListStyle: 'decimal' }, content: [{ type: 'listItem', content: [{ type: 'paragraph', attrs: { demoDirection: 'ltr', textAlign: 'left' }, content: [{ type: 'text', text: 'چهارم' }] }] }, { type: 'listItem', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'پنجم' }] }] }] },
     { type: 'bulletList', attrs: { demoListStyle: 'circle' }, content: [{ type: 'listItem', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'گلوله' }] }] }] },
