@@ -226,6 +226,17 @@ async function main() {
   const headerBlob = await makeDemoWordBlob(headerDoc), headerBack = importDemoWord(new Uint8Array(await headerBlob.blob.arrayBuffer()));
   assert.equal(headerBack.content[0].content?.[0].content?.[0].type, 'tableHeader'); assert.equal(headerBack.content[0].content?.[0].content?.[0].attrs?.demoCellBackground, 'sky');
   schema.nodeFromJSON({ type: 'doc', content: headerBack.content }).check();
+  const mergedDoc = schema.nodeFromJSON({ type: 'doc', content: [{ type: 'table', content: [
+    { type: 'tableRow', content: [{ type: 'tableCell', attrs: { colspan: 2, colwidth: [120, 180], demoCellBackground: 'sky' }, content: [{ type: 'paragraph', content: [{ type: 'text', text: 'ادغام' }] }] }, { type: 'tableCell', attrs: { colwidth: [100] }, content: [{ type: 'paragraph', content: [{ type: 'text', text: 'سوم' }] }] }] },
+    { type: 'tableRow', content: [120, 180, 100].map(width => ({ type: 'tableCell', attrs: { colwidth: [width] }, content: [{ type: 'paragraph', content: [{ type: 'text', text: 'پایین' }] }] })) }
+  ] }] });
+  const mergedBlob = await makeDemoWordBlob(mergedDoc), mergedBack = importDemoWord(new Uint8Array(await mergedBlob.blob.arrayBuffer()));
+  assert.equal(mergedBack.content[0].type, 'table'); assert.equal(mergedBack.content[0].content?.[0].content?.[0].attrs?.colspan, 2); assert.deepEqual(mergedBack.content[0].content?.[0].content?.[0].attrs?.colwidth, [120, 180]);
+  assert.equal(mergedBack.content[0].content?.[0].content?.[0].attrs?.demoCellBackground, 'sky'); assert.equal(mergedBack.content[0].content?.[1].content?.length, 3);
+  assert.ok(mergedBack.warnings.some(w => w.includes('ادغام افقی سادهٔ خانه‌های جدول'))); schema.nodeFromJSON({ type: 'doc', content: mergedBack.content }).check();
+  const unevenMerge = importDemoWord(zip(wrap(`<w:tbl><w:tr><w:tc><w:tcPr><w:gridSpan w:val="2"/></w:tcPr>${para('ادغام')}</w:tc></w:tr><w:tr>${cell('')}</w:tr></w:tbl>`)));
+  assert.ok(unevenMerge.content.every(n => n.type === 'paragraph')); assert.ok(unevenMerge.warnings.some(w => w.includes('جدول پیچیده')));
+  const badMerge = importDemoWord(zip(wrap(`<w:tbl><w:tr>${cell('<w:gridSpan w:val="0"/>')}</w:tr></w:tbl>`))); assert.ok(badMerge.warnings.some(w => w.includes('جدول پیچیده')));
   const listDoc = schema.nodeFromJSON({ type: 'doc', content: [
     { type: 'orderedList', attrs: { start: 4, demoListStyle: 'decimal' }, content: [{ type: 'listItem', content: [{ type: 'paragraph', attrs: { demoDirection: 'ltr', textAlign: 'left' }, content: [{ type: 'text', text: 'چهارم' }] }] }, { type: 'listItem', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'پنجم' }] }] }] },
     { type: 'bulletList', attrs: { demoListStyle: 'circle' }, content: [{ type: 'listItem', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'گلوله' }] }] }] },
@@ -353,7 +364,7 @@ async function main() {
   assert.equal(hidden.content[0].content?.map(item => item.text).join(''), 'آشکار');
   const corrupt = zip(source); const ce = corrupt.length - 22, cv = new DataView(corrupt.buffer, corrupt.byteOffset, corrupt.byteLength), cc = cv.getUint32(ce + 16, true); cv.setUint32(cc + 16, cv.getUint32(cc + 16, true) ^ 1, true);
   assert.throws(() => importDemoWord(corrupt));
-  const complex = importDemoWord(zip(wrap(`<w:tbl><w:tr><w:tc><w:tcPr><w:gridSpan w:val="2"/></w:tcPr>${para('ادغام')}</w:tc></w:tr></w:tbl>`)));
+  const complex = importDemoWord(zip(wrap(`<w:tbl><w:tr><w:tc><w:tcPr><w:vMerge w:val="restart"/></w:tcPr>${para('ادغام')}</w:tc></w:tr></w:tbl>`)));
   assert.equal(complex.content[0].type, 'paragraph'); assert.ok(complex.warnings.some(w => w.includes('جدول پیچیده')));
   assert.throws(() => importDemoWord(zip(wrap(''))));
   assert.throws(() => importDemoWord(zip('<!DOCTYPE x [<!ENTITY x "x">]><x/>')));
