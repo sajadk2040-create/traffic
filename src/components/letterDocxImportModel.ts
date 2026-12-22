@@ -92,10 +92,9 @@ export function importDemoWord(bytes: Uint8Array): { content: JSONContent[]; war
   const body = doc.documentElement.namespaceURI === W && doc.documentElement.localName === 'document' ? children(doc.documentElement, 'body')[0] : undefined;
   if (!validType || !body) throw new Error('document');
   let blocks = 0, chars = 0, pageBreakCount = 0, ruleCount = 0, bookmarkCount = 0;
-  const warnings = new Set<string>(['ورود Word محدود است: فقط متن، بند، عنوان‌های استاندارد ۱ تا ۳، جدول ساده، تصویر داخلی ساده، نشانه نقطه‌ای محدود، خط افقی محدود، شکست صفحه مستقل و شروع صریح بند ساده از صفحه بعد، تراز، جهت و فاصله‌گذاری، رنگ، اندازه و نام قلم صریح پشتیبانی‌شده و قالب ضخیم، مورب، زیرخط، خط‌خورده و بالانویس یا پایین‌نویس و برجسته‌سازی صریح پشتیبانی‌شده منتقل می‌شوند. فهرست‌های صریح و سادهٔ تک‌سطحی در بدنه، با عدد یا حروف لاتین و نشانه‌های پشتیبانی‌شده منتقل می‌شوند؛ فهرست‌های چندسطحی، داخل جدول یا وابسته به سبک بند ممکن است به بند عادی تبدیل شوند و شماره یا نشانهٔ آنها حذف شود. ظاهر و تورفتگی فهرست‌ها ممکن است تفاوت کند. متن پنهان و حذف‌شده، تصاویر پیچیده یا بیرونی، پیوند، یادداشت، میدان، سربرگ و پانوشت، صفحه‌بندی، جهت و تراز وابسته به سبک یا پشتیبانی‌نشده، فاصله‌ها، رنگ‌ها و اندازه‌ها، نام قلم، سایه و برجسته‌سازی وابسته به سبک یا پشتیبانی‌نشده، سرستون و ظاهر جدول و ساختارهای پیچیده ممکن است حذف یا تغییر کنند. فایل اصلی را نگه دارید و نتیجه را بررسی کنید.']);
-  // Relationships and bookmark identifiers are deliberately not resolved or fetched.
-  // Warn separately so plain imported link text is not mistaken for a working link.
-  if (body.getElementsByTagNameNS(W, 'hyperlink').length) warnings.add('پیوندهای داخلی و خارجی Word منتقل نمی‌شوند؛ فقط متن قابل‌خواندن آنها وارد می‌شود و هیچ مقصدی دریافت یا باز نمی‌شود.');
+  const warnings = new Set<string>(['ورود Word محدود است: فقط متن، بند، عنوان‌های استاندارد ۱ تا ۳، جدول ساده، تصویر داخلی ساده، نشانه نقطه‌ای و پیوند داخلی سادهٔ محدود، خط افقی محدود، شکست صفحه مستقل و شروع صریح بند ساده از صفحه بعد، تراز، جهت و فاصله‌گذاری، رنگ، اندازه و نام قلم صریح پشتیبانی‌شده و قالب ضخیم، مورب، زیرخط، خط‌خورده و بالانویس یا پایین‌نویس و برجسته‌سازی صریح پشتیبانی‌شده منتقل می‌شوند. فهرست‌های صریح و سادهٔ تک‌سطحی در بدنه، با عدد یا حروف لاتین و نشانه‌های پشتیبانی‌شده منتقل می‌شوند؛ فهرست‌های چندسطحی، داخل جدول یا وابسته به سبک بند ممکن است به بند عادی تبدیل شوند و شماره یا نشانهٔ آنها حذف شود. ظاهر و تورفتگی فهرست‌ها ممکن است تفاوت کند. متن پنهان و حذف‌شده، تصاویر پیچیده یا بیرونی، پیوندهای خارجی و پیچیده، یادداشت، میدان، سربرگ و پانوشت، صفحه‌بندی، جهت و تراز وابسته به سبک یا پشتیبانی‌نشده، فاصله‌ها، رنگ‌ها و اندازه‌ها، نام قلم، سایه و برجسته‌سازی وابسته به سبک یا پشتیبانی‌نشده، سرستون و ظاهر جدول و ساختارهای پیچیده ممکن است حذف یا تغییر کنند. فایل اصلی را نگه دارید و نتیجه را بررسی کنید.']);
+  // External relationships are never followed; internal links resolve only against imported bookmarks.
+  if (body.getElementsByTagNameNS(W, 'hyperlink').length) warnings.add('فقط پیوند داخلی ساده به نشانهٔ نقطه‌ای واردشده منتقل می‌شود؛ پیوندهای خارجی، پیچیده یا بی‌مقصد به متن تبدیل می‌شوند و هیچ مقصد بیرونی باز یا دریافت نمی‌شود.');
   const starts = Array.from(body.getElementsByTagNameNS(W, 'bookmarkStart')), ends = Array.from(body.getElementsByTagNameNS(W, 'bookmarkEnd'));
   const count = (items: Element[], key: string) => { const map = new Map<string, number>(); items.forEach(el => { const raw = attr(el, key); const value = raw === null ? null : key === 'name' ? raw.toLowerCase() : /^\d{1,10}$/.test(raw) ? String(Number(raw)) : raw; if (value !== null) map.set(value, (map.get(value) ?? 0) + 1); }); return map; };
   const startIds = count(starts, 'id'), endIds = count(ends, 'id'), names = count(starts, 'name');
@@ -104,7 +103,7 @@ export function importDemoWord(bytes: Uint8Array): { content: JSONContent[]; war
     const id = attr(start, 'id'), name = attr(start, 'name'), end = start.nextElementSibling;
     if (id !== null && /^\d{1,10}$/.test(id) && name && /^[A-Za-z][A-Za-z0-9_]{0,39}$/.test(name) && validDemoBookmarkName(name) && names.get(name.toLowerCase()) === 1 && startIds.get(String(Number(id))) === 1 && endIds.get(String(Number(id))) === 1 && start.parentElement?.namespaceURI === W && start.parentElement.localName === 'p' && end?.namespaceURI === W && end.localName === 'bookmarkEnd' && attr(end, 'id') !== null && /^\d{1,10}$/.test(attr(end, 'id')!) && Number(attr(end, 'id')) === Number(id) && !start.children.length && !end.children.length && Array.from(start.attributes).every(a => a.namespaceURI === W && ['id', 'name'].includes(a.localName)) && Array.from(end.attributes).every(a => a.namespaceURI === W && a.localName === 'id')) acceptedBookmarks.set(start, name);
   }
-  if (starts.length || ends.length) warnings.add('فقط نشانه‌های نقطه‌ای مستقل و یکتای Word در بندهای پشتیبانی‌شده وارد می‌شوند؛ نشانه‌های گسترده، سیستمی یا مبهم ممکن است حذف شوند. پیوندها منتقل نمی‌شوند.');
+  if (starts.length || ends.length) warnings.add('فقط نشانه‌های نقطه‌ای مستقل و یکتای Word در بندهای پشتیبانی‌شده وارد می‌شوند؛ نشانه‌های گسترده، سیستمی یا مبهم ممکن است حذف شوند.');
   let numbering = new Map<string, { kind: 'bulletList' | 'orderedList'; style: string; start: number }>();
   let relationships: Document | null = null;
   try { if (parts['word/_rels/document.xml.rels']) relationships = xml(parts['word/_rels/document.xml.rels']); }
@@ -152,7 +151,7 @@ export function importDemoWord(bytes: Uint8Array): { content: JSONContent[]; war
     if (formatting.spacingIncomplete) warnings.add('فاصله بعضی بندها پشتیبانی‌نشده یا مبهم است و ممکن است با Word تفاوت کند.');
     if (formatting.attrs.demoSpaceBefore || formatting.attrs.demoSpaceAfter || formatting.attrs.demoLineHeight) warnings.add('فاصله بند و خطوط در ورود Word تقریبی است و ممکن است متفاوت نمایش داده شود.');
     const content: JSONContent[] = [];
-    const visit = (parent: Element) => {
+    const visit = (parent: Element, linkTarget?: string) => {
       for (const child of children(parent)) {
         if (child.localName === 'bookmarkStart' && acceptedBookmarks.has(child)) {
           bookmarkCount++; if (bookmarkCount > MAX_BLOCKS) throw new Error('limit');
@@ -166,6 +165,7 @@ export function importDemoWord(bytes: Uint8Array): { content: JSONContent[]; war
           if (enabled(get('i')) || enabled(get('iCs'))) marks.push({ type: 'italic' });
           if (enabled(get('u'))) marks.push({ type: 'underline' });
           if (enabled(get('strike'))) marks.push({ type: 'strike' });
+          if (linkTarget) marks.push({ type: 'demoBookmarkLink', attrs: { targetId: linkTarget } });
           const vertical = allProps.flatMap(p => children(p, 'vertAlign'));
           const position = allProps.flatMap(p => children(p, 'position'));
           if (vertical.length || position.length) {
@@ -221,7 +221,12 @@ export function importDemoWord(bytes: Uint8Array): { content: JSONContent[]; war
             else if (run.localName === 'tab') { const node = textNode('\t', marks); if (node) content.push(node); }
             else if (run.localName === 'br' || run.localName === 'cr') { if (attr(run, 'type') === 'page') warnings.add('شکست صفحهٔ Word به شکست خط تبدیل شد.'); content.push({ type: 'hardBreak' }); }
           }
-        } else if (['hyperlink', 'sdt', 'sdtContent', 'smartTag', 'ins'].includes(child.localName)) visit(child);
+        } else if (child.localName === 'hyperlink') {
+          const target = attr(child, 'anchor'), parts = Array.from(child.children);
+          const safeAttrs = Array.from(child.attributes).every(a => a.namespaceURI === W && ['anchor', 'history', 'tooltip'].includes(a.localName));
+          const simple = parent === element && !!target && /^[A-Za-z][A-Za-z0-9_]{0,39}$/.test(target) && safeAttrs && parts.length > 0 && parts.every(run => run.namespaceURI === W && run.localName === 'r' && Array.from(run.children).every(item => item.namespaceURI === W && ['rPr', 't', 'tab'].includes(item.localName))) && (child.textContent?.length ?? 0) > 0 && (child.textContent?.length ?? 0) <= 500;
+          visit(child, simple ? target : undefined);
+        } else if (['sdt', 'sdtContent', 'smartTag', 'ins'].includes(child.localName)) visit(child);
       }
     };
     visit(element);
@@ -342,6 +347,13 @@ export function importDemoWord(bytes: Uint8Array): { content: JSONContent[]; war
       }) })) });
     }
   }
+  // Link candidates use temporary Word names. Remove links to targets not actually retained
+  // (e.g. unsupported image paragraphs), never resolve them against the destination document.
+  const importedNames = new Set<string>();
+  const collect = (nodes: JSONContent[]) => { for (const node of nodes) { if (node.type === 'demoBookmark' && typeof node.attrs?.name === 'string') importedNames.add(node.attrs.name.toLowerCase()); if (node.content) collect(node.content); } };
+  collect(output);
+  const filterLinks = (nodes: JSONContent[]) => { for (const node of nodes) { if (node.marks) node.marks = node.marks.filter(mark => mark.type !== 'demoBookmarkLink' || (typeof mark.attrs?.targetId === 'string' && importedNames.has(mark.attrs.targetId.toLowerCase()))); if (node.content) filterLinks(node.content); } };
+  filterLinks(output);
   if (!output.length || (!chars && !imageCount && !pageBreakCount && !ruleCount && !bookmarkCount)) throw new Error('empty');
   if (['image', 'demoPageBreak', 'horizontalRule'].includes(output[output.length - 1]?.type ?? '')) { countBlock(); output.push({ type: 'paragraph' }); }
   return { content: output, warnings: [...warnings] };

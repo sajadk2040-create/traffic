@@ -34,22 +34,22 @@ export function demoWordImportImageCounts(doc: PMNode, content: JSONContent[]): 
   }
   return { current, incoming };
 }
-/** Keep names unique, and reject untrusted incoming link marks until link import is supported. */
+/** Imported link targets must identify an imported bookmark, never an existing document bookmark. */
 export function demoWordBookmarkConflict(doc: PMNode, content: JSONContent[], mode: 'insert' | 'replace'): boolean {
   const used = new Set(mode === 'insert' ? demoBookmarks(doc).map(bookmark => bookmark.name.toLowerCase()) : []);
-  const pending = [...content]; let visited = 0;
+  const pending = [...content], imported = new Set<string>(), targets: string[] = []; let visited = 0;
   while (pending.length) {
     if (++visited > 10_000) return true;
     const node = pending.pop(); if (!node || typeof node !== 'object') continue;
-    if (Array.isArray(node.marks) && node.marks.some(mark => mark.type === 'demoBookmarkLink')) return true;
+    if (Array.isArray(node.marks)) for (const mark of node.marks) if (mark.type === 'demoBookmarkLink') { const target = mark.attrs?.targetId; if (node.type !== 'text' || typeof target !== 'string') return true; targets.push(target.toLowerCase()); }
     if (node.type === 'demoBookmark') {
       const name = node.attrs?.name;
       if (!validDemoBookmarkName(name) || used.has(name.toLowerCase())) return true;
-      used.add(name.toLowerCase());
+      used.add(name.toLowerCase()); imported.add(name.toLowerCase());
     }
     if (Array.isArray(node.content)) for (const child of node.content) pending.push(child);
   }
-  return false;
+  return targets.some(target => !imported.has(target));
 }
 /** One history event, with an unchanged-document guard for the confirmation step. */
 export function applyDemoWordImport(view: EditorView, content: JSONContent[], mode: 'insert' | 'replace', expectedDoc: PMNode): boolean {
@@ -59,12 +59,19 @@ export function applyDemoWordImport(view: EditorView, content: JSONContent[], mo
   if (demoWordBookmarkConflict(view.state.doc, content, mode)) return false;
   try {
     const existingIds = new Set<string>(); view.state.doc.descendants(node => { if (node.type.name === 'demoBookmark' && typeof node.attrs.bookmarkId === 'string') existingIds.add(node.attrs.bookmarkId); });
-    const rekey = (node: JSONContent): JSONContent => {
+    const ids = new Map<string, string>(), stack = [...content];
+    while (stack.length) {
+      const node = stack.pop()!;
       if (node.type === 'demoBookmark') {
         const id = newDemoBookmarkId(); if (!id || existingIds.has(id)) throw new Error('bookmark');
-        existingIds.add(id); return { ...node, attrs: { ...node.attrs, bookmarkId: id } };
+        existingIds.add(id); ids.set(String(node.attrs?.name).toLowerCase(), id);
       }
-      return node.content ? { ...node, content: node.content.map(rekey) } : node;
+      if (node.content) for (const child of node.content) stack.push(child);
+    }
+    const rekey = (node: JSONContent): JSONContent => {
+      const marks = node.marks?.map(mark => mark.type === 'demoBookmarkLink' ? { ...mark, attrs: { ...mark.attrs, targetId: ids.get(String(mark.attrs?.targetId).toLowerCase()) } } : mark);
+      if (node.type === 'demoBookmark') return { ...node, attrs: { ...node.attrs, bookmarkId: ids.get(String(node.attrs?.name).toLowerCase()) } };
+      return { ...node, ...(marks ? { marks } : {}), ...(node.content ? { content: node.content.map(rekey) } : {}) };
     };
     const nodes = content.map(item => view.state.schema.nodeFromJSON(rekey(item)));
     const replacement = view.state.schema.topNodeType.createChecked(null, Fragment.fromArray(nodes)); replacement.check();

@@ -20,7 +20,7 @@ async function main() {
   const schema = demoLetterSchema(), parsed = importDemoWord(zip(source));
   assert.equal(parsed.content.length, 3); assert.equal(parsed.content[0].type, 'heading');
   assert.deepEqual(parsed.content[0].content?.[0].marks?.map(mark => mark.type), ['bold', 'italic']);
-  assert.ok(parsed.warnings.some(w => w.includes('پیوندهای داخلی و خارجی Word منتقل نمی‌شوند')));
+  assert.ok(parsed.warnings.some(w => w.includes('فقط پیوند داخلی ساده به نشانهٔ نقطه‌ای')));
   assert.equal(parsed.content[1].content?.[0].text, 'متن & امن'); assert.equal(parsed.content[1].content?.[1].text, '\t');
   assert.equal(parsed.content[2].type, 'table'); assert.equal(parsed.content[2].content?.[0].content?.length, 2);
   schema.nodeFromJSON({ type: 'doc', content: parsed.content }).check();
@@ -141,8 +141,17 @@ async function main() {
   const linkDoc = wrap(`<w:p><w:bookmarkStart w:id="1" w:name="dest"/><w:bookmarkEnd w:id="1"/><w:hyperlink w:anchor="dest"><w:r><w:t>داخلی</w:t></w:r></w:hyperlink><w:hyperlink xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" r:id="external"><w:r><w:t>بیرونی</w:t></w:r></w:hyperlink></w:p>`);
   const linkResult = importDemoWord(zip(linkDoc));
   assert.deepEqual(linkResult.content[0].content?.map(n => n.type), ['demoBookmark', 'text', 'text']);
-  assert.ok(linkResult.warnings.some(w => w.includes('پیوندهای داخلی و خارجی'))); assert.ok(linkResult.warnings.some(w => w.includes('نشانه‌های نقطه‌ای مستقل')));
+  assert.ok(linkResult.warnings.some(w => w.includes('فقط پیوند داخلی ساده به نشانهٔ نقطه‌ای'))); assert.ok(linkResult.warnings.some(w => w.includes('نشانه‌های نقطه‌ای مستقل')));
   assert.equal(linkResult.content[0].content?.[0].attrs?.name, 'dest');
+  assert.equal(linkResult.content[0].content?.[1].marks?.find(m => m.type === 'demoBookmarkLink')?.attrs?.targetId, 'dest');
+  assert.ok(!linkResult.content[0].content?.[2].marks?.some(m => m.type === 'demoBookmarkLink'));
+  const missingLink = importDemoWord(zip(wrap('<w:p><w:hyperlink w:anchor="missing"><w:r><w:t>بدون مقصد</w:t></w:r></w:hyperlink></w:p>')));
+  assert.ok(!missingLink.content[0].content?.[0].marks?.some(m => m.type === 'demoBookmarkLink'));
+  const misleadingExternal = importDemoWord(zip(wrap('<w:p><w:bookmarkStart w:id="1" w:name="dest"/><w:bookmarkEnd w:id="1"/><w:hyperlink xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" r:id="external" w:anchor="dest"><w:r><w:t>بیرونی</w:t></w:r></w:hyperlink></w:p>')));
+  assert.ok(!misleadingExternal.content[0].content?.[1].marks?.some(m => m.type === 'demoBookmarkLink'));
+  const complexLink = importDemoWord(zip(wrap('<w:p><w:bookmarkStart w:id="1" w:name="dest"/><w:bookmarkEnd w:id="1"/><w:hyperlink w:anchor="dest"><w:r><w:t>متن</w:t><w:br/></w:r></w:hyperlink></w:p>')));
+  assert.ok(!complexLink.content[0].content?.[1].marks?.some(m => m.type === 'demoBookmarkLink'));
+
   const duplicateBookmark = importDemoWord(zip(wrap('<w:p><w:bookmarkStart w:id="1" w:name="Same"/><w:bookmarkEnd w:id="1"/><w:bookmarkStart w:id="2" w:name="same"/><w:bookmarkEnd w:id="2"/><w:r><w:t>متن</w:t></w:r></w:p>')));
   assert.ok(!JSON.stringify(duplicateBookmark.content).includes('demoBookmark'));
   const rangedBookmark = importDemoWord(zip(wrap('<w:p><w:bookmarkStart w:id="1" w:name="range"/><w:r><w:t>متن</w:t></w:r><w:bookmarkEnd w:id="1"/></w:p>')));
@@ -151,7 +160,12 @@ async function main() {
   const bmOriginal = schema.nodeFromJSON({ type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'الف' }, { type: 'demoBookmark', attrs: { name: 'Original', bookmarkId: 'bm_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' } }, { type: 'text', text: 'ب' }] }] });
   const bmBlob = await makeDemoWordBlob(bmOriginal), bmBack = importDemoWord(new Uint8Array(await bmBlob.blob.arrayBuffer()));
   assert.equal(bmBack.content[0].content?.find(n => n.type === 'demoBookmark')?.attrs?.name, 'LetterMark_1');
+  const linkedOriginal = schema.nodeFromJSON({ type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'demoBookmark', attrs: { name: 'Original', bookmarkId: 'bm_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' } }, { type: 'text', text: 'رفتن', marks: [{ type: 'demoBookmarkLink', attrs: { targetId: 'bm_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' } }] }] }] });
+  const linkedBlob = await makeDemoWordBlob(linkedOriginal), linkedBack = importDemoWord(new Uint8Array(await linkedBlob.blob.arrayBuffer()));
+  assert.equal(linkedBack.content[0].content?.find(n => n.type === 'text')?.marks?.find(m => m.type === 'demoBookmarkLink')?.attrs?.targetId, 'LetterMark_1');
+
   const existingBookmark = schema.nodeFromJSON({ type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'demoBookmark', attrs: { name: 'DEST', bookmarkId: 'bm_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' } }] }] });
+  assert.equal(demoWordBookmarkConflict(existingBookmark, [{ type: 'paragraph', content: [{ type: 'text', text: 'فریب', marks: [{ type: 'demoBookmarkLink', attrs: { targetId: 'DEST' } }] }] }], 'insert'), true);
   assert.equal(demoWordBookmarkConflict(existingBookmark, linkResult.content, 'insert'), true); assert.equal(demoWordBookmarkConflict(existingBookmark, linkResult.content, 'replace'), false);
   const listDoc = schema.nodeFromJSON({ type: 'doc', content: [
     { type: 'orderedList', attrs: { start: 4, demoListStyle: 'decimal' }, content: [{ type: 'listItem', content: [{ type: 'paragraph', attrs: { demoDirection: 'ltr', textAlign: 'left' }, content: [{ type: 'text', text: 'چهارم' }] }] }, { type: 'listItem', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'پنجم' }] }] }] },
@@ -308,8 +322,10 @@ async function main() {
   const viewEditor = { editable: true, get state() { return state; }, dispatch(tr: any) { state = state.apply(tr); } } as any;
   const initialState = state; assert.equal(applyDemoWordImport(viewEditor, linkResult.content, 'replace', state.doc), true);
   const importedBookmark = state.doc.firstChild?.firstChild; assert.match(importedBookmark?.attrs.bookmarkId ?? '', /^bm_[a-f0-9]{32}$/);
+  const importedLink = state.doc.firstChild?.child(1).marks.find(mark => mark.type.name === 'demoBookmarkLink'); assert.equal(importedLink?.attrs.targetId, importedBookmark?.attrs.bookmarkId);
   const firstId = importedBookmark?.attrs.bookmarkId; assert.equal(undo(state, tr => { state = state.apply(tr); }), true);
   assert.equal(applyDemoWordImport(viewEditor, linkResult.content, 'replace', state.doc), true); assert.notEqual(state.doc.firstChild?.firstChild?.attrs.bookmarkId, firstId);
+  assert.equal(state.doc.firstChild?.child(1).marks.find(mark => mark.type.name === 'demoBookmarkLink')?.attrs.targetId, state.doc.firstChild?.firstChild?.attrs.bookmarkId);
   state = initialState;
 
   assert.equal(canInsertDemoWord(state), true);
