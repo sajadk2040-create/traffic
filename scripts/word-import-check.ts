@@ -1,3 +1,4 @@
+import { demoWordImportSummary } from '../src/components/letterWordImportSummary';
 import assert from 'node:assert/strict';
 import { zipSync, strToU8, unzipSync, strFromU8 } from 'fflate';
 import { EditorState, TextSelection } from '@tiptap/pm/state';
@@ -278,6 +279,8 @@ async function main() {
   assert.ok(fieldDoc.content[0].content?.[0].marks?.some(m => m.type === 'bold'));
   const fieldBlob = await makeDemoWordBlob(schema.nodeFromJSON({ type: 'doc', content: fieldDoc.content })), fieldBack = importDemoWord(new Uint8Array(await fieldBlob.blob.arrayBuffer()));
   assert.equal(fieldBack.content[0].content?.map(n => n.text ?? '').join(''), 'نتیجه ذخیره‌شده\u2011\u00adادامهنتیجه دیگر');
+  assert.deepEqual(demoWordImportSummary([{ type: 'heading' }, { type: 'paragraph', content: [{ type: 'demoBookmark' }] }, { type: 'table', content: [{ type: 'tableRow', content: [{ type: 'tableCell', content: [{ type: 'paragraph' }, { type: 'image' }] }] }] }, { type: 'orderedList', content: [{ type: 'listItem', content: [{ type: 'paragraph' }] }] }, { type: 'demoPageBreak' }, { type: 'horizontalRule' }]), { paragraphs: 3, headings: 1, tables: 1, lists: 1, images: 1, bookmarks: 1, pageBreaks: 1, horizontalRules: 1 });
+  assert.deepEqual(demoWordImportSummary([]), { paragraphs: 0, headings: 0, tables: 0, lists: 0, images: 0, bookmarks: 0, pageBreaks: 0, horizontalRules: 0 });
   const listDoc = schema.nodeFromJSON({ type: 'doc', content: [
     { type: 'orderedList', attrs: { start: 4, demoListStyle: 'decimal' }, content: [{ type: 'listItem', content: [{ type: 'paragraph', attrs: { demoDirection: 'ltr', textAlign: 'left' }, content: [{ type: 'text', text: 'چهارم' }] }] }, { type: 'listItem', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'پنجم' }] }] }] },
     { type: 'bulletList', attrs: { demoListStyle: 'circle' }, content: [{ type: 'listItem', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'گلوله' }] }] }] },

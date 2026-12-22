@@ -1,3 +1,4 @@
+import { demoWordImportSummary } from './letterWordImportSummary';
 import React, { useEffect, useRef, useState } from 'react';
 import type { Editor } from '@tiptap/react';
 import type { Node as PMNode } from '@tiptap/pm/model';
@@ -55,6 +56,7 @@ export function LetterWordImport({ editor }: { editor: Editor }) {
   const referenceBlock = !editor.isDestroyed && containsDemoWordImportReferences(editor.state.doc);
   const imageCounts = result && !editor.isDestroyed ? demoWordImportImageCounts(editor.state.doc, result.content) : null;
   const bookmarkConflict = result && !editor.isDestroyed ? demoWordBookmarkConflict(editor.state.doc, result.content, 'insert') : false;
+  const summary = result ? demoWordImportSummary(result.content) : null;
   const exceedsImageLimit = !!imageCounts && imageCounts.current + imageCounts.incoming > DEMO_IMAGE_MAX_COUNT;
   return <details className="rounded-lg border border-slate-200 bg-white p-1"><summary className="flex min-h-[44px] cursor-pointer items-center gap-1 px-2 text-sm font-bold text-slate-700"><FileUp size={17} aria-hidden="true" />ورود فایل Word آزمایشی</summary>
     <div className="max-w-xl space-y-2 border-t p-2 text-sm">
@@ -62,7 +64,11 @@ export function LetterWordImport({ editor }: { editor: Editor }) {
       <label className="block font-bold">انتخاب فایل Word<input ref={input} type="file" accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document" className="mt-1 block w-full max-w-full text-sm font-normal" onChange={event => { void choose(event.currentTarget.files?.[0]); }} /></label>
       {busy && <p role="status">در حال خواندن فایل Word…</p>}
       {result && <><div className="space-y-1 rounded border border-amber-200 bg-amber-50 p-2 text-xs leading-6 text-amber-900" role="status">{result.warnings.map(warning => <p key={warning}>{warning}</p>)}</div>
-        <p className="text-xs text-slate-600">{result.content.length} بخش برای ورود آماده است؛ پیش‌نمایش زیر فقط ابتدای متن است.</p>{imageCounts && imageCounts.incoming > 0 && <p className="text-xs text-slate-600">تصویر قابل ورود: {imageCounts.incoming}؛ تصویر فعلی نامه: {imageCounts.current}؛ سقف نامه: {DEMO_IMAGE_MAX_COUNT} تصویر.</p>}<div aria-label="پیش‌نمایش متن Word" className="max-h-36 overflow-auto whitespace-pre-wrap rounded border border-slate-200 bg-white p-2 text-xs">{previewText(result.content)}</div>
+        <p className="text-xs text-slate-600">{result.content.length} بخش سطح اصلی برای ورود آماده است؛ پیش‌نمایش زیر فقط ابتدای متن است.</p>
+        {summary && <div role="group" aria-label="خلاصه محتوای قابل ورود Word" className="rounded border border-slate-200 bg-slate-50 p-2 text-xs leading-6 text-slate-700"><p>شمارش محتوای آماده‌شده است، نه همهٔ محتوای فایل اصلی؛ بندهای داخل جدول و فهرست و بندهای خالی نیز شمرده می‌شوند.</p><ul className="flex flex-wrap gap-x-4">{([
+          ['paragraphs', 'بند'], ['headings', 'عنوان'], ['tables', 'جدول'], ['lists', 'فهرست'], ['images', 'تصویر'], ['bookmarks', 'نشانه'], ['pageBreaks', 'شکست صفحه'], ['horizontalRules', 'خط افقی']
+        ] as const).filter(([key]) => summary[key] > 0).map(([key, label]) => <li key={key}>{label}: {new Intl.NumberFormat('fa-IR').format(summary[key])}</li>)}</ul></div>}
+        {imageCounts && imageCounts.incoming > 0 && <p className="text-xs text-slate-600">تصویر قابل ورود: {imageCounts.incoming}؛ تصویر فعلی نامه: {imageCounts.current}؛ سقف نامه: {DEMO_IMAGE_MAX_COUNT} تصویر.</p>}<div aria-label="پیش‌نمایش متن Word" className="max-h-36 overflow-auto whitespace-pre-wrap rounded border border-slate-200 bg-white p-2 text-xs">{previewText(result.content)}</div>
         {exceedsImageLimit && <p className="text-xs text-amber-800">درج تصویرهای این فایل همراه تصویرهای فعلی از سقف سه تصویر بیشتر می‌شود؛ ابتدا تصویرها را کم کنید یا در صورت تمایل جایگزینی کل متن را انتخاب کنید.</p>}
         {bookmarkConflict && <p className="text-xs text-amber-800">نام یک نشانهٔ ورودی با متن فعلی تکراری است؛ برای درج، ابتدا نشانهٔ موجود را حذف کنید. جایگزینی کل متن همچنان ممکن است.</p>}
         {referenceBlock && <p className="text-xs text-amber-800">برای جلوگیری از باقی‌ماندن ارجاع نامهٔ جداشده، جایگزینی کل متن تا حذف یا جداکردن ارجاع‌های نامه غیرفعال است؛ درج در محل مجاز همچنان ممکن است.</p>}
