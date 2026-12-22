@@ -186,6 +186,15 @@ async function main() {
   const verticalBlob = await makeDemoWordBlob(verticalTable), verticalBack = importDemoWord(new Uint8Array(await verticalBlob.blob.arrayBuffer()));
   assert.deepEqual(verticalBack.content[0].content?.[0].content?.map(n => [n.attrs?.demoCellVerticalAlign, n.attrs?.demoCellBackground]), [['top', 'sky'], ['middle', 'sky'], ['bottom', 'sky']]);
   schema.nodeFromJSON({ type: 'doc', content: verticalBack.content }).check();
+  const widthTable = schema.nodeFromJSON({ type: 'doc', content: [{ type: 'table', content: [0, 1].map(() => ({ type: 'tableRow', content: [120, 180].map(width => ({ type: 'tableCell', attrs: { colwidth: [width] }, content: [{ type: 'paragraph', content: [{ type: 'text', text: 'خانه' }] }] })) })) }] });
+  const widthBlob = await makeDemoWordBlob(widthTable), widthBytes = new Uint8Array(await widthBlob.blob.arrayBuffer()), widthBack = importDemoWord(widthBytes);
+  assert.deepEqual(widthBack.content[0].content?.map(row => row.content?.map(c => c.attrs?.colwidth)), [[[120], [180]], [[120], [180]]]);
+  assert.ok(widthBack.warnings.some(w => w.includes('عرض ثابت ستون‌ها از Word'))); schema.nodeFromJSON({ type: 'doc', content: widthBack.content }).check();
+  const widthParts = unzipSync(widthBytes), widthXml = strFromU8(widthParts['word/document.xml']);
+  const changedWidth = (xml: string) => importDemoWord(zipSync({ ...widthParts, 'word/document.xml': strToU8(xml) }));
+  for (const changed of [widthXml.replace('w:w="1800"', 'w:w="1801"'), widthXml.replace('w:type="fixed"', 'w:type="autofit"'), widthXml.replace('w:w="4500"', 'w:w="999"'), widthXml.replace('w:w="1800"', 'w:w="300"')]) {
+    const result = changedWidth(changed); assert.ok(result.warnings.some(w => w.includes('عرض بعضی ستون‌های Word'))); assert.ok(result.content[0].content?.[0].content?.every(c => !c.attrs?.colwidth));
+  }
   const listDoc = schema.nodeFromJSON({ type: 'doc', content: [
     { type: 'orderedList', attrs: { start: 4, demoListStyle: 'decimal' }, content: [{ type: 'listItem', content: [{ type: 'paragraph', attrs: { demoDirection: 'ltr', textAlign: 'left' }, content: [{ type: 'text', text: 'چهارم' }] }] }, { type: 'listItem', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'پنجم' }] }] }] },
     { type: 'bulletList', attrs: { demoListStyle: 'circle' }, content: [{ type: 'listItem', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'گلوله' }] }] }] },
