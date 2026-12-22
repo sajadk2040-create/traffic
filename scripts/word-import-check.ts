@@ -114,7 +114,14 @@ async function main() {
   const pageBlob = await makeDemoWordBlob(schema.nodeFromJSON({ type: 'doc', content: pageImport.content }));
   const pageRoundtrip = importDemoWord(new Uint8Array(await pageBlob.blob.arrayBuffer())); assert.deepEqual(pageRoundtrip.content.map(n => n.type), ['paragraph', 'demoPageBreak', 'paragraph']);
   const mixedBreak = importDemoWord(zip(wrap('<w:p><w:r><w:t>پیش</w:t><w:br w:type="page"/><w:t>پس</w:t></w:r></w:p>')));
-  assert.deepEqual(mixedBreak.content[0].content?.map(n => n.type), ['text', 'hardBreak', 'text']); assert.ok(mixedBreak.warnings.some(w => w.includes('به شکست خط تبدیل شد')));
+  assert.deepEqual(mixedBreak.content.map(n => n.type), ['paragraph', 'demoPageBreak', 'paragraph']); assert.equal(mixedBreak.content[0].content?.[0].text, 'پیش'); assert.equal(mixedBreak.content[2].content?.[0].text, 'پس'); assert.ok(mixedBreak.warnings.some(w => w.includes('بند دارای شکست صفحه به چند بند')));
+  const edgeBreak = importDemoWord(zip(wrap('<w:p><w:r><w:br w:type="page"/><w:t>وسط</w:t><w:br w:type="page"/><w:br w:type="page"/></w:r></w:p>')));
+  assert.deepEqual(edgeBreak.content.map(n => n.type), ['demoPageBreak', 'paragraph', 'demoPageBreak', 'demoPageBreak', 'paragraph']); schema.nodeFromJSON({ type: 'doc', content: edgeBreak.content }).check();
+  const runAttrBreak = importDemoWord(zip(wrap('<w:p><w:r><w:t>الف</w:t><w:br w:type="page" w:clear="all"/><w:t>ب</w:t></w:r></w:p>')));
+  assert.deepEqual(runAttrBreak.content[0].content?.map(n => n.type), ['text', 'hardBreak', 'text']); assert.ok(runAttrBreak.warnings.some(w => w.includes('به شکست خط تبدیل شد')));
+  const styledBreak = importDemoWord(zip(wrap('<w:p><w:pPr><w:bidi/><w:jc w:val="center"/></w:pPr><w:r><w:rPr><w:b/></w:rPr><w:t>الف</w:t><w:br w:type="page"/><w:t>ب</w:t></w:r></w:p>')));
+  assert.deepEqual(styledBreak.content.filter(n => n.type === 'paragraph').map(n => n.attrs?.textAlign), ['center', 'center']); assert.ok(styledBreak.content[2].content?.[0].marks?.some(m => m.type === 'bold'));
+  const mixedBlob = await makeDemoWordBlob(schema.nodeFromJSON({ type: 'doc', content: mixedBreak.content })); assert.deepEqual(importDemoWord(new Uint8Array(await mixedBlob.blob.arrayBuffer())).content.map(n => n.type), ['paragraph', 'demoPageBreak', 'paragraph']);
   const hiddenBreak = importDemoWord(zip(wrap(para('متن') + '<w:p><w:r><w:rPr><w:vanish/></w:rPr><w:br w:type="page"/></w:r></w:p>'))); assert.ok(!hiddenBreak.content.some(n => n.type === 'demoPageBreak'));
   const tableBreak = importDemoWord(zip(wrap(`<w:tbl><w:tr><w:tc>${para('متن')}${page}</w:tc></w:tr></w:tbl>`))); assert.ok(!JSON.stringify(tableBreak.content).includes('demoPageBreak')); assert.ok(tableBreak.warnings.some(w => w.includes('به شکست خط تبدیل شد')));
   const beforePage = (val: string) => `<w:p><w:pPr><w:pageBreakBefore${val}/></w:pPr><w:r><w:t>بند</w:t></w:r></w:p>`;

@@ -93,7 +93,7 @@ export function importDemoWord(bytes: Uint8Array): { content: JSONContent[]; war
   const body = doc.documentElement.namespaceURI === W && doc.documentElement.localName === 'document' ? children(doc.documentElement, 'body')[0] : undefined;
   if (!validType || !body) throw new Error('document');
   let blocks = 0, chars = 0, pageBreakCount = 0, ruleCount = 0, bookmarkCount = 0;
-  const warnings = new Set<string>(['ورود Word محدود است: فقط متن، بند، عنوان‌های استاندارد ۱ تا ۳، جدول ساده با سرستون صریح ردیف اول، عرض ستون و حداقل ارتفاع ردیف ثابت محدود و رنگ، تراز عمودی و خطوط صریح محدود خانه، تصویر داخلی ساده، نشانه نقطه‌ای و پیوند داخلی سادهٔ محدود، خط افقی محدود، شکست صفحه مستقل و شروع صریح بند ساده از صفحه بعد، تراز، جهت و فاصله‌گذاری، رنگ، اندازه و نام قلم صریح پشتیبانی‌شده و قالب ضخیم، مورب، زیرخط، خط‌خورده و بالانویس یا پایین‌نویس و برجسته‌سازی صریح پشتیبانی‌شده منتقل می‌شوند. فهرست‌های صریح و سادهٔ تک‌سطحی در بدنه، با عدد یا حروف لاتین و نشانه‌های پشتیبانی‌شده منتقل می‌شوند؛ فهرست‌های چندسطحی، داخل جدول یا وابسته به سبک بند ممکن است به بند عادی تبدیل شوند و شماره یا نشانهٔ آنها حذف شود. ظاهر و تورفتگی فهرست‌ها ممکن است تفاوت کند. متن پنهان و حذف‌شده، تصاویر پیچیده یا بیرونی، پیوندهای خارجی و پیچیده، یادداشت، میدان، سربرگ و پانوشت، صفحه‌بندی، جهت و تراز وابسته به سبک یا پشتیبانی‌نشده، فاصله‌ها، رنگ‌ها و اندازه‌ها، نام قلم، سایه و برجسته‌سازی وابسته به سبک یا پشتیبانی‌نشده، سرستون‌های پیچیده و سایر ویژگی‌های ظاهر جدول و ساختارهای پیچیده ممکن است حذف یا تغییر کنند. فایل اصلی را نگه دارید و نتیجه را بررسی کنید.']);
+  const warnings = new Set<string>(['ورود Word محدود است: فقط متن، بند، عنوان‌های استاندارد ۱ تا ۳، جدول ساده با سرستون صریح ردیف اول، عرض ستون و حداقل ارتفاع ردیف ثابت محدود و رنگ، تراز عمودی و خطوط صریح محدود خانه، تصویر داخلی ساده، نشانه نقطه‌ای و پیوند داخلی سادهٔ محدود، خط افقی محدود، شکست صفحه مستقل یا در بند ساده و شروع صریح بند ساده از صفحه بعد، تراز، جهت و فاصله‌گذاری، رنگ، اندازه و نام قلم صریح پشتیبانی‌شده و قالب ضخیم، مورب، زیرخط، خط‌خورده و بالانویس یا پایین‌نویس و برجسته‌سازی صریح پشتیبانی‌شده منتقل می‌شوند. فهرست‌های صریح و سادهٔ تک‌سطحی در بدنه، با عدد یا حروف لاتین و نشانه‌های پشتیبانی‌شده منتقل می‌شوند؛ فهرست‌های چندسطحی، داخل جدول یا وابسته به سبک بند ممکن است به بند عادی تبدیل شوند و شماره یا نشانهٔ آنها حذف شود. ظاهر و تورفتگی فهرست‌ها ممکن است تفاوت کند. متن پنهان و حذف‌شده، تصاویر پیچیده یا بیرونی، پیوندهای خارجی و پیچیده، یادداشت، میدان، سربرگ و پانوشت، صفحه‌بندی، جهت و تراز وابسته به سبک یا پشتیبانی‌نشده، فاصله‌ها، رنگ‌ها و اندازه‌ها، نام قلم، سایه و برجسته‌سازی وابسته به سبک یا پشتیبانی‌نشده، سرستون‌های پیچیده و سایر ویژگی‌های ظاهر جدول و ساختارهای پیچیده ممکن است حذف یا تغییر کنند. فایل اصلی را نگه دارید و نتیجه را بررسی کنید.']);
   // External relationships are never followed; internal links resolve only against imported bookmarks.
   if (body.getElementsByTagNameNS(W, 'hyperlink').length) warnings.add('فقط پیوند داخلی ساده به نشانهٔ نقطه‌ای واردشده منتقل می‌شود؛ پیوندهای خارجی، پیچیده یا بی‌مقصد به متن تبدیل می‌شوند و هیچ مقصد بیرونی باز یا دریافت نمی‌شود.');
   const starts = Array.from(body.getElementsByTagNameNS(W, 'bookmarkStart')), ends = Array.from(body.getElementsByTagNameNS(W, 'bookmarkEnd'));
@@ -143,7 +143,7 @@ export function importDemoWord(bytes: Uint8Array): { content: JSONContent[]; war
     if (!text) return null;
     return { type: 'text', text, ...(marks.length ? { marks } : {}) };
   };
-  const paragraph = (element: Element): JSONContent => {
+  const paragraph = (element: Element, splitPages = false): JSONContent => {
     countBlock();
     const properties = children(element, 'pPr'), pPr = properties[0], style = pPr && children(pPr, 'pStyle')[0], styleName = style ? attr(style, 'val') : '';
     const match = /^Heading([123])$/i.exec(styleName ?? '');
@@ -220,7 +220,12 @@ export function importDemoWord(bytes: Uint8Array): { content: JSONContent[]; war
           for (const run of children(child)) {
             if (run.localName === 't') { const node = textNode(run.textContent ?? '', marks); if (node) content.push(node); }
             else if (run.localName === 'tab') { const node = textNode('\t', marks); if (node) content.push(node); }
-            else if (run.localName === 'br' || run.localName === 'cr') { if (attr(run, 'type') === 'page') warnings.add('شکست صفحهٔ Word به شکست خط تبدیل شد.'); content.push({ type: 'hardBreak' }); }
+            else if (run.localName === 'br' || run.localName === 'cr') {
+              const page = run.localName === 'br' && attr(run, 'type') === 'page';
+              const simple = !run.children.length && Array.from(run.attributes).every(a => a.namespaceURI === W && a.localName === 'type');
+              if (page && splitPages && parent === element && simple) content.push({ type: '__wordPageBreak' });
+              else { if (page) warnings.add('شکست صفحهٔ Word به شکست خط تبدیل شد.'); content.push({ type: 'hardBreak' }); }
+            }
           }
         } else if (child.localName === 'hyperlink') {
           const target = attr(child, 'anchor'), parts = Array.from(child.children);
@@ -256,7 +261,7 @@ export function importDemoWord(bytes: Uint8Array): { content: JSONContent[]; war
     const edges = Array.from(border[0].children);
     return edges.length === 2 && children(border[0], 'bottom').length === 1 && children(border[0], 'between').length === 1 && edges.every(edge => edge.namespaceURI === W && ['bottom', 'between'].includes(edge.localName) && !edge.children.length && attributes(edge, ['val', 'color', 'sz']) && attr(edge, 'val') === 'single' && attr(edge, 'color')?.toLowerCase() === '94a3b8' && attr(edge, 'sz') === '6');
   };
-  const wordParagraph = (element: Element, allowImage: boolean, handledPageBefore = false, allowRule = true): JSONContent => {
+  const wordParagraph = (element: Element, allowImage: boolean, handledPageBefore = false, allowRule = true, splitPages = false): JSONContent => {
     if (allowRule && exportedHorizontalRule(element)) {
       countBlock(); ruleCount++; warnings.add('خط افقی ساده وارد شد؛ ظاهر و فاصلهٔ آن ممکن است با Word تفاوت کند.'); return { type: 'horizontalRule' };
     }
@@ -275,7 +280,7 @@ export function importDemoWord(bytes: Uint8Array): { content: JSONContent[]; war
       }
       warnings.add('برخی تصاویر Word منتقل نشدند: تصویر بیرونی، شناور، برش‌خورده، چرخیده، متحرک، درون متن یا فهرست، نامعتبر، فرمت پشتیبانی‌نشده یا بیش از سقف سه تصویر و منابع مجاز ورود است.');
     }
-    return paragraph(element);
+    return paragraph(element, splitPages);
   };
   // Only a standalone body paragraph with one explicit page break and no other content.
   // Do not infer from pagination hints or lift breaks out of text, lists or tables.
@@ -404,7 +409,19 @@ export function importDemoWord(bytes: Uint8Array): { content: JSONContent[]; war
         countBlock(); pageBreakCount++; activeList = null; output.push({ type: 'demoPageBreak' });
         warnings.add('شروع بند از صفحهٔ بعد به شکست صفحهٔ جدا تبدیل شد؛ این شکست دیگر به بند وابسته نیست و پیش‌نمایش صفحه‌بندی واقعی ندارد.');
       } else if (before === 'on' || before === 'invalid') warnings.add(pageBeforeWarning);
-      const entry = wordParagraph(block, !info.present || info.id === '0', true, !info.present || info.id === '0');
+      const simpleBody = (!info.present || info.id === '0') && !hasObjects;
+      const entry = wordParagraph(block, !info.present || info.id === '0', true, !info.present || info.id === '0', simpleBody);
+      if (entry.content?.some(node => node.type === '__wordPageBreak')) {
+        activeList = null; let part: JSONContent[] = [], emitted = 0;
+        const flush = () => { if (part.length) { if (emitted++) countBlock(); output.push({ ...entry, content: part }); part = []; } };
+        for (const node of entry.content) {
+          if (node.type === '__wordPageBreak') { flush(); countBlock(); pageBreakCount++; output.push({ type: 'demoPageBreak' }); }
+          else part.push(node);
+        }
+        flush();
+        warnings.add('بند دارای شکست صفحه به چند بند و شکست مستقل تبدیل شد؛ قالب بند و فاصله‌ها ممکن است تغییر کند و پیش‌نمایش صفحه‌بندی واقعی ندارد.');
+        continue;
+      }
       if (!canGroup || !definition || !info.id || entry.type !== 'paragraph') {
         if (info.present && info.id !== '0') warnings.add(listWarning);
         activeList = null; output.push(entry); continue;
