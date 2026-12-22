@@ -4,7 +4,7 @@ import { EditorState, TextSelection } from '@tiptap/pm/state';
 import { history, undo, redo } from '@tiptap/pm/history';
 import { demoLetterSchema, demoLetterDocumentFromText } from '../src/components/letterEditorSchema';
 import { importDemoWord } from '../src/components/letterDocxImportModel.ts';
-import { applyDemoWordImport, canInsertDemoWord, containsDemoWordImportReferences, demoWordImportImageCounts } from '../src/components/letterWordImportCommands';
+import { applyDemoWordImport, canInsertDemoWord, containsDemoWordImportReferences, demoWordImportImageCounts, demoWordBookmarkConflict } from '../src/components/letterWordImportCommands';
 import { makeDemoWordBlob } from '../src/components/letterWordExportDemo.ts';
 import { crc32 } from '../src/utils/crc32';
 import { DEMO_PASTEL_HIGHLIGHTS, WORD_HIGHLIGHT_COLORS } from '../src/components/letterWordHighlight';
@@ -140,9 +140,19 @@ async function main() {
   assert.equal(textBorder.content[0].type, 'paragraph'); assert.equal(textBorder.content[0].content?.[0].text, 'متن'); assert.ok(textBorder.warnings.some(w => w.includes('حاشیهٔ بعضی بندهای Word')));
   const linkDoc = wrap(`<w:p><w:bookmarkStart w:id="1" w:name="dest"/><w:bookmarkEnd w:id="1"/><w:hyperlink w:anchor="dest"><w:r><w:t>داخلی</w:t></w:r></w:hyperlink><w:hyperlink xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" r:id="external"><w:r><w:t>بیرونی</w:t></w:r></w:hyperlink></w:p>`);
   const linkResult = importDemoWord(zip(linkDoc));
-  assert.deepEqual(linkResult.content[0].content?.map(n => n.text), ['داخلی', 'بیرونی']);
-  assert.ok(linkResult.warnings.some(w => w.includes('پیوندهای داخلی و خارجی'))); assert.ok(linkResult.warnings.some(w => w.includes('نشانه‌های Word')));
-  assert.ok(!JSON.stringify(linkResult.content).includes('demoBookmark'));
+  assert.deepEqual(linkResult.content[0].content?.map(n => n.type), ['demoBookmark', 'text', 'text']);
+  assert.ok(linkResult.warnings.some(w => w.includes('پیوندهای داخلی و خارجی'))); assert.ok(linkResult.warnings.some(w => w.includes('نشانه‌های نقطه‌ای مستقل')));
+  assert.equal(linkResult.content[0].content?.[0].attrs?.name, 'dest');
+  const duplicateBookmark = importDemoWord(zip(wrap('<w:p><w:bookmarkStart w:id="1" w:name="Same"/><w:bookmarkEnd w:id="1"/><w:bookmarkStart w:id="2" w:name="same"/><w:bookmarkEnd w:id="2"/><w:r><w:t>متن</w:t></w:r></w:p>')));
+  assert.ok(!JSON.stringify(duplicateBookmark.content).includes('demoBookmark'));
+  const rangedBookmark = importDemoWord(zip(wrap('<w:p><w:bookmarkStart w:id="1" w:name="range"/><w:r><w:t>متن</w:t></w:r><w:bookmarkEnd w:id="1"/></w:p>')));
+  assert.ok(!JSON.stringify(rangedBookmark.content).includes('demoBookmark'));
+  const onlyMark = importDemoWord(zip(wrap('<w:p><w:bookmarkStart w:id="0" w:name="Only"/><w:bookmarkEnd w:id="0"/></w:p>'))); assert.equal(onlyMark.content[0].content?.[0].type, 'demoBookmark');
+  const bmOriginal = schema.nodeFromJSON({ type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'الف' }, { type: 'demoBookmark', attrs: { name: 'Original', bookmarkId: 'bm_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' } }, { type: 'text', text: 'ب' }] }] });
+  const bmBlob = await makeDemoWordBlob(bmOriginal), bmBack = importDemoWord(new Uint8Array(await bmBlob.blob.arrayBuffer()));
+  assert.equal(bmBack.content[0].content?.find(n => n.type === 'demoBookmark')?.attrs?.name, 'LetterMark_1');
+  const existingBookmark = schema.nodeFromJSON({ type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'demoBookmark', attrs: { name: 'DEST', bookmarkId: 'bm_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' } }] }] });
+  assert.equal(demoWordBookmarkConflict(existingBookmark, linkResult.content, 'insert'), true); assert.equal(demoWordBookmarkConflict(existingBookmark, linkResult.content, 'replace'), false);
   const listDoc = schema.nodeFromJSON({ type: 'doc', content: [
     { type: 'orderedList', attrs: { start: 4, demoListStyle: 'decimal' }, content: [{ type: 'listItem', content: [{ type: 'paragraph', attrs: { demoDirection: 'ltr', textAlign: 'left' }, content: [{ type: 'text', text: 'چهارم' }] }] }, { type: 'listItem', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'پنجم' }] }] }] },
     { type: 'bulletList', attrs: { demoListStyle: 'circle' }, content: [{ type: 'listItem', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'گلوله' }] }] }] },
@@ -296,6 +306,12 @@ async function main() {
   const doc = schema.nodeFromJSON(demoLetterDocumentFromText('متن قبلی'));
   let state = EditorState.create({ doc, selection: TextSelection.create(doc, 3), plugins: [history()] });
   const viewEditor = { editable: true, get state() { return state; }, dispatch(tr: any) { state = state.apply(tr); } } as any;
+  const initialState = state; assert.equal(applyDemoWordImport(viewEditor, linkResult.content, 'replace', state.doc), true);
+  const importedBookmark = state.doc.firstChild?.firstChild; assert.match(importedBookmark?.attrs.bookmarkId ?? '', /^bm_[a-f0-9]{32}$/);
+  const firstId = importedBookmark?.attrs.bookmarkId; assert.equal(undo(state, tr => { state = state.apply(tr); }), true);
+  assert.equal(applyDemoWordImport(viewEditor, linkResult.content, 'replace', state.doc), true); assert.notEqual(state.doc.firstChild?.firstChild?.attrs.bookmarkId, firstId);
+  state = initialState;
+
   assert.equal(canInsertDemoWord(state), true);
   assert.equal(applyDemoWordImport(viewEditor, parsed.content, 'insert', doc), true);
   assert.ok(state.doc.textContent.includes('متن قبلی'.slice(0, 2)) && state.doc.textContent.includes('عنوان'));

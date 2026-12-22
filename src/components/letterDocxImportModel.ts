@@ -1,3 +1,4 @@
+import { validDemoBookmarkName } from './letterBookmark';
 import { isDemoPastelHighlight, wordHighlightToCss } from './letterWordHighlight';
 import type { JSONContent } from '@tiptap/core';
 import { Inflate } from 'fflate';
@@ -90,12 +91,20 @@ export function importDemoWord(bytes: Uint8Array): { content: JSONContent[]; war
   const validType = Array.from(types.getElementsByTagNameNS(CT, 'Override')).some(el => el.getAttribute('PartName') === '/word/document.xml' && el.getAttribute('ContentType') === MAIN);
   const body = doc.documentElement.namespaceURI === W && doc.documentElement.localName === 'document' ? children(doc.documentElement, 'body')[0] : undefined;
   if (!validType || !body) throw new Error('document');
-  let blocks = 0, chars = 0, pageBreakCount = 0, ruleCount = 0;
-  const warnings = new Set<string>(['ورود Word محدود است: فقط متن، بند، عنوان‌های استاندارد ۱ تا ۳، جدول ساده، تصویر داخلی ساده، خط افقی محدود، شکست صفحه مستقل و شروع صریح بند ساده از صفحه بعد، تراز، جهت و فاصله‌گذاری، رنگ، اندازه و نام قلم صریح پشتیبانی‌شده و قالب ضخیم، مورب، زیرخط، خط‌خورده و بالانویس یا پایین‌نویس و برجسته‌سازی صریح پشتیبانی‌شده منتقل می‌شوند. فهرست‌های صریح و سادهٔ تک‌سطحی در بدنه، با عدد یا حروف لاتین و نشانه‌های پشتیبانی‌شده منتقل می‌شوند؛ فهرست‌های چندسطحی، داخل جدول یا وابسته به سبک بند ممکن است به بند عادی تبدیل شوند و شماره یا نشانهٔ آنها حذف شود. ظاهر و تورفتگی فهرست‌ها ممکن است تفاوت کند. متن پنهان و حذف‌شده، تصاویر پیچیده یا بیرونی، پیوند، یادداشت، میدان، سربرگ و پانوشت، صفحه‌بندی، جهت و تراز وابسته به سبک یا پشتیبانی‌نشده، فاصله‌ها، رنگ‌ها و اندازه‌ها، نام قلم، سایه و برجسته‌سازی وابسته به سبک یا پشتیبانی‌نشده، سرستون و ظاهر جدول و ساختارهای پیچیده ممکن است حذف یا تغییر کنند. فایل اصلی را نگه دارید و نتیجه را بررسی کنید.']);
+  let blocks = 0, chars = 0, pageBreakCount = 0, ruleCount = 0, bookmarkCount = 0;
+  const warnings = new Set<string>(['ورود Word محدود است: فقط متن، بند، عنوان‌های استاندارد ۱ تا ۳، جدول ساده، تصویر داخلی ساده، نشانه نقطه‌ای محدود، خط افقی محدود، شکست صفحه مستقل و شروع صریح بند ساده از صفحه بعد، تراز، جهت و فاصله‌گذاری، رنگ، اندازه و نام قلم صریح پشتیبانی‌شده و قالب ضخیم، مورب، زیرخط، خط‌خورده و بالانویس یا پایین‌نویس و برجسته‌سازی صریح پشتیبانی‌شده منتقل می‌شوند. فهرست‌های صریح و سادهٔ تک‌سطحی در بدنه، با عدد یا حروف لاتین و نشانه‌های پشتیبانی‌شده منتقل می‌شوند؛ فهرست‌های چندسطحی، داخل جدول یا وابسته به سبک بند ممکن است به بند عادی تبدیل شوند و شماره یا نشانهٔ آنها حذف شود. ظاهر و تورفتگی فهرست‌ها ممکن است تفاوت کند. متن پنهان و حذف‌شده، تصاویر پیچیده یا بیرونی، پیوند، یادداشت، میدان، سربرگ و پانوشت، صفحه‌بندی، جهت و تراز وابسته به سبک یا پشتیبانی‌نشده، فاصله‌ها، رنگ‌ها و اندازه‌ها، نام قلم، سایه و برجسته‌سازی وابسته به سبک یا پشتیبانی‌نشده، سرستون و ظاهر جدول و ساختارهای پیچیده ممکن است حذف یا تغییر کنند. فایل اصلی را نگه دارید و نتیجه را بررسی کنید.']);
   // Relationships and bookmark identifiers are deliberately not resolved or fetched.
   // Warn separately so plain imported link text is not mistaken for a working link.
   if (body.getElementsByTagNameNS(W, 'hyperlink').length) warnings.add('پیوندهای داخلی و خارجی Word منتقل نمی‌شوند؛ فقط متن قابل‌خواندن آنها وارد می‌شود و هیچ مقصدی دریافت یا باز نمی‌شود.');
-  if (body.getElementsByTagNameNS(W, 'bookmarkStart').length || body.getElementsByTagNameNS(W, 'bookmarkEnd').length) warnings.add('نشانه‌های Word و مقصد پیوندهای وابسته به آنها وارد نمی‌شوند؛ اگر لازم‌اند، پس از ورود آنها را دوباره بسازید.');
+  const starts = Array.from(body.getElementsByTagNameNS(W, 'bookmarkStart')), ends = Array.from(body.getElementsByTagNameNS(W, 'bookmarkEnd'));
+  const count = (items: Element[], key: string) => { const map = new Map<string, number>(); items.forEach(el => { const raw = attr(el, key); const value = raw === null ? null : key === 'name' ? raw.toLowerCase() : /^\d{1,10}$/.test(raw) ? String(Number(raw)) : raw; if (value !== null) map.set(value, (map.get(value) ?? 0) + 1); }); return map; };
+  const startIds = count(starts, 'id'), endIds = count(ends, 'id'), names = count(starts, 'name');
+  const acceptedBookmarks = new Map<Element, string>();
+  for (const start of starts) {
+    const id = attr(start, 'id'), name = attr(start, 'name'), end = start.nextElementSibling;
+    if (id !== null && /^\d{1,10}$/.test(id) && name && /^[A-Za-z][A-Za-z0-9_]{0,39}$/.test(name) && validDemoBookmarkName(name) && names.get(name.toLowerCase()) === 1 && startIds.get(String(Number(id))) === 1 && endIds.get(String(Number(id))) === 1 && start.parentElement?.namespaceURI === W && start.parentElement.localName === 'p' && end?.namespaceURI === W && end.localName === 'bookmarkEnd' && attr(end, 'id') !== null && /^\d{1,10}$/.test(attr(end, 'id')!) && Number(attr(end, 'id')) === Number(id) && !start.children.length && !end.children.length && Array.from(start.attributes).every(a => a.namespaceURI === W && ['id', 'name'].includes(a.localName)) && Array.from(end.attributes).every(a => a.namespaceURI === W && a.localName === 'id')) acceptedBookmarks.set(start, name);
+  }
+  if (starts.length || ends.length) warnings.add('فقط نشانه‌های نقطه‌ای مستقل و یکتای Word در بندهای پشتیبانی‌شده وارد می‌شوند؛ نشانه‌های گسترده، سیستمی یا مبهم ممکن است حذف شوند. پیوندها منتقل نمی‌شوند.');
   let numbering = new Map<string, { kind: 'bulletList' | 'orderedList'; style: string; start: number }>();
   let relationships: Document | null = null;
   try { if (parts['word/_rels/document.xml.rels']) relationships = xml(parts['word/_rels/document.xml.rels']); }
@@ -145,7 +154,10 @@ export function importDemoWord(bytes: Uint8Array): { content: JSONContent[]; war
     const content: JSONContent[] = [];
     const visit = (parent: Element) => {
       for (const child of children(parent)) {
-        if (child.localName === 'r') {
+        if (child.localName === 'bookmarkStart' && acceptedBookmarks.has(child)) {
+          bookmarkCount++; if (bookmarkCount > MAX_BLOCKS) throw new Error('limit');
+          content.push({ type: 'demoBookmark', attrs: { name: acceptedBookmarks.get(child), bookmarkId: null } });
+        } else if (child.localName === 'r') {
           const allProps = children(child, 'rPr'), props = allProps[0], pc = props ? children(props) : [];
           const get = (name: string) => pc.find(e => e.localName === name);
           if (enabled(get('vanish')) || enabled(get('webHidden'))) continue;
@@ -330,7 +342,7 @@ export function importDemoWord(bytes: Uint8Array): { content: JSONContent[]; war
       }) })) });
     }
   }
-  if (!output.length || (!chars && !imageCount && !pageBreakCount && !ruleCount)) throw new Error('empty');
+  if (!output.length || (!chars && !imageCount && !pageBreakCount && !ruleCount && !bookmarkCount)) throw new Error('empty');
   if (['image', 'demoPageBreak', 'horizontalRule'].includes(output[output.length - 1]?.type ?? '')) { countBlock(); output.push({ type: 'paragraph' }); }
   return { content: output, warnings: [...warnings] };
 }

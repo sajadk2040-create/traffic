@@ -1,3 +1,4 @@
+import { demoBookmarks, newDemoBookmarkId, validDemoBookmarkName } from './letterBookmark';
 import { Fragment, Slice, type Node as PMNode } from '@tiptap/pm/model';
 import { closeHistory } from '@tiptap/pm/history';
 import { TextSelection, type EditorState } from '@tiptap/pm/state';
@@ -33,13 +34,39 @@ export function demoWordImportImageCounts(doc: PMNode, content: JSONContent[]): 
   }
   return { current, incoming };
 }
+/** Keep names unique, and reject untrusted incoming link marks until link import is supported. */
+export function demoWordBookmarkConflict(doc: PMNode, content: JSONContent[], mode: 'insert' | 'replace'): boolean {
+  const used = new Set(mode === 'insert' ? demoBookmarks(doc).map(bookmark => bookmark.name.toLowerCase()) : []);
+  const pending = [...content]; let visited = 0;
+  while (pending.length) {
+    if (++visited > 10_000) return true;
+    const node = pending.pop(); if (!node || typeof node !== 'object') continue;
+    if (Array.isArray(node.marks) && node.marks.some(mark => mark.type === 'demoBookmarkLink')) return true;
+    if (node.type === 'demoBookmark') {
+      const name = node.attrs?.name;
+      if (!validDemoBookmarkName(name) || used.has(name.toLowerCase())) return true;
+      used.add(name.toLowerCase());
+    }
+    if (Array.isArray(node.content)) for (const child of node.content) pending.push(child);
+  }
+  return false;
+}
 /** One history event, with an unchanged-document guard for the confirmation step. */
 export function applyDemoWordImport(view: EditorView, content: JSONContent[], mode: 'insert' | 'replace', expectedDoc: PMNode): boolean {
   if (!view.editable || view.state.doc !== expectedDoc || !content.length || (mode === 'insert' && !canInsertDemoWord(view.state)) || (mode === 'replace' && containsDemoWordImportReferences(view.state.doc))) return false;
   const images = demoWordImportImageCounts(view.state.doc, content);
   if (images.incoming > DEMO_IMAGE_MAX_COUNT || (mode === 'insert' && images.current + images.incoming > DEMO_IMAGE_MAX_COUNT)) return false;
+  if (demoWordBookmarkConflict(view.state.doc, content, mode)) return false;
   try {
-    const nodes = content.map(item => view.state.schema.nodeFromJSON(item));
+    const existingIds = new Set<string>(); view.state.doc.descendants(node => { if (node.type.name === 'demoBookmark' && typeof node.attrs.bookmarkId === 'string') existingIds.add(node.attrs.bookmarkId); });
+    const rekey = (node: JSONContent): JSONContent => {
+      if (node.type === 'demoBookmark') {
+        const id = newDemoBookmarkId(); if (!id || existingIds.has(id)) throw new Error('bookmark');
+        existingIds.add(id); return { ...node, attrs: { ...node.attrs, bookmarkId: id } };
+      }
+      return node.content ? { ...node, content: node.content.map(rekey) } : node;
+    };
+    const nodes = content.map(item => view.state.schema.nodeFromJSON(rekey(item)));
     const replacement = view.state.schema.topNodeType.createChecked(null, Fragment.fromArray(nodes)); replacement.check();
     let tr = closeHistory(view.state.tr);
     tr = mode === 'replace' ? tr.replaceWith(0, tr.doc.content.size, replacement.content) : tr.replaceSelection(new Slice(replacement.content, 0, 0));

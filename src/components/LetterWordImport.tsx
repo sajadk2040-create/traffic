@@ -4,13 +4,13 @@ import type { Node as PMNode } from '@tiptap/pm/model';
 import { FileUp } from 'lucide-react';
 import { DEMO_IMAGE_MAX_COUNT, DEMO_IMAGE_MAX_PIXELS } from '../sim/letterImageDemo';
 import { DEMO_DOCX_MAX_BYTES, importDemoWord } from './letterDocxImportModel';
-import { applyDemoWordImport, canInsertDemoWord, containsDemoWordImportReferences, demoWordImportImageCounts } from './letterWordImportCommands';
+import { applyDemoWordImport, canInsertDemoWord, containsDemoWordImportReferences, demoWordImportImageCounts, demoWordBookmarkConflict } from './letterWordImportCommands';
 
 const button = 'min-h-[44px] rounded-lg border border-slate-300 bg-white px-3 text-sm font-bold text-slate-700 hover:bg-sky-50 disabled:opacity-40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-700';
 type Imported = ReturnType<typeof importDemoWord>;
 function previewText(content: Imported['content']): string {
   let text = '';
-  const visit = (items: Imported['content']) => { for (const node of items) { if (text.length >= 600) return; if (node.type === 'text') text += node.text ?? ''; else if (node.type === 'hardBreak') text += '\n'; else if (node.type === 'horizontalRule') text += '[خط افقی]\n'; else if (node.type === 'demoPageBreak') text += '[شکست صفحه دستی]\n'; else if (node.type === 'image') text += `[تصویر: ${node.attrs?.alt ?? 'تصویر'}]\n`; else if (node.content) { visit(node.content); if (['paragraph', 'heading', 'tableCell'].includes(node.type ?? '')) text += '\n'; } } };
+  const visit = (items: Imported['content']) => { for (const node of items) { if (text.length >= 600) return; if (node.type === 'text') text += node.text ?? ''; else if (node.type === 'hardBreak') text += '\n'; else if (node.type === 'demoBookmark') text += `[نشانه: ${node.attrs?.name ?? ''}]`; else if (node.type === 'horizontalRule') text += '[خط افقی]\n'; else if (node.type === 'demoPageBreak') text += '[شکست صفحه دستی]\n'; else if (node.type === 'image') text += `[تصویر: ${node.attrs?.alt ?? 'تصویر'}]\n`; else if (node.content) { visit(node.content); if (['paragraph', 'heading', 'tableCell'].includes(node.type ?? '')) text += '\n'; } } };
   visit(content); return text.slice(0, 600);
 }
 /** Try a local browser decode before committing; this is not full image validation. */
@@ -44,7 +44,7 @@ export function LetterWordImport({ editor }: { editor: Editor }) {
       if (!(await validateImportedImages(parsed.content))) throw new Error('image');
       if (request.current === id) { setResult(parsed); setMessage('فایل خوانده شد؛ روش ورود را انتخاب و هشدارها را بررسی کنید.'); }
     } catch (error) {
-      if (request.current === id) setMessage(error instanceof Error && error.message === 'limit' ? 'تعداد بندها یا حجم متن فایل بیش از حد مجاز است.' : error instanceof Error && error.message === 'empty' ? 'فایل متن، تصویر، خط افقی یا شکست صفحه قابل‌ورودی ندارد؛ سایر محتوای غیرمتنی منتقل نمی‌شوند.' : error instanceof Error && error.message === 'image' ? 'یکی از تصاویر قابل خواندن نیست؛ ورود انجام نشد و متن فعلی تغییر نکرد.' : 'خواندن DOCX ممکن نشد؛ فایل رمزگذاری‌شده، خیلی بزرگ، خراب یا دارای ساختار پشتیبانی‌نشده پذیرفته نمی‌شود.');
+      if (request.current === id) setMessage(error instanceof Error && error.message === 'limit' ? 'تعداد بندها یا حجم متن فایل بیش از حد مجاز است.' : error instanceof Error && error.message === 'empty' ? 'فایل متن، تصویر، خط افقی، نشانه یا شکست صفحه قابل‌ورودی ندارد؛ سایر محتوای غیرمتنی منتقل نمی‌شوند.' : error instanceof Error && error.message === 'image' ? 'یکی از تصاویر قابل خواندن نیست؛ ورود انجام نشد و متن فعلی تغییر نکرد.' : 'خواندن DOCX ممکن نشد؛ فایل رمزگذاری‌شده، خیلی بزرگ، خراب یا دارای ساختار پشتیبانی‌نشده پذیرفته نمی‌شود.');
     } finally { if (request.current === id) setBusy(false); }
   };
   const apply = (mode: 'insert' | 'replace', expectedDoc: PMNode) => {
@@ -54,6 +54,7 @@ export function LetterWordImport({ editor }: { editor: Editor }) {
   };
   const referenceBlock = !editor.isDestroyed && containsDemoWordImportReferences(editor.state.doc);
   const imageCounts = result && !editor.isDestroyed ? demoWordImportImageCounts(editor.state.doc, result.content) : null;
+  const bookmarkConflict = result && !editor.isDestroyed ? demoWordBookmarkConflict(editor.state.doc, result.content, 'insert') : false;
   const exceedsImageLimit = !!imageCounts && imageCounts.current + imageCounts.incoming > DEMO_IMAGE_MAX_COUNT;
   return <details className="rounded-lg border border-slate-200 bg-white p-1"><summary className="flex min-h-[44px] cursor-pointer items-center gap-1 px-2 text-sm font-bold text-slate-700"><FileUp size={17} aria-hidden="true" />ورود فایل Word آزمایشی</summary>
     <div className="max-w-xl space-y-2 border-t p-2 text-sm">
@@ -63,8 +64,9 @@ export function LetterWordImport({ editor }: { editor: Editor }) {
       {result && <><div className="space-y-1 rounded border border-amber-200 bg-amber-50 p-2 text-xs leading-6 text-amber-900" role="status">{result.warnings.map(warning => <p key={warning}>{warning}</p>)}</div>
         <p className="text-xs text-slate-600">{result.content.length} بخش برای ورود آماده است؛ پیش‌نمایش زیر فقط ابتدای متن است.</p>{imageCounts && imageCounts.incoming > 0 && <p className="text-xs text-slate-600">تصویر قابل ورود: {imageCounts.incoming}؛ تصویر فعلی نامه: {imageCounts.current}؛ سقف نامه: {DEMO_IMAGE_MAX_COUNT} تصویر.</p>}<div aria-label="پیش‌نمایش متن Word" className="max-h-36 overflow-auto whitespace-pre-wrap rounded border border-slate-200 bg-white p-2 text-xs">{previewText(result.content)}</div>
         {exceedsImageLimit && <p className="text-xs text-amber-800">درج تصویرهای این فایل همراه تصویرهای فعلی از سقف سه تصویر بیشتر می‌شود؛ ابتدا تصویرها را کم کنید یا در صورت تمایل جایگزینی کل متن را انتخاب کنید.</p>}
+        {bookmarkConflict && <p className="text-xs text-amber-800">نام یک نشانهٔ ورودی با متن فعلی تکراری است؛ برای درج، ابتدا نشانهٔ موجود را حذف کنید. جایگزینی کل متن همچنان ممکن است.</p>}
         {referenceBlock && <p className="text-xs text-amber-800">برای جلوگیری از باقی‌ماندن ارجاع نامهٔ جداشده، جایگزینی کل متن تا حذف یا جداکردن ارجاع‌های نامه غیرفعال است؛ درج در محل مجاز همچنان ممکن است.</p>}
-        <div className="flex flex-wrap gap-2"><button type="button" className={button} disabled={busy || !editor.isEditable || exceedsImageLimit || !canInsertDemoWord(editor.state)} onMouseDown={event => event.preventDefault()} onClick={() => apply('insert', editor.state.doc)}>درج محتوای Word در محل انتخاب</button><button type="button" className={button} disabled={busy || !editor.isEditable || referenceBlock} onMouseDown={event => event.preventDefault()} onClick={() => setConfirmDoc(editor.state.doc)}>جایگزینی کل متن با Word</button></div>
+        <div className="flex flex-wrap gap-2"><button type="button" className={button} disabled={busy || !editor.isEditable || exceedsImageLimit || bookmarkConflict || !canInsertDemoWord(editor.state)} onMouseDown={event => event.preventDefault()} onClick={() => apply('insert', editor.state.doc)}>درج محتوای Word در محل انتخاب</button><button type="button" className={button} disabled={busy || !editor.isEditable || referenceBlock} onMouseDown={event => event.preventDefault()} onClick={() => setConfirmDoc(editor.state.doc)}>جایگزینی کل متن با Word</button></div>
         {confirmDoc && <div role="group" aria-label="تأیید جایگزینی متن نامه" className="space-y-2 rounded border border-amber-300 bg-amber-50 p-2"><p className="text-xs leading-6 text-amber-900">کل متن فعلی نامه، شامل جدول، تصویر و نشانه‌ها، جایگزین می‌شود. گیرندگان انتخاب‌شده تغییر نمی‌کنند، اما نام‌های نوشته‌شده در متن ممکن است حذف شوند؛ تطابق آنها را بازبینی کنید. این تغییر با بازگردانی قابل لغو است. ادامه می‌دهید؟</p><div className="flex flex-wrap gap-2"><button type="button" className={button} onMouseDown={event => event.preventDefault()} onClick={() => apply('replace', confirmDoc)}>تأیید جایگزینی متن</button><button type="button" className={button} onClick={() => setConfirmDoc(null)}>انصراف از جایگزینی</button></div></div>}
       </>}
       <p role="status" className="text-xs leading-6 text-slate-700">{message}</p>
