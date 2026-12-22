@@ -37,6 +37,17 @@ async function main() {
   const fmtDoc = schema.nodeFromJSON({ type: 'doc', content: fmtBlocks }), fmtBlob = await makeDemoWordBlob(fmtDoc);
   const fmtRoundtrip = importDemoWord(new Uint8Array(await fmtBlob.blob.arrayBuffer()));
   assert.deepEqual(fmtRoundtrip.content.map(node => [node.attrs?.demoDirection, node.attrs?.textAlign]), fmtBlocks.map(node => [node.attrs.demoDirection, node.attrs.textAlign]));
+  const spaced = (spacing: string) => `<w:p><w:pPr><w:spacing ${spacing}/></w:pPr><w:r><w:t>فاصله</w:t></w:r></w:p>`;
+  const spaceImport = importDemoWord(zip(wrap(spaced('w:before="120" w:after="0" w:line="276" w:lineRule="auto"') + spaced('w:before="120" w:beforeAutospacing="1" w:after="60" w:afterLines="100" w:line="240" w:lineRule="exact"') + spaced('w:before="121" w:after="-1" w:line="300"') + spaced('w:before="360" w:after="240" w:line="480"') + spaced('w:before="60" w:beforeAutospacing="false" w:line="240"'))));
+  assert.deepEqual(spaceImport.content[0].attrs, { demoSpaceBefore: '8px', demoSpaceAfter: '0px', demoLineHeight: '1.15' });
+  assert.equal(spaceImport.content[1].attrs, undefined); assert.equal(spaceImport.content[2].attrs, undefined);
+  assert.deepEqual(spaceImport.content[3].attrs, { demoSpaceBefore: '24px', demoSpaceAfter: '16px', demoLineHeight: '2' });
+  assert.deepEqual(spaceImport.content[4].attrs, { demoSpaceBefore: '4px', demoLineHeight: '1' });
+  assert.ok(spaceImport.warnings.some(w => w.includes('فاصله بعضی بندها پشتیبانی‌نشده'))); assert.ok(spaceImport.warnings.some(w => w.includes('فاصله بند و خطوط در ورود Word تقریبی')));
+  const spaceBlocks = ['0px', '4px', '8px', '12px', '16px', '24px'].map((value, index) => ({ type: 'paragraph', attrs: { demoSpaceBefore: value, demoSpaceAfter: value, demoLineHeight: ['1', '1.15', '1.5', '2'][index % 4] }, content: [{ type: 'text', text: 'فاصله' }] }));
+  const spaceBlob = await makeDemoWordBlob(schema.nodeFromJSON({ type: 'doc', content: spaceBlocks }));
+  const spaceRoundtrip = importDemoWord(new Uint8Array(await spaceBlob.blob.arrayBuffer()));
+  assert.deepEqual(spaceRoundtrip.content.map(node => [node.attrs?.demoSpaceBefore, node.attrs?.demoSpaceAfter, node.attrs?.demoLineHeight]), spaceBlocks.map(node => [node.attrs.demoSpaceBefore, node.attrs.demoSpaceAfter, node.attrs.demoLineHeight]));
   const listDoc = schema.nodeFromJSON({ type: 'doc', content: [
     { type: 'orderedList', attrs: { start: 4, demoListStyle: 'decimal' }, content: [{ type: 'listItem', content: [{ type: 'paragraph', attrs: { demoDirection: 'ltr', textAlign: 'left' }, content: [{ type: 'text', text: 'چهارم' }] }] }, { type: 'listItem', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'پنجم' }] }] }] },
     { type: 'bulletList', attrs: { demoListStyle: 'circle' }, content: [{ type: 'listItem', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'گلوله' }] }] }] },

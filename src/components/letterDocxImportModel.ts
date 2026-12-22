@@ -90,7 +90,7 @@ export function importDemoWord(bytes: Uint8Array): { content: JSONContent[]; war
   const body = doc.documentElement.namespaceURI === W && doc.documentElement.localName === 'document' ? children(doc.documentElement, 'body')[0] : undefined;
   if (!validType || !body) throw new Error('document');
   let blocks = 0, chars = 0;
-  const warnings = new Set<string>(['ورود Word محدود است: فقط متن، بند، عنوان‌های استاندارد ۱ تا ۳، جدول ساده، تصویر داخلی ساده، تراز و جهت صریح پشتیبانی‌شده و قالب ضخیم، مورب، زیرخط و خط‌خورده منتقل می‌شوند. فهرست‌های صریح و سادهٔ تک‌سطحی در بدنه، با عدد یا حروف لاتین و نشانه‌های پشتیبانی‌شده منتقل می‌شوند؛ فهرست‌های چندسطحی، داخل جدول یا وابسته به سبک بند ممکن است به بند عادی تبدیل شوند و شماره یا نشانهٔ آنها حذف شود. ظاهر و تورفتگی فهرست‌ها ممکن است تفاوت کند. متن پنهان و حذف‌شده، تصاویر پیچیده یا بیرونی، پیوند، یادداشت، میدان، سربرگ و پانوشت، صفحه‌بندی، جهت و تراز وابسته به سبک یا پشتیبانی‌نشده، فاصله، رنگ، قلم، سرستون و ظاهر جدول و ساختارهای پیچیده ممکن است حذف یا تغییر کنند. فایل اصلی را نگه دارید و نتیجه را بررسی کنید.']);
+  const warnings = new Set<string>(['ورود Word محدود است: فقط متن، بند، عنوان‌های استاندارد ۱ تا ۳، جدول ساده، تصویر داخلی ساده، تراز، جهت و فاصله‌گذاری صریح پشتیبانی‌شده و قالب ضخیم، مورب، زیرخط و خط‌خورده منتقل می‌شوند. فهرست‌های صریح و سادهٔ تک‌سطحی در بدنه، با عدد یا حروف لاتین و نشانه‌های پشتیبانی‌شده منتقل می‌شوند؛ فهرست‌های چندسطحی، داخل جدول یا وابسته به سبک بند ممکن است به بند عادی تبدیل شوند و شماره یا نشانهٔ آنها حذف شود. ظاهر و تورفتگی فهرست‌ها ممکن است تفاوت کند. متن پنهان و حذف‌شده، تصاویر پیچیده یا بیرونی، پیوند، یادداشت، میدان، سربرگ و پانوشت، صفحه‌بندی، جهت و تراز وابسته به سبک یا پشتیبانی‌نشده، فاصله‌های وابسته به سبک یا پشتیبانی‌نشده، رنگ، قلم، سرستون و ظاهر جدول و ساختارهای پیچیده ممکن است حذف یا تغییر کنند. فایل اصلی را نگه دارید و نتیجه را بررسی کنید.']);
   let numbering = new Map<string, { kind: 'bulletList' | 'orderedList'; style: string; start: number }>();
   let relationships: Document | null = null;
   try { if (parts['word/_rels/document.xml.rels']) relationships = xml(parts['word/_rels/document.xml.rels']); }
@@ -135,6 +135,8 @@ export function importDemoWord(bytes: Uint8Array): { content: JSONContent[]; war
     const match = /^Heading([123])$/i.exec(styleName ?? '');
     const formatting = docxParagraphFormatting(properties);
     if (formatting.incomplete) warnings.add('جهت یا تراز بعضی بندها مبهم یا پشتیبانی‌نشده است؛ مقدار ویرایشگر ممکن است با Word تفاوت کند.');
+    if (formatting.spacingIncomplete) warnings.add('فاصله بعضی بندها پشتیبانی‌نشده یا مبهم است و ممکن است با Word تفاوت کند.');
+    if (formatting.attrs.demoSpaceBefore || formatting.attrs.demoSpaceAfter || formatting.attrs.demoLineHeight) warnings.add('فاصله بند و خطوط در ورود Word تقریبی است و ممکن است متفاوت نمایش داده شود.');
     const content: JSONContent[] = [];
     const visit = (parent: Element) => {
       for (const child of children(parent)) {
