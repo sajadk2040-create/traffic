@@ -85,3 +85,21 @@ test('a PNG with corrupted image data is skipped and does not modify content', a
   await dialog.getByRole('tab', { name: 'ابزارها و فایل' }).click(); await dialog.getByText('ورود فایل Word آزمایشی', { exact: true }).click(); await dialog.getByLabel('انتخاب فایل Word').setInputFiles(imageDocx(damaged));
   await expect(dialog.getByText(/برخی تصاویر Word منتقل نشدند/)).toBeVisible(); expect(await editor.innerText()).toBe(original); await expect(dialog.getByLabel('پیش‌نمایش متن Word')).not.toContainText('شرح واردشده');
 });
+
+test('explicit paragraph alignment and direction survive Word import', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name === 'mobile-rtl', 'Desktop keyboard coverage.'); test.setTimeout(100_000);
+  const p = (text, props) => `<w:p><w:pPr>${props}</w:pPr><w:r><w:t>${text}</w:t></w:r></w:p>`;
+  const contents = `<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${p('راست در سند راست‌به‌چپ', '<w:bidi/><w:jc w:val="left"/>')}${p('چپ در سند چپ‌به‌راست', '<w:bidi w:val="0"/><w:jc w:val="left"/>')}${p('وسط بدون جهت صریح', '<w:jc w:val="center"/>')}${p('تراز مبهم', '<w:jc w:val="right"/>')}<w:tbl><w:tr><w:tc>${p('بند جدول', '<w:bidi w:val="0"/><w:jc w:val="right"/>')}</w:tc></w:tr></w:tbl></w:body></w:document>`;
+  const formattedFile = { name: 'alignment.docx', mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', buffer: Buffer.from(zipSync({ '[Content_Types].xml': strToU8(types), 'word/document.xml': strToU8(contents) })) };
+  await page.goto('/'); await page.getByRole('button', { name: 'فرایندهای نمونه', exact: true }).click(); await page.getByText('نمونه کارتابل مشترک نامه و فرایند').click();
+  await page.locator('tbody tr').filter({ hasText: 'پیش‌نویس فرضی درخواست' }).first().dblclick(); const dialog = page.getByRole('dialog', { name: 'پیش‌نویس فرضی درخواست' });
+  await dialog.getByRole('button', { name: 'ویرایش پیش‌نویس فرضی' }).click(); const editor = dialog.locator('.letter-rich-content[contenteditable=true]'); await expect(editor).toBeVisible();
+  await dialog.getByRole('tab', { name: 'ابزارها و فایل' }).click(); await dialog.getByText('ورود فایل Word آزمایشی', { exact: true }).click(); await dialog.getByLabel('انتخاب فایل Word').setInputFiles(formattedFile);
+  await expect(dialog.getByText(/جهت یا تراز بعضی بندها مبهم/)).toBeVisible(); await dialog.getByRole('button', { name: 'جایگزینی کل متن با Word' }).click(); await dialog.getByRole('button', { name: 'تأیید جایگزینی متن' }).click();
+  const rtl = editor.locator('p').filter({ hasText: 'راست در سند راست‌به‌چپ' }); await expect(rtl).toHaveAttribute('dir', 'rtl'); await expect(rtl).toHaveCSS('text-align', 'right');
+  const ltr = editor.locator('p').filter({ hasText: 'چپ در سند چپ‌به‌راست' }); await expect(ltr).toHaveAttribute('dir', 'ltr'); await expect(ltr).toHaveCSS('text-align', 'left');
+  await expect(editor.locator('p').filter({ hasText: 'وسط بدون جهت صریح' })).toHaveCSS('text-align', 'center');
+  const table = editor.locator('table p').filter({ hasText: 'بند جدول' }); await expect(table).toHaveAttribute('dir', 'ltr'); await expect(table).toHaveCSS('text-align', 'right');
+  await page.keyboard.press('Control+z'); await expect(editor).not.toContainText('تراز مبهم'); await page.keyboard.press('Control+Shift+z'); await expect(editor).toContainText('تراز مبهم');
+  await dialog.getByRole('button', { name: 'ثبت تغییر محلی' }).click(); await dialog.getByRole('button', { name: 'ویرایش پیش‌نویس فرضی' }).click(); await expect(editor.locator('p').filter({ hasText: 'چپ در سند چپ‌به‌راست' })).toHaveAttribute('dir', 'ltr');
+});

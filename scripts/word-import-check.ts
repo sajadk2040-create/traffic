@@ -25,14 +25,27 @@ async function main() {
   const wordDoc = schema.nodeFromJSON({ type: 'doc', content: parsed.content });
   const exported = await makeDemoWordBlob(wordDoc), roundtrip = importDemoWord(new Uint8Array(await exported.blob.arrayBuffer()));
   assert.equal(roundtrip.content[0].type, 'heading'); assert.equal(roundtrip.content[2].type, 'table');
+  const formattedParagraph = (direction: string | null, alignment: string | null) => `<w:p><w:pPr>${direction === null ? '' : `<w:bidi${direction === 'bare' ? '' : ` w:val="${direction}"`}/>`}${alignment === null ? '' : `<w:jc w:val="${alignment}"/>`}</w:pPr><w:r><w:t>نمونه</w:t></w:r></w:p>`;
+  const aligned = importDemoWord(zip(wrap(formattedParagraph('bare', 'left') + formattedParagraph('0', 'left') + formattedParagraph('true', 'end') + formattedParagraph('false', 'end') + formattedParagraph(null, 'center') + formattedParagraph('true', 'both') + formattedParagraph(null, 'left') + formattedParagraph('maybe', 'right') + formattedParagraph('true', 'distribute'))));
+  assert.deepEqual(aligned.content.map(item => [item.attrs?.demoDirection ?? null, item.attrs?.textAlign ?? null]), [
+    ['rtl', 'right'], ['ltr', 'left'], ['rtl', 'left'], ['ltr', 'right'], [null, 'center'], ['rtl', 'justify'], [null, null], [null, null], ['rtl', null]
+  ]);
+  assert.ok(aligned.warnings.some(w => w.includes('جهت یا تراز بعضی بندها مبهم')));
+  const duplicateProps = importDemoWord(zip(wrap('<w:p><w:pPr><w:bidi/></w:pPr><w:pPr><w:jc w:val="left"/></w:pPr><w:r><w:t>دوگانه</w:t></w:r></w:p>')));
+  assert.equal(duplicateProps.content[0].attrs?.demoDirection, undefined); assert.ok(duplicateProps.warnings.some(w => w.includes('جهت یا تراز بعضی بندها مبهم')));
+  const fmtBlocks = ['ltr', 'rtl'].flatMap(direction => ['left', 'right', 'center', 'justify'].map(textAlign => ({ type: 'paragraph', attrs: { demoDirection: direction, textAlign }, content: [{ type: 'text', text: `${direction} ${textAlign}` }] })));
+  const fmtDoc = schema.nodeFromJSON({ type: 'doc', content: fmtBlocks }), fmtBlob = await makeDemoWordBlob(fmtDoc);
+  const fmtRoundtrip = importDemoWord(new Uint8Array(await fmtBlob.blob.arrayBuffer()));
+  assert.deepEqual(fmtRoundtrip.content.map(node => [node.attrs?.demoDirection, node.attrs?.textAlign]), fmtBlocks.map(node => [node.attrs.demoDirection, node.attrs.textAlign]));
   const listDoc = schema.nodeFromJSON({ type: 'doc', content: [
-    { type: 'orderedList', attrs: { start: 4, demoListStyle: 'decimal' }, content: [{ type: 'listItem', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'چهارم' }] }] }, { type: 'listItem', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'پنجم' }] }] }] },
+    { type: 'orderedList', attrs: { start: 4, demoListStyle: 'decimal' }, content: [{ type: 'listItem', content: [{ type: 'paragraph', attrs: { demoDirection: 'ltr', textAlign: 'left' }, content: [{ type: 'text', text: 'چهارم' }] }] }, { type: 'listItem', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'پنجم' }] }] }] },
     { type: 'bulletList', attrs: { demoListStyle: 'circle' }, content: [{ type: 'listItem', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'گلوله' }] }] }] },
     { type: 'orderedList', attrs: { start: 2, demoListStyle: 'lower-alpha' }, content: [{ type: 'listItem', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'حروف' }] }] }] }
   ] });
   const listBlob = await makeDemoWordBlob(listDoc), listRoundtrip = importDemoWord(new Uint8Array(await listBlob.blob.arrayBuffer()));
   assert.deepEqual(listRoundtrip.content.map(item => item.type), ['orderedList', 'bulletList', 'orderedList']);
   assert.equal(listRoundtrip.content[0].attrs?.start, 4); assert.equal(listRoundtrip.content[0].content?.length, 2);
+  assert.equal(listRoundtrip.content[0].content?.[0].content?.[0].attrs?.demoDirection, 'ltr'); assert.equal(listRoundtrip.content[0].content?.[0].content?.[0].attrs?.textAlign, 'left');
   assert.equal(listRoundtrip.content[1].attrs?.demoListStyle, 'circle'); assert.equal(listRoundtrip.content[2].attrs?.demoListStyle, 'lower-alpha'); assert.equal(listRoundtrip.content[2].attrs?.start, 2);
   schema.nodeFromJSON({ type: 'doc', content: listRoundtrip.content }).check();
   const rel = '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="n" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/numbering" Target="numbering.xml"/></Relationships>';

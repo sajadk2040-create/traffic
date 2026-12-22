@@ -4,6 +4,7 @@ import { parseDemoDocxNumbering } from './letterDocxNumbering';
 import { createDocxImageReader, docxMediaNameAllowed } from './letterDocxImages';
 import { DEMO_IMAGE_MAX_BYTES, DEMO_IMAGE_MAX_COUNT } from '../sim/letterImageDemo';
 import { crc32 } from '../utils/crc32';
+import { docxParagraphFormatting } from './letterDocxParagraph';
 
 export const DEMO_DOCX_MAX_BYTES = 2 * 1024 * 1024;
 const XML_MAX = 4 * 1024 * 1024, MAX_BLOCKS = 2000, MAX_CHARS = 200_000;
@@ -89,7 +90,7 @@ export function importDemoWord(bytes: Uint8Array): { content: JSONContent[]; war
   const body = doc.documentElement.namespaceURI === W && doc.documentElement.localName === 'document' ? children(doc.documentElement, 'body')[0] : undefined;
   if (!validType || !body) throw new Error('document');
   let blocks = 0, chars = 0;
-  const warnings = new Set<string>(['ورود Word محدود است: فقط متن، بند، عنوان‌های استاندارد ۱ تا ۳، جدول ساده، تصویر داخلی ساده و قالب ضخیم، مورب، زیرخط و خط‌خورده منتقل می‌شوند. فهرست‌های صریح و سادهٔ تک‌سطحی در بدنه، با عدد یا حروف لاتین و نشانه‌های پشتیبانی‌شده منتقل می‌شوند؛ فهرست‌های چندسطحی، داخل جدول یا وابسته به سبک بند ممکن است به بند عادی تبدیل شوند و شماره یا نشانهٔ آنها حذف شود. ظاهر و تورفتگی فهرست‌ها ممکن است تفاوت کند. متن پنهان و حذف‌شده، تصاویر پیچیده یا بیرونی، پیوند، یادداشت، میدان، سربرگ و پانوشت، صفحه‌بندی، جهت، فاصله، رنگ، قلم، سرستون و ظاهر جدول و ساختارهای پیچیده ممکن است حذف یا تغییر کنند. فایل اصلی را نگه دارید و نتیجه را بررسی کنید.']);
+  const warnings = new Set<string>(['ورود Word محدود است: فقط متن، بند، عنوان‌های استاندارد ۱ تا ۳، جدول ساده، تصویر داخلی ساده، تراز و جهت صریح پشتیبانی‌شده و قالب ضخیم، مورب، زیرخط و خط‌خورده منتقل می‌شوند. فهرست‌های صریح و سادهٔ تک‌سطحی در بدنه، با عدد یا حروف لاتین و نشانه‌های پشتیبانی‌شده منتقل می‌شوند؛ فهرست‌های چندسطحی، داخل جدول یا وابسته به سبک بند ممکن است به بند عادی تبدیل شوند و شماره یا نشانهٔ آنها حذف شود. ظاهر و تورفتگی فهرست‌ها ممکن است تفاوت کند. متن پنهان و حذف‌شده، تصاویر پیچیده یا بیرونی، پیوند، یادداشت، میدان، سربرگ و پانوشت، صفحه‌بندی، جهت و تراز وابسته به سبک یا پشتیبانی‌نشده، فاصله، رنگ، قلم، سرستون و ظاهر جدول و ساختارهای پیچیده ممکن است حذف یا تغییر کنند. فایل اصلی را نگه دارید و نتیجه را بررسی کنید.']);
   let numbering = new Map<string, { kind: 'bulletList' | 'orderedList'; style: string; start: number }>();
   let relationships: Document | null = null;
   try { if (parts['word/_rels/document.xml.rels']) relationships = xml(parts['word/_rels/document.xml.rels']); }
@@ -130,8 +131,10 @@ export function importDemoWord(bytes: Uint8Array): { content: JSONContent[]; war
   };
   const paragraph = (element: Element): JSONContent => {
     countBlock();
-    const pPr = children(element, 'pPr')[0], style = pPr && children(pPr, 'pStyle')[0], styleName = style ? attr(style, 'val') : '';
+    const properties = children(element, 'pPr'), pPr = properties[0], style = pPr && children(pPr, 'pStyle')[0], styleName = style ? attr(style, 'val') : '';
     const match = /^Heading([123])$/i.exec(styleName ?? '');
+    const formatting = docxParagraphFormatting(properties);
+    if (formatting.incomplete) warnings.add('جهت یا تراز بعضی بندها مبهم یا پشتیبانی‌نشده است؛ مقدار ویرایشگر ممکن است با Word تفاوت کند.');
     const content: JSONContent[] = [];
     const visit = (parent: Element) => {
       for (const child of children(parent)) {
@@ -153,7 +156,8 @@ export function importDemoWord(bytes: Uint8Array): { content: JSONContent[]; war
       }
     };
     visit(element);
-    return { type: match ? 'heading' : 'paragraph', ...(match ? { attrs: { level: Number(match[1]) } } : {}), ...(content.length ? { content } : {}) };
+    const attrs = { ...formatting.attrs, ...(match ? { level: Number(match[1]) } : {}) };
+    return { type: match ? 'heading' : 'paragraph', ...(Object.keys(attrs).length ? { attrs } : {}), ...(content.length ? { content } : {}) };
   };
   const wordParagraph = (element: Element, allowImage: boolean): JSONContent => {
     const hasImage = ['drawing', 'pict', 'object'].some(name => element.getElementsByTagNameNS(W, name).length > 0);
