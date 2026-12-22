@@ -179,6 +179,13 @@ async function main() {
   const colorTableBlob = await makeDemoWordBlob(colorTable), colorTableBack = importDemoWord(new Uint8Array(await colorTableBlob.blob.arrayBuffer()));
   assert.deepEqual(colorTableBack.content[0].content?.[0].content?.map(n => n.attrs?.demoCellBackground), Object.keys(DEMO_CELL_BACKGROUNDS));
   schema.nodeFromJSON({ type: 'doc', content: colorTableBack.content }).check();
+  const cellAligned = importDemoWord(cellTable(['top', 'center', 'bottom', 'both', 'bad'].map(value => cell(`<w:vAlign w:val="${value}"/>`)).join('') + cell('<w:vAlign w:val="top"/><w:vAlign w:val="bottom"/>')));
+  assert.deepEqual(cellAligned.content[0].content?.[0].content?.map(n => n.attrs?.demoCellVerticalAlign ?? null), ['top', 'middle', 'bottom', null, null, null]);
+  assert.ok(cellAligned.warnings.some(w => w.includes('تراز عمودی بعضی خانه‌های Word')));
+  const verticalTable = schema.nodeFromJSON({ type: 'doc', content: [{ type: 'table', content: [{ type: 'tableRow', content: ['top', 'middle', 'bottom'].map(align => ({ type: 'tableCell', attrs: { demoCellVerticalAlign: align, demoCellBackground: 'sky' }, content: [{ type: 'paragraph', content: [{ type: 'text', text: 'خانه' }] }] })) }] }] });
+  const verticalBlob = await makeDemoWordBlob(verticalTable), verticalBack = importDemoWord(new Uint8Array(await verticalBlob.blob.arrayBuffer()));
+  assert.deepEqual(verticalBack.content[0].content?.[0].content?.map(n => [n.attrs?.demoCellVerticalAlign, n.attrs?.demoCellBackground]), [['top', 'sky'], ['middle', 'sky'], ['bottom', 'sky']]);
+  schema.nodeFromJSON({ type: 'doc', content: verticalBack.content }).check();
   const listDoc = schema.nodeFromJSON({ type: 'doc', content: [
     { type: 'orderedList', attrs: { start: 4, demoListStyle: 'decimal' }, content: [{ type: 'listItem', content: [{ type: 'paragraph', attrs: { demoDirection: 'ltr', textAlign: 'left' }, content: [{ type: 'text', text: 'چهارم' }] }] }, { type: 'listItem', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'پنجم' }] }] }] },
     { type: 'bulletList', attrs: { demoListStyle: 'circle' }, content: [{ type: 'listItem', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'گلوله' }] }] }] },
