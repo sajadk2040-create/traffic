@@ -93,7 +93,7 @@ export function importDemoWord(bytes: Uint8Array): { content: JSONContent[]; war
   const body = doc.documentElement.namespaceURI === W && doc.documentElement.localName === 'document' ? children(doc.documentElement, 'body')[0] : undefined;
   if (!validType || !body) throw new Error('document');
   let blocks = 0, chars = 0, pageBreakCount = 0, ruleCount = 0, bookmarkCount = 0;
-  const warnings = new Set<string>(['ورود Word محدود است: فقط متن، بند، عنوان‌های استاندارد ۱ تا ۳، جدول ساده با عرض‌های ثابت محدود و رنگ و تراز عمودی صریح پشتیبانی‌شدهٔ خانه، تصویر داخلی ساده، نشانه نقطه‌ای و پیوند داخلی سادهٔ محدود، خط افقی محدود، شکست صفحه مستقل و شروع صریح بند ساده از صفحه بعد، تراز، جهت و فاصله‌گذاری، رنگ، اندازه و نام قلم صریح پشتیبانی‌شده و قالب ضخیم، مورب، زیرخط، خط‌خورده و بالانویس یا پایین‌نویس و برجسته‌سازی صریح پشتیبانی‌شده منتقل می‌شوند. فهرست‌های صریح و سادهٔ تک‌سطحی در بدنه، با عدد یا حروف لاتین و نشانه‌های پشتیبانی‌شده منتقل می‌شوند؛ فهرست‌های چندسطحی، داخل جدول یا وابسته به سبک بند ممکن است به بند عادی تبدیل شوند و شماره یا نشانهٔ آنها حذف شود. ظاهر و تورفتگی فهرست‌ها ممکن است تفاوت کند. متن پنهان و حذف‌شده، تصاویر پیچیده یا بیرونی، پیوندهای خارجی و پیچیده، یادداشت، میدان، سربرگ و پانوشت، صفحه‌بندی، جهت و تراز وابسته به سبک یا پشتیبانی‌نشده، فاصله‌ها، رنگ‌ها و اندازه‌ها، نام قلم، سایه و برجسته‌سازی وابسته به سبک یا پشتیبانی‌نشده، سرستون و سایر ویژگی‌های ظاهر جدول و ساختارهای پیچیده ممکن است حذف یا تغییر کنند. فایل اصلی را نگه دارید و نتیجه را بررسی کنید.']);
+  const warnings = new Set<string>(['ورود Word محدود است: فقط متن، بند، عنوان‌های استاندارد ۱ تا ۳، جدول ساده با عرض ستون و حداقل ارتفاع ردیف ثابت محدود و رنگ و تراز عمودی صریح پشتیبانی‌شدهٔ خانه، تصویر داخلی ساده، نشانه نقطه‌ای و پیوند داخلی سادهٔ محدود، خط افقی محدود، شکست صفحه مستقل و شروع صریح بند ساده از صفحه بعد، تراز، جهت و فاصله‌گذاری، رنگ، اندازه و نام قلم صریح پشتیبانی‌شده و قالب ضخیم، مورب، زیرخط، خط‌خورده و بالانویس یا پایین‌نویس و برجسته‌سازی صریح پشتیبانی‌شده منتقل می‌شوند. فهرست‌های صریح و سادهٔ تک‌سطحی در بدنه، با عدد یا حروف لاتین و نشانه‌های پشتیبانی‌شده منتقل می‌شوند؛ فهرست‌های چندسطحی، داخل جدول یا وابسته به سبک بند ممکن است به بند عادی تبدیل شوند و شماره یا نشانهٔ آنها حذف شود. ظاهر و تورفتگی فهرست‌ها ممکن است تفاوت کند. متن پنهان و حذف‌شده، تصاویر پیچیده یا بیرونی، پیوندهای خارجی و پیچیده، یادداشت، میدان، سربرگ و پانوشت، صفحه‌بندی، جهت و تراز وابسته به سبک یا پشتیبانی‌نشده، فاصله‌ها، رنگ‌ها و اندازه‌ها، نام قلم، سایه و برجسته‌سازی وابسته به سبک یا پشتیبانی‌نشده، سرستون و سایر ویژگی‌های ظاهر جدول و ساختارهای پیچیده ممکن است حذف یا تغییر کنند. فایل اصلی را نگه دارید و نتیجه را بررسی کنید.']);
   // External relationships are never followed; internal links resolve only against imported bookmarks.
   if (body.getElementsByTagNameNS(W, 'hyperlink').length) warnings.add('فقط پیوند داخلی ساده به نشانهٔ نقطه‌ای واردشده منتقل می‌شود؛ پیوندهای خارجی، پیچیده یا بی‌مقصد به متن تبدیل می‌شوند و هیچ مقصد بیرونی باز یا دریافت نمی‌شود.');
   const starts = Array.from(body.getElementsByTagNameNS(W, 'bookmarkStart')), ends = Array.from(body.getElementsByTagNameNS(W, 'bookmarkEnd'));
@@ -331,6 +331,17 @@ export function importDemoWord(bytes: Uint8Array): { content: JSONContent[]; war
     warnings.add('عرض ثابت ستون‌ها از Word به پیکسل تبدیل شد؛ اندازه و صفحه‌بندی در برنامه‌های مختلف ممکن است متفاوت باشد.');
     return twips.map(n => n / 15);
   };
+  const minimumRowHeight = (row: Element): number | null => {
+    const properties = children(row, 'trPr'), heights = properties.flatMap(p => children(p, 'trHeight'));
+    if (!heights.length) return null;
+    const element = heights[0], raw = attr(element, 'val'), rule = attr(element, 'hRule');
+    const value = raw !== null && /^\d{1,6}$/.test(raw) ? Number(raw) : NaN;
+    const simple = properties.length === 1 && heights.length === 1 && !element.children.length && Array.from(element.attributes).every(a => a.namespaceURI === W && ['val', 'hRule'].includes(a.localName));
+    if (simple && rule === 'atLeast' && Number.isInteger(value) && value % 15 === 0 && value >= 360 && value <= 15000) {
+      warnings.add('حداقل ارتفاع ردیف Word به پیکسل تبدیل شد؛ ارتفاع واقعی ممکن است با محتوا یا صفحه‌بندی تغییر کند.'); return value / 15;
+    }
+    warnings.add('ارتفاع بعضی ردیف‌های Word دقیق، خودکار، نامعتبر یا خارج از محدوده است و حفظ نمی‌شود.'); return null;
+  };
   const output: JSONContent[] = [];
   const fallbackTable = (table: Element) => {
     warnings.add('جدول پیچیده به بندهای متنی تبدیل شد؛ ساختار و ادغام خانه‌ها حفظ نمی‌شود.');
@@ -383,13 +394,15 @@ export function importDemoWord(bytes: Uint8Array): { content: JSONContent[]; war
       if (!simple) { fallbackTable(block); continue; }
       const widths = fixedColumnWidths(block, cells);
       countBlock();
-      output.push({ type: 'table', content: cells.map(row => ({ type: 'tableRow', content: row.map((cell, index) => {
+      output.push({ type: 'table', content: cells.map((row, rowIndex) => {
+        const height = minimumRowHeight(rows[rowIndex]);
+        return { type: 'tableRow', ...(height !== null ? { attrs: { demoRowHeight: height } } : {}), content: row.map((cell, index) => {
         const content = children(cell, 'p').map(p => wordParagraph(p, true));
         if (['image', 'horizontalRule'].includes(content[content.length - 1]?.type ?? '')) { countBlock(); content.push({ type: 'paragraph' }); }
         const background = cellBackground(cell), vertical = cellVerticalAlign(cell);
         const attrs = { ...(background ? { demoCellBackground: background } : {}), ...(vertical ? { demoCellVerticalAlign: vertical } : {}), ...(widths ? { colwidth: [widths[index]] } : {}) };
         return { type: 'tableCell', ...(Object.keys(attrs).length ? { attrs } : {}), content };
-      }) })) });
+      }) }; }) });
     }
   }
   // Link candidates use temporary Word names. Remove links to targets not actually retained

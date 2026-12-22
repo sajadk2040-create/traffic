@@ -195,6 +195,13 @@ async function main() {
   for (const changed of [widthXml.replace('w:w="1800"', 'w:w="1801"'), widthXml.replace('w:type="fixed"', 'w:type="autofit"'), widthXml.replace('w:w="4500"', 'w:w="999"'), widthXml.replace('w:w="1800"', 'w:w="300"')]) {
     const result = changedWidth(changed); assert.ok(result.warnings.some(w => w.includes('عرض بعضی ستون‌های Word'))); assert.ok(result.content[0].content?.[0].content?.every(c => !c.attrs?.colwidth));
   }
+  const heightRow = (height: string) => `<w:tr><w:trPr>${height}</w:trPr>${cell('')}</w:tr>`;
+  const heightInput = importDemoWord(zip(wrap(`<w:tbl>${heightRow('<w:trHeight w:val="360" w:hRule="atLeast"/>')}${heightRow('<w:trHeight w:val="1200" w:hRule="atLeast"/>')}${heightRow('<w:trHeight w:val="15000" w:hRule="atLeast"/>')}${heightRow('<w:trHeight w:val="1200" w:hRule="exact"/>')}${heightRow('<w:trHeight w:val="1201" w:hRule="atLeast"/>')}${heightRow('<w:trHeight w:val="300" w:hRule="atLeast"/>')}${heightRow('<w:trHeight w:val="1200" w:hRule="atLeast"/><w:trHeight w:val="1200" w:hRule="atLeast"/>')}</w:tbl>`)));
+  assert.deepEqual(heightInput.content[0].content?.map(row => row.attrs?.demoRowHeight ?? null), [24, 80, 1000, null, null, null, null]);
+  assert.ok(heightInput.warnings.some(w => w.includes('ارتفاع بعضی ردیف‌های Word'))); assert.ok(heightInput.warnings.some(w => w.includes('حداقل ارتفاع ردیف Word')));
+  const heightDoc = schema.nodeFromJSON({ type: 'doc', content: [{ type: 'table', content: [24, 80, 1000].map(height => ({ type: 'tableRow', attrs: { demoRowHeight: height }, content: [{ type: 'tableCell', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'متن' }] }] }] })) }] });
+  const heightBlob = await makeDemoWordBlob(heightDoc), heightBack = importDemoWord(new Uint8Array(await heightBlob.blob.arrayBuffer()));
+  assert.deepEqual(heightBack.content[0].content?.map(row => row.attrs?.demoRowHeight), [24, 80, 1000]); schema.nodeFromJSON({ type: 'doc', content: heightBack.content }).check();
   const listDoc = schema.nodeFromJSON({ type: 'doc', content: [
     { type: 'orderedList', attrs: { start: 4, demoListStyle: 'decimal' }, content: [{ type: 'listItem', content: [{ type: 'paragraph', attrs: { demoDirection: 'ltr', textAlign: 'left' }, content: [{ type: 'text', text: 'چهارم' }] }] }, { type: 'listItem', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'پنجم' }] }] }] },
     { type: 'bulletList', attrs: { demoListStyle: 'circle' }, content: [{ type: 'listItem', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'گلوله' }] }] }] },
