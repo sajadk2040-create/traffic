@@ -1,4 +1,4 @@
-import { DEMO_CELL_BACKGROUNDS } from './letterCellPalette';
+import { DEMO_CELL_BACKGROUNDS, DEMO_CELL_BORDER_COLORS } from './letterCellPalette';
 import { validDemoBookmarkName } from './letterBookmark';
 import { isDemoPastelHighlight, wordHighlightToCss } from './letterWordHighlight';
 import type { JSONContent } from '@tiptap/core';
@@ -93,7 +93,7 @@ export function importDemoWord(bytes: Uint8Array): { content: JSONContent[]; war
   const body = doc.documentElement.namespaceURI === W && doc.documentElement.localName === 'document' ? children(doc.documentElement, 'body')[0] : undefined;
   if (!validType || !body) throw new Error('document');
   let blocks = 0, chars = 0, pageBreakCount = 0, ruleCount = 0, bookmarkCount = 0;
-  const warnings = new Set<string>(['ورود Word محدود است: فقط متن، بند، عنوان‌های استاندارد ۱ تا ۳، جدول ساده با عرض ستون و حداقل ارتفاع ردیف ثابت محدود و رنگ و تراز عمودی صریح پشتیبانی‌شدهٔ خانه، تصویر داخلی ساده، نشانه نقطه‌ای و پیوند داخلی سادهٔ محدود، خط افقی محدود، شکست صفحه مستقل و شروع صریح بند ساده از صفحه بعد، تراز، جهت و فاصله‌گذاری، رنگ، اندازه و نام قلم صریح پشتیبانی‌شده و قالب ضخیم، مورب، زیرخط، خط‌خورده و بالانویس یا پایین‌نویس و برجسته‌سازی صریح پشتیبانی‌شده منتقل می‌شوند. فهرست‌های صریح و سادهٔ تک‌سطحی در بدنه، با عدد یا حروف لاتین و نشانه‌های پشتیبانی‌شده منتقل می‌شوند؛ فهرست‌های چندسطحی، داخل جدول یا وابسته به سبک بند ممکن است به بند عادی تبدیل شوند و شماره یا نشانهٔ آنها حذف شود. ظاهر و تورفتگی فهرست‌ها ممکن است تفاوت کند. متن پنهان و حذف‌شده، تصاویر پیچیده یا بیرونی، پیوندهای خارجی و پیچیده، یادداشت، میدان، سربرگ و پانوشت، صفحه‌بندی، جهت و تراز وابسته به سبک یا پشتیبانی‌نشده، فاصله‌ها، رنگ‌ها و اندازه‌ها، نام قلم، سایه و برجسته‌سازی وابسته به سبک یا پشتیبانی‌نشده، سرستون و سایر ویژگی‌های ظاهر جدول و ساختارهای پیچیده ممکن است حذف یا تغییر کنند. فایل اصلی را نگه دارید و نتیجه را بررسی کنید.']);
+  const warnings = new Set<string>(['ورود Word محدود است: فقط متن، بند، عنوان‌های استاندارد ۱ تا ۳، جدول ساده با عرض ستون و حداقل ارتفاع ردیف ثابت محدود و رنگ، تراز عمودی و خطوط صریح محدود خانه، تصویر داخلی ساده، نشانه نقطه‌ای و پیوند داخلی سادهٔ محدود، خط افقی محدود، شکست صفحه مستقل و شروع صریح بند ساده از صفحه بعد، تراز، جهت و فاصله‌گذاری، رنگ، اندازه و نام قلم صریح پشتیبانی‌شده و قالب ضخیم، مورب، زیرخط، خط‌خورده و بالانویس یا پایین‌نویس و برجسته‌سازی صریح پشتیبانی‌شده منتقل می‌شوند. فهرست‌های صریح و سادهٔ تک‌سطحی در بدنه، با عدد یا حروف لاتین و نشانه‌های پشتیبانی‌شده منتقل می‌شوند؛ فهرست‌های چندسطحی، داخل جدول یا وابسته به سبک بند ممکن است به بند عادی تبدیل شوند و شماره یا نشانهٔ آنها حذف شود. ظاهر و تورفتگی فهرست‌ها ممکن است تفاوت کند. متن پنهان و حذف‌شده، تصاویر پیچیده یا بیرونی، پیوندهای خارجی و پیچیده، یادداشت، میدان، سربرگ و پانوشت، صفحه‌بندی، جهت و تراز وابسته به سبک یا پشتیبانی‌نشده، فاصله‌ها، رنگ‌ها و اندازه‌ها، نام قلم، سایه و برجسته‌سازی وابسته به سبک یا پشتیبانی‌نشده، سرستون و سایر ویژگی‌های ظاهر جدول و ساختارهای پیچیده ممکن است حذف یا تغییر کنند. فایل اصلی را نگه دارید و نتیجه را بررسی کنید.']);
   // External relationships are never followed; internal links resolve only against imported bookmarks.
   if (body.getElementsByTagNameNS(W, 'hyperlink').length) warnings.add('فقط پیوند داخلی ساده به نشانهٔ نقطه‌ای واردشده منتقل می‌شود؛ پیوندهای خارجی، پیچیده یا بی‌مقصد به متن تبدیل می‌شوند و هیچ مقصد بیرونی باز یا دریافت نمی‌شود.');
   const starts = Array.from(body.getElementsByTagNameNS(W, 'bookmarkStart')), ends = Array.from(body.getElementsByTagNameNS(W, 'bookmarkEnd'));
@@ -342,6 +342,31 @@ export function importDemoWord(bytes: Uint8Array): { content: JSONContent[]; war
     }
     warnings.add('ارتفاع بعضی ردیف‌های Word دقیق، خودکار، نامعتبر یا خارج از محدوده است و حفظ نمی‌شود.'); return null;
   };
+  // Only four explicit physical edges with a uniform supported visible style.
+  const cellBorders = (cell: Element): Record<string, string> => {
+    const properties = children(cell, 'tcPr'), borders = properties.flatMap(p => children(p, 'tcBorders'));
+    if (!borders.length) return {};
+    const reject = () => { warnings.add('خطوط بعضی خانه‌های Word پیچیده یا ناسازگار است و حفظ نمی‌شود.'); return {}; };
+    if (properties.length !== 1 || borders.length !== 1 || borders[0].attributes.length) return reject();
+    const sides = ['top', 'right', 'bottom', 'left'], edges = Array.from(borders[0].children);
+    if (edges.length !== 4 || sides.some(side => children(borders[0], side).length !== 1) || edges.some(edge => edge.namespaceURI !== W || !sides.includes(edge.localName))) return reject();
+    const sizes: Record<string, string> = { '6': 'thin', '12': 'medium', '18': 'thick' }, styles: Record<string, string> = { single: 'solid', dashed: 'dashed', dotted: 'dotted' };
+    const bits: string[] = []; let visible: { width: string; color: string; style: string } | null = null;
+    for (const side of sides) {
+      const edge = children(borders[0], side)[0], value = attr(edge, 'val');
+      if (edge.children.length || !Array.from(edge.attributes).every(a => a.namespaceURI === W && ['val', 'color', 'sz'].includes(a.localName))) return reject();
+      if (value === 'nil' && edge.attributes.length === 1) { bits.push('0'); continue; }
+      const size = attr(edge, 'sz'), rawColor = attr(edge, 'color');
+      const width = size && Object.prototype.hasOwnProperty.call(sizes, size) ? sizes[size] : undefined;
+      const style = value && Object.prototype.hasOwnProperty.call(styles, value) ? styles[value] : undefined;
+      const color = rawColor && Object.entries(DEMO_CELL_BORDER_COLORS).find(([, hex]) => hex.slice(1) === rawColor.toLowerCase())?.[0];
+      if (!width || !style || !color) return reject();
+      if (visible && (visible.width !== width || visible.style !== style || visible.color !== color)) return reject();
+      visible = { width, style, color }; bits.push('1');
+    }
+    warnings.add('خطوط سادهٔ خانه‌های جدول وارد شد؛ نمایش خط مشترک در Word و ویرایشگر ممکن است متفاوت باشد.');
+    return { demoCellEdges: bits.join(''), ...(visible ? { demoCellBorder: visible.width, demoCellBorderColor: visible.color, demoCellBorderStyle: visible.style } : {}) };
+  };
   const output: JSONContent[] = [];
   const fallbackTable = (table: Element) => {
     warnings.add('جدول پیچیده به بندهای متنی تبدیل شد؛ ساختار و ادغام خانه‌ها حفظ نمی‌شود.');
@@ -400,7 +425,7 @@ export function importDemoWord(bytes: Uint8Array): { content: JSONContent[]; war
         const content = children(cell, 'p').map(p => wordParagraph(p, true));
         if (['image', 'horizontalRule'].includes(content[content.length - 1]?.type ?? '')) { countBlock(); content.push({ type: 'paragraph' }); }
         const background = cellBackground(cell), vertical = cellVerticalAlign(cell);
-        const attrs = { ...(background ? { demoCellBackground: background } : {}), ...(vertical ? { demoCellVerticalAlign: vertical } : {}), ...(widths ? { colwidth: [widths[index]] } : {}) };
+        const attrs = { ...cellBorders(cell), ...(background ? { demoCellBackground: background } : {}), ...(vertical ? { demoCellVerticalAlign: vertical } : {}), ...(widths ? { colwidth: [widths[index]] } : {}) };
         return { type: 'tableCell', ...(Object.keys(attrs).length ? { attrs } : {}), content };
       }) }; }) });
     }

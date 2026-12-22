@@ -202,6 +202,14 @@ async function main() {
   const heightDoc = schema.nodeFromJSON({ type: 'doc', content: [{ type: 'table', content: [24, 80, 1000].map(height => ({ type: 'tableRow', attrs: { demoRowHeight: height }, content: [{ type: 'tableCell', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'متن' }] }] }] })) }] });
   const heightBlob = await makeDemoWordBlob(heightDoc), heightBack = importDemoWord(new Uint8Array(await heightBlob.blob.arrayBuffer()));
   assert.deepEqual(heightBack.content[0].content?.map(row => row.attrs?.demoRowHeight), [24, 80, 1000]); schema.nodeFromJSON({ type: 'doc', content: heightBack.content }).check();
+  const borderAttrs = [{ demoCellBorder: 'medium', demoCellBorderColor: 'blue', demoCellBorderStyle: 'dashed', demoCellEdges: '1010' }, { demoCellEdges: '0000' }, { demoCellBorder: 'thick', demoCellBorderColor: 'red', demoCellBorderStyle: 'dotted', demoCellEdges: '1111' }];
+  const borderDoc = schema.nodeFromJSON({ type: 'doc', content: [{ type: 'table', content: [{ type: 'tableRow', content: borderAttrs.map(attrs => ({ type: 'tableCell', attrs, content: [{ type: 'paragraph', content: [{ type: 'text', text: 'خانه' }] }] })) }] }] });
+  const borderBlob = await makeDemoWordBlob(borderDoc), borderBytes = new Uint8Array(await borderBlob.blob.arrayBuffer()), borderBack = importDemoWord(borderBytes);
+  assert.deepEqual(borderBack.content[0].content?.[0].content?.map(c => c.attrs), borderAttrs); schema.nodeFromJSON({ type: 'doc', content: borderBack.content }).check();
+  assert.ok(borderBack.warnings.some(w => w.includes('خطوط سادهٔ خانه‌های جدول')));
+  const borderParts = unzipSync(borderBytes), borderXml = strFromU8(borderParts['word/document.xml']);
+  const badBorder = importDemoWord(zipSync({ ...borderParts, 'word/document.xml': strToU8(borderXml.replace('w:sz="12"', 'w:sz="9"')) }));
+  assert.ok(badBorder.warnings.some(w => w.includes('خطوط بعضی خانه‌های Word'))); assert.equal(badBorder.content[0].content?.[0].content?.[0].attrs?.demoCellEdges, undefined);
   const listDoc = schema.nodeFromJSON({ type: 'doc', content: [
     { type: 'orderedList', attrs: { start: 4, demoListStyle: 'decimal' }, content: [{ type: 'listItem', content: [{ type: 'paragraph', attrs: { demoDirection: 'ltr', textAlign: 'left' }, content: [{ type: 'text', text: 'چهارم' }] }] }, { type: 'listItem', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'پنجم' }] }] }] },
     { type: 'bulletList', attrs: { demoListStyle: 'circle' }, content: [{ type: 'listItem', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'گلوله' }] }] }] },
