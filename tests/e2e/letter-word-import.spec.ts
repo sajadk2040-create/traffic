@@ -103,3 +103,22 @@ test('explicit paragraph alignment and direction survive Word import', async ({ 
   await page.keyboard.press('Control+z'); await expect(editor).not.toContainText('تراز مبهم'); await page.keyboard.press('Control+Shift+z'); await expect(editor).toContainText('تراز مبهم');
   await dialog.getByRole('button', { name: 'ثبت تغییر محلی' }).click(); await dialog.getByRole('button', { name: 'ویرایش پیش‌نویس فرضی' }).click(); await expect(editor.locator('p').filter({ hasText: 'چپ در سند چپ‌به‌راست' })).toHaveAttribute('dir', 'ltr'); await expect(editor.locator('sup')).toContainText('راست در سند راست‌به‌چپ'); await expect(editor.locator('[data-demo-page-break="true"]')).toHaveCount(3); await expect(editor.locator('hr')).toHaveCount(1); await expect(editor).toContainText('پیوند نمونه'); await expect(editor).toContainText('نتیجه میدان‑ثبت‌شده'); await expect(editor).not.toContainText('DDEAUTO'); await expect(editor.locator('p').filter({ hasText: 'پیش از شکست میانی' })).toHaveCount(1); await expect(editor.locator('p').filter({ hasText: 'پس از شکست میانی' })).toHaveCount(1); await expect(editor.locator('[data-demo-bookmark-link]')).toHaveCount(1); await expect(editor.locator('[data-demo-bookmark-link]')).toHaveAttribute('data-demo-bookmark-link', /^bm_[0-9a-f]{32}$/); await expect(editor.locator('[data-demo-bookmark="target"]')).toHaveCount(1); await expect(editor.locator('p').filter({ hasText: 'راست در سند راست‌به‌چپ' }).locator('mark')).toHaveCSS('background-color', 'rgb(255, 255, 0)'); await expect(editor.locator('p').filter({ hasText: 'راست در سند راست‌به‌چپ' }).locator('span')).toHaveCSS('font-family', /B Mitra/i); await expect(editor.locator('p').filter({ hasText: 'راست در سند راست‌به‌چپ' }).locator('span')).toHaveCSS('color', 'rgb(171, 18, 239)');
 });
+
+test('local B Mitra status retries and Word import guidance is current', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name === 'mobile-rtl', 'Desktop browser coverage.'); test.setTimeout(100_000);
+  await page.addInitScript(() => {
+    const Original = window.FontFace; window.__fontProbeAvailable = false;
+    window.FontFace = new Proxy(Original, { construct(target, args, newTarget) {
+      if (args[0] === '__letter_local_mitra_probe__') return { load: () => window.__fontProbeAvailable ? Promise.resolve({}) : Promise.reject(new Error('unavailable')) };
+      return Reflect.construct(target, args, newTarget);
+    } });
+  });
+  await page.goto('/'); await page.getByRole('button', { name: 'فرایندهای نمونه', exact: true }).click(); await page.getByText('نمونه کارتابل مشترک نامه و فرایند').click();
+  await page.locator('tbody tr').filter({ hasText: 'پیش‌نویس فرضی درخواست' }).first().dblclick(); const dialog = page.getByRole('dialog', { name: 'پیش‌نویس فرضی درخواست' });
+  await dialog.getByRole('button', { name: 'ویرایش پیش‌نویس فرضی' }).click(); const status = dialog.getByRole('group', { name: 'وضعیت قلم محلی B Mitra' });
+  await expect(status.getByRole('status')).toContainText('در مرورگر تأیید نشد'); await page.evaluate(() => { window.__fontProbeAvailable = true; }); await status.getByRole('button', { name: 'بررسی دوباره قلم' }).click();
+  await expect(status.getByRole('status')).toContainText('مرورگر توانست قلم محلی B Mitra را بارگذاری کند'); await expect(status).toContainText('وجود نسخه ضخیم و نمایش در Word جداگانه بررسی نشده است');
+  await expect(dialog.getByText('ورود محدود DOCX از بخش «ابزارها و فایل»', { exact: false })).toBeVisible();
+  await dialog.getByRole('tab', { name: 'ابزارها و فایل' }).click(); await dialog.getByText('خروجی Word آزمایشی', { exact: true }).click();
+  await expect(dialog.getByText('ورود محدود DOCX در بخش «ابزارها و فایل»', { exact: false })).toBeVisible(); await expect(dialog.getByText('ورود Word و خروجی PDF هنوز فراهم نیست.', { exact: true })).toHaveCount(0);
+});
