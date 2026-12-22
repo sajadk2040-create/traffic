@@ -104,6 +104,17 @@ async function main() {
   const familyBlob = await makeDemoWordBlob(schema.nodeFromJSON({ type: 'doc', content: familyBlocks }));
   const familyRoundtrip = importDemoWord(new Uint8Array(await familyBlob.blob.arrayBuffer()));
   assert.deepEqual(familyRoundtrip.content.map(p => p.content?.[0].marks?.find(m => m.type === 'textStyle')?.attrs?.fontFamily), familyBlocks.map(p => p.content[0].marks[0].attrs.fontFamily));
+  const page = '<w:p><w:r><w:br w:type="page"/></w:r></w:p>';
+  const pageImport = importDemoWord(zip(wrap(para('قبل') + page + para('بعد'))));
+  assert.deepEqual(pageImport.content.map(n => n.type), ['paragraph', 'demoPageBreak', 'paragraph']);
+  assert.ok(pageImport.warnings.some(w => w.includes('شکست صفحهٔ مستقل وارد شد'))); schema.nodeFromJSON({ type: 'doc', content: pageImport.content }).check();
+  const pageOnly = importDemoWord(zip(wrap(page))); assert.deepEqual(pageOnly.content.map(n => n.type), ['demoPageBreak', 'paragraph']);
+  const pageBlob = await makeDemoWordBlob(schema.nodeFromJSON({ type: 'doc', content: pageImport.content }));
+  const pageRoundtrip = importDemoWord(new Uint8Array(await pageBlob.blob.arrayBuffer())); assert.deepEqual(pageRoundtrip.content.map(n => n.type), ['paragraph', 'demoPageBreak', 'paragraph']);
+  const mixedBreak = importDemoWord(zip(wrap('<w:p><w:r><w:t>پیش</w:t><w:br w:type="page"/><w:t>پس</w:t></w:r></w:p>')));
+  assert.deepEqual(mixedBreak.content[0].content?.map(n => n.type), ['text', 'hardBreak', 'text']); assert.ok(mixedBreak.warnings.some(w => w.includes('به شکست خط تبدیل شد')));
+  const hiddenBreak = importDemoWord(zip(wrap(para('متن') + '<w:p><w:r><w:rPr><w:vanish/></w:rPr><w:br w:type="page"/></w:r></w:p>'))); assert.ok(!hiddenBreak.content.some(n => n.type === 'demoPageBreak'));
+  const tableBreak = importDemoWord(zip(wrap(`<w:tbl><w:tr><w:tc>${para('متن')}${page}</w:tc></w:tr></w:tbl>`))); assert.ok(!JSON.stringify(tableBreak.content).includes('demoPageBreak')); assert.ok(tableBreak.warnings.some(w => w.includes('به شکست خط تبدیل شد')));
   const listDoc = schema.nodeFromJSON({ type: 'doc', content: [
     { type: 'orderedList', attrs: { start: 4, demoListStyle: 'decimal' }, content: [{ type: 'listItem', content: [{ type: 'paragraph', attrs: { demoDirection: 'ltr', textAlign: 'left' }, content: [{ type: 'text', text: 'چهارم' }] }] }, { type: 'listItem', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'پنجم' }] }] }] },
     { type: 'bulletList', attrs: { demoListStyle: 'circle' }, content: [{ type: 'listItem', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'گلوله' }] }] }] },
