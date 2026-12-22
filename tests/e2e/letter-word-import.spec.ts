@@ -122,3 +122,26 @@ test('local B Mitra status retries and Word import guidance is current', async (
   await dialog.getByRole('tab', { name: 'ابزارها و فایل' }).click(); await dialog.getByText('خروجی Word آزمایشی', { exact: true }).click();
   await expect(dialog.getByText('ورود محدود DOCX در بخش «ابزارها و فایل»', { exact: false })).toBeVisible(); await expect(dialog.getByText('ورود Word و خروجی PDF هنوز فراهم نیست.', { exact: true })).toHaveCount(0);
 });
+
+test('clearing a Word file cancels a pending read and permits reselecting it', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name === 'mobile-rtl', 'Desktop coverage.'); test.setTimeout(120_000);
+  await page.addInitScript(() => {
+    const original = File.prototype.arrayBuffer; let delayed = false;
+    File.prototype.arrayBuffer = function () {
+      if (this.name !== 'slow.docx' || delayed) return original.call(this);
+      delayed = true; const file = this;
+      return new Promise(resolve => { window.__releaseDocxRead = () => { void original.call(file).then(bytes => { window.__docxReadFinished = true; resolve(bytes); }); }; });
+    };
+  });
+  await page.goto('/'); await page.getByRole('button', { name: 'فرایندهای نمونه', exact: true }).click(); await page.getByText('نمونه کارتابل مشترک نامه و فرایند').click();
+  await page.locator('tbody tr').filter({ hasText: 'پیش‌نویس فرضی درخواست' }).first().dblclick(); const dialog = page.getByRole('dialog', { name: 'پیش‌نویس فرضی درخواست' });
+  await dialog.getByRole('button', { name: 'ویرایش پیش‌نویس فرضی' }).click(); const editor = dialog.locator('.letter-rich-content[contenteditable=true]'); await editor.click(); await page.keyboard.press('Control+a'); await page.keyboard.insertText('متن محفوظ');
+  await dialog.getByRole('tab', { name: 'ابزارها و فایل' }).click(); await dialog.getByText('ورود فایل Word آزمایشی', { exact: true }).click(); const input = dialog.getByLabel('انتخاب فایل Word');
+  const slow = { ...file, name: 'slow.docx' }; await input.setInputFiles(slow); await expect(dialog.getByText('در حال خواندن فایل Word…')).toBeVisible(); await expect(dialog.getByText('فایل انتخاب‌شده: slow.docx')).toBeVisible();
+  await dialog.getByRole('button', { name: 'پاک‌کردن فایل Word' }).click(); await expect(dialog.getByText('انتخاب فایل پاک شد؛ متن نامه تغییر نکرد.')).toBeVisible();
+  await page.evaluate(() => window.__releaseDocxRead()); await expect.poll(() => page.evaluate(() => window.__docxReadFinished)).toBe(true);
+  await expect(dialog.getByLabel('پیش‌نمایش متن Word')).toHaveCount(0); await expect(editor).toContainText('متن محفوظ');
+  await input.setInputFiles(slow); await expect(dialog.getByLabel('پیش‌نمایش متن Word')).toContainText('عنوان وارده'); await dialog.getByRole('button', { name: 'جایگزینی کل متن با Word' }).click();
+  await expect(dialog.getByRole('group', { name: 'تأیید جایگزینی متن نامه' })).toBeVisible(); await dialog.getByRole('button', { name: 'پاک‌کردن فایل Word' }).click();
+  await expect(dialog.getByRole('group', { name: 'تأیید جایگزینی متن نامه' })).toHaveCount(0); await expect(dialog.getByLabel('پیش‌نمایش متن Word')).toHaveCount(0); await expect(editor).toContainText('متن محفوظ');
+});

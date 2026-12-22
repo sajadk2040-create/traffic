@@ -30,11 +30,12 @@ async function validateImportedImages(content: Imported['content']): Promise<boo
 }
 export function LetterWordImport({ editor }: { editor: Editor }) {
   const [result, setResult] = useState<Imported | null>(null), [busy, setBusy] = useState(false), [message, setMessage] = useState('');
+  const [selectedName, setSelectedName] = useState('');
   const [confirmDoc, setConfirmDoc] = useState<PMNode | null>(null);
   const request = useRef(0), input = useRef<HTMLInputElement>(null);
   useEffect(() => () => { request.current++; }, []);
   const choose = async (file?: File) => {
-    const id = ++request.current; setResult(null); setConfirmDoc(null); setMessage('');
+    const id = ++request.current; setResult(null); setConfirmDoc(null); setMessage(''); setSelectedName(file?.name ?? '');
     if (!file) { setBusy(false); return; }
     if (!file.name.toLowerCase().endsWith('.docx') || !file.size || file.size > DEMO_DOCX_MAX_BYTES) { setBusy(false); setMessage('فایل DOCX با حجم حداکثر ۲ مگابایت انتخاب کنید.'); return; }
     setBusy(true);
@@ -48,10 +49,15 @@ export function LetterWordImport({ editor }: { editor: Editor }) {
       if (request.current === id) setMessage(error instanceof Error && error.message === 'limit' ? 'تعداد بندها یا حجم متن فایل بیش از حد مجاز است.' : error instanceof Error && error.message === 'empty' ? 'فایل متن، تصویر، خط افقی، نشانه یا شکست صفحه قابل‌ورودی ندارد؛ سایر محتوای غیرمتنی منتقل نمی‌شوند.' : error instanceof Error && error.message === 'image' ? 'یکی از تصاویر قابل خواندن نیست؛ ورود انجام نشد و متن فعلی تغییر نکرد.' : 'خواندن DOCX ممکن نشد؛ فایل رمزگذاری‌شده، خیلی بزرگ، خراب یا دارای ساختار پشتیبانی‌نشده پذیرفته نمی‌شود.');
     } finally { if (request.current === id) setBusy(false); }
   };
+  const clearFile = () => {
+    request.current++; setBusy(false); setSelectedName(''); setResult(null); setConfirmDoc(null);
+    if (input.current) input.current.value = '';
+    setMessage('انتخاب فایل پاک شد؛ متن نامه تغییر نکرد.');
+  };
   const apply = (mode: 'insert' | 'replace', expectedDoc: PMNode) => {
     if (!result || editor.isDestroyed) return;
     if (!applyDemoWordImport(editor.view, result.content, mode, expectedDoc)) { setConfirmDoc(null); setMessage('ورود انجام نشد؛ سند یا محل انتخاب تغییر کرده یا پشتیبانی نمی‌شود. دوباره بررسی کنید.'); return; }
-    editor.view.focus(); setConfirmDoc(null); setResult(null); if (input.current) input.current.value = ''; setMessage(mode === 'insert' ? 'محتوای Word درج شد؛ با بازگردانی قابل لغو است.' : 'متن نامه با محتوای Word جایگزین شد؛ با بازگردانی قابل لغو است.');
+    editor.view.focus(); setConfirmDoc(null); setResult(null); setSelectedName(''); if (input.current) input.current.value = ''; setMessage(mode === 'insert' ? 'محتوای Word درج شد؛ با بازگردانی قابل لغو است.' : 'متن نامه با محتوای Word جایگزین شد؛ با بازگردانی قابل لغو است.');
   };
   const referenceBlock = !editor.isDestroyed && containsDemoWordImportReferences(editor.state.doc);
   const imageCounts = result && !editor.isDestroyed ? demoWordImportImageCounts(editor.state.doc, result.content) : null;
@@ -62,6 +68,7 @@ export function LetterWordImport({ editor }: { editor: Editor }) {
     <div className="max-w-xl space-y-2 border-t p-2 text-sm">
       <p className="text-xs leading-6 text-slate-600">فقط DOCX تا ۲ مگابایت؛ فایل در مرورگر خوانده می‌شود و به سرور ارسال نمی‌شود. فایل‌های رمزگذاری‌شده، XML غیر UTF‑8 و پرونده‌های نامعتبر پذیرفته نمی‌شوند. برای درج، مکان‌نما یا انتخاب متن را در یک بند سطح اصلی قرار دهید؛ متن انتخاب‌شده جایگزین می‌شود. جایگزینی کل متن تأیید جداگانه دارد و فرستنده، گیرندگان، رونوشت، پیوست و تنظیمات صفحه را تغییر نمی‌دهد.</p>
       <label className="block font-bold">انتخاب فایل Word<input ref={input} type="file" accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document" className="mt-1 block w-full max-w-full text-sm font-normal" onChange={event => { void choose(event.currentTarget.files?.[0]); }} /></label>
+      {selectedName && <div className="flex flex-wrap items-center gap-2 text-xs"><span className="max-w-full break-all">فایل انتخاب‌شده: {selectedName}</span><button type="button" className={button} onClick={clearFile}>پاک‌کردن فایل Word</button></div>}
       {busy && <p role="status">در حال خواندن فایل Word…</p>}
       {result && <><div className="space-y-1 rounded border border-amber-200 bg-amber-50 p-2 text-xs leading-6 text-amber-900" role="status">{result.warnings.map(warning => <p key={warning}>{warning}</p>)}</div>
         <p className="text-xs text-slate-600">{result.content.length} بخش سطح اصلی برای ورود آماده است؛ پیش‌نمایش زیر فقط ابتدای متن است.</p>
