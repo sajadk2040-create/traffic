@@ -325,24 +325,28 @@ export function importDemoWord(bytes: Uint8Array): { content: JSONContent[]; war
     const n = Number(raw); return n >= 1 && n <= 25 ? n : null;
   };
   // A vertical merge is representable only when each continuation is an empty,
-  // single-column cell with no independent style or other document content.
+  // matching rectangular cell with no independent style or other document content.
   const verticalMergePlan = (rows: Element[], cells: Element[][], spans: (number | null)[][]): { heights: number[][]; skip: boolean[][]; hasMerge: boolean } | null => {
     const heights = cells.map(row => row.map(() => 1)), skip = cells.map(row => row.map(() => false));
     const anyMerge = cells.some(row => row.some(cell => children(cell, 'tcPr').some(p => children(p, 'vMerge').length)));
     if (!anyMerge) return { heights, skip, hasMerge: false };
-    if (spans.some(row => row.some(span => span !== 1)) || rows.some(row => children(row, 'trPr').some(p => children(p, 'tblHeader').some(flag => !['0', 'false', 'off'].includes((attr(flag, 'val') ?? '').toLowerCase()))))) return null;
-    const open = new Map<number, { row: number; cell: number; width: string | null; props: Element }>(), origins: { row: number; cell: number }[] = [];
+    if (rows.some(row => children(row, 'trPr').some(p => children(p, 'tblHeader').some(flag => !['0', 'false', 'off'].includes((attr(flag, 'val') ?? '').toLowerCase()))))) return null;
+    type Origin = { row: number; cell: number; width: string | null; props: Element; span: number };
+    let open = new Map<number, Origin>(); const origins: Origin[] = [];
     for (let row = 0; row < cells.length; row++) {
+      const nextOpen = new Map<number, Origin>(); let column = 0;
       for (let col = 0; col < cells[row].length; col++) {
+        const span = spans[row][col]; if (span === null) return null;
+        const start = column; column += span;
         const cell = cells[row][col], props = children(cell, 'tcPr'), merges = props.flatMap(p => children(p, 'vMerge'));
-        if (!merges.length) { open.delete(col); continue; }
+        if (!merges.length) continue;
         const merge = merges[0], raw = attr(merge, 'val'), kind = raw === null ? 'continue' : raw;
         if (props.length !== 1 || merges.length !== 1 || merge.children.length || !Array.from(merge.attributes).every(a => a.namespaceURI === W && a.localName === 'val') || !['restart', 'continue'].includes(kind)) return null;
         const widths = children(props[0], 'tcW');
         if (widths.length > 1) return null;
         const width = widths.length ? `${attr(widths[0], 'type')}:${attr(widths[0], 'w')}` : null;
-        if (kind === 'restart') { const origin = { row, cell: col, width, props: props[0] }; origins.push(origin); open.set(col, origin); continue; }
-        const origin = open.get(col); if (!origin || (width !== null && width !== origin.width)) return null;
+        if (kind === 'restart') { const origin = { row, cell: col, width, props: props[0], span }; origins.push(origin); nextOpen.set(start, origin); continue; }
+        const origin = open.get(start); if (!origin || origin.span !== span || (width !== null && width !== origin.width)) return null;
         const parts = Array.from(cell.children), ps = children(cell, 'p');
         if (parts.some(p => p.namespaceURI !== W || !['tcPr', 'p'].includes(p.localName)) || ps.length !== 1 || ps[0].attributes.length) return null;
         const pParts = Array.from(ps[0].children);
@@ -356,8 +360,9 @@ export function importDemoWord(bytes: Uint8Array): { content: JSONContent[]; war
           const current = children(props[0], key), previous = children(origin.props, key);
           if (current.length && (current.length !== 1 || previous.length !== 1 || signature(current[0]) !== signature(previous[0]))) return null;
         }
-        skip[row][col] = true; heights[origin.row][origin.cell]++;
+        skip[row][col] = true; heights[origin.row][origin.cell]++; nextOpen.set(start, origin);
       }
+      open = nextOpen;
     }
     if (origins.some(origin => heights[origin.row][origin.cell] < 2)) return null;
     return { heights, skip, hasMerge: true };
@@ -507,7 +512,7 @@ export function importDemoWord(bytes: Uint8Array): { content: JSONContent[]; war
       output.push({ type: 'table', content: cells.map((row, rowIndex) => {
         const height = minimumRowHeight(rows[rowIndex]), header = firstHeaderRow(rows[rowIndex], rowIndex); let column = 0;
         return { type: 'tableRow', ...(height !== null ? { attrs: { demoRowHeight: height } } : {}), content: row.flatMap((cell, index) => {
-        if (mergePlan.skip[rowIndex][index]) { column += 1; return []; }
+        if (mergePlan.skip[rowIndex][index]) { column += spans[rowIndex][index]!; return []; }
         const content = children(cell, 'p').map(p => wordParagraph(p, true));
         if (['image', 'horizontalRule'].includes(content[content.length - 1]?.type ?? '')) { countBlock(); content.push({ type: 'paragraph' }); }
         const background = cellBackground(cell), vertical = cellVerticalAlign(cell);
