@@ -48,6 +48,16 @@ async function main() {
   const spaceBlob = await makeDemoWordBlob(schema.nodeFromJSON({ type: 'doc', content: spaceBlocks }));
   const spaceRoundtrip = importDemoWord(new Uint8Array(await spaceBlob.blob.arrayBuffer()));
   assert.deepEqual(spaceRoundtrip.content.map(node => [node.attrs?.demoSpaceBefore, node.attrs?.demoSpaceAfter, node.attrs?.demoLineHeight]), spaceBlocks.map(node => [node.attrs.demoSpaceBefore, node.attrs.demoSpaceAfter, node.attrs.demoLineHeight]));
+  const colored = (properties: string, text = 'رنگ') => `<w:p><w:r><w:rPr><w:b/>${properties}</w:rPr><w:t>${text}</w:t></w:r></w:p>`;
+  const colors = importDemoWord(zip(wrap(colored('<w:color w:val="Ab12Ef"/>') + colored('<w:color w:val="auto"/>') + colored('<w:color w:val="FF0000" w:themeColor="accent1"/>') + colored('<w:color w:val="123456" w:themeTint="44"/>') + colored('<w:color w:val="123456"/><w:color w:val="654321"/>') + colored('<w:color w:val="url(evil)"/>'))));
+  assert.deepEqual(colors.content[0].content?.[0].marks, [{ type: 'bold' }, { type: 'textStyle', attrs: { color: '#ab12ef' } }]);
+  assert.ok(colors.content.slice(1).every(p => p.content?.[0].marks?.length === 1));
+  assert.ok(colors.warnings.some(w => w.includes('رنگ خودکار، وابسته به قالب')));
+  const colorDoc = schema.nodeFromJSON({ type: 'doc', content: colors.content }); colorDoc.check();
+  const colorBlob = await makeDemoWordBlob(colorDoc), colorRoundtrip = importDemoWord(new Uint8Array(await colorBlob.blob.arrayBuffer()));
+  assert.equal(colorRoundtrip.content[0].content?.[0].marks?.find(mark => mark.type === 'textStyle')?.attrs?.color, '#ab12ef');
+  const tableColor = importDemoWord(zip(wrap(`<w:tbl><w:tr><w:tc>${colored('<w:color w:val="00AA00"/>')}</w:tc></w:tr></w:tbl>`)));
+  assert.equal(tableColor.content[0].content?.[0].content?.[0].content?.[0].content?.[0].marks?.find(mark => mark.type === 'textStyle')?.attrs?.color, '#00aa00');
   const listDoc = schema.nodeFromJSON({ type: 'doc', content: [
     { type: 'orderedList', attrs: { start: 4, demoListStyle: 'decimal' }, content: [{ type: 'listItem', content: [{ type: 'paragraph', attrs: { demoDirection: 'ltr', textAlign: 'left' }, content: [{ type: 'text', text: 'چهارم' }] }] }, { type: 'listItem', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'پنجم' }] }] }] },
     { type: 'bulletList', attrs: { demoListStyle: 'circle' }, content: [{ type: 'listItem', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'گلوله' }] }] }] },

@@ -90,7 +90,7 @@ export function importDemoWord(bytes: Uint8Array): { content: JSONContent[]; war
   const body = doc.documentElement.namespaceURI === W && doc.documentElement.localName === 'document' ? children(doc.documentElement, 'body')[0] : undefined;
   if (!validType || !body) throw new Error('document');
   let blocks = 0, chars = 0;
-  const warnings = new Set<string>(['ورود Word محدود است: فقط متن، بند، عنوان‌های استاندارد ۱ تا ۳، جدول ساده، تصویر داخلی ساده، تراز، جهت و فاصله‌گذاری صریح پشتیبانی‌شده و قالب ضخیم، مورب، زیرخط و خط‌خورده منتقل می‌شوند. فهرست‌های صریح و سادهٔ تک‌سطحی در بدنه، با عدد یا حروف لاتین و نشانه‌های پشتیبانی‌شده منتقل می‌شوند؛ فهرست‌های چندسطحی، داخل جدول یا وابسته به سبک بند ممکن است به بند عادی تبدیل شوند و شماره یا نشانهٔ آنها حذف شود. ظاهر و تورفتگی فهرست‌ها ممکن است تفاوت کند. متن پنهان و حذف‌شده، تصاویر پیچیده یا بیرونی، پیوند، یادداشت، میدان، سربرگ و پانوشت، صفحه‌بندی، جهت و تراز وابسته به سبک یا پشتیبانی‌نشده، فاصله‌های وابسته به سبک یا پشتیبانی‌نشده، رنگ، قلم، سرستون و ظاهر جدول و ساختارهای پیچیده ممکن است حذف یا تغییر کنند. فایل اصلی را نگه دارید و نتیجه را بررسی کنید.']);
+  const warnings = new Set<string>(['ورود Word محدود است: فقط متن، بند، عنوان‌های استاندارد ۱ تا ۳، جدول ساده، تصویر داخلی ساده، تراز، جهت و فاصله‌گذاری و رنگ متن صریح پشتیبانی‌شده و قالب ضخیم، مورب، زیرخط و خط‌خورده منتقل می‌شوند. فهرست‌های صریح و سادهٔ تک‌سطحی در بدنه، با عدد یا حروف لاتین و نشانه‌های پشتیبانی‌شده منتقل می‌شوند؛ فهرست‌های چندسطحی، داخل جدول یا وابسته به سبک بند ممکن است به بند عادی تبدیل شوند و شماره یا نشانهٔ آنها حذف شود. ظاهر و تورفتگی فهرست‌ها ممکن است تفاوت کند. متن پنهان و حذف‌شده، تصاویر پیچیده یا بیرونی، پیوند، یادداشت، میدان، سربرگ و پانوشت، صفحه‌بندی، جهت و تراز وابسته به سبک یا پشتیبانی‌نشده، فاصله‌ها و رنگ‌های وابسته به سبک یا پشتیبانی‌نشده، قلم، سرستون و ظاهر جدول و ساختارهای پیچیده ممکن است حذف یا تغییر کنند. فایل اصلی را نگه دارید و نتیجه را بررسی کنید.']);
   let numbering = new Map<string, { kind: 'bulletList' | 'orderedList'; style: string; start: number }>();
   let relationships: Document | null = null;
   try { if (parts['word/_rels/document.xml.rels']) relationships = xml(parts['word/_rels/document.xml.rels']); }
@@ -124,7 +124,7 @@ export function importDemoWord(bytes: Uint8Array): { content: JSONContent[]; war
     if (info.present && info.id !== '0' && (!info.id || info.level !== '0' || forbidden.has(info.id) || !numbering.has(info.id))) warnings.add(listWarning);
   }
   const countBlock = () => { if (++blocks > MAX_BLOCKS) throw new Error('limit'); };
-  const textNode = (text: string, marks: { type: string }[] = []): JSONContent | null => {
+  const textNode = (text: string, marks: { type: string; attrs?: Record<string, string> }[] = []): JSONContent | null => {
     chars += text.length; if (chars > MAX_CHARS) throw new Error('limit');
     if (!text) return null;
     return { type: 'text', text, ...(marks.length ? { marks } : {}) };
@@ -141,14 +141,20 @@ export function importDemoWord(bytes: Uint8Array): { content: JSONContent[]; war
     const visit = (parent: Element) => {
       for (const child of children(parent)) {
         if (child.localName === 'r') {
-          const props = children(child, 'rPr')[0], pc = props ? children(props) : [];
+          const allProps = children(child, 'rPr'), props = allProps[0], pc = props ? children(props) : [];
           const get = (name: string) => pc.find(e => e.localName === name);
           if (enabled(get('vanish')) || enabled(get('webHidden'))) continue;
-          const marks: { type: string }[] = [];
+          const marks: { type: string; attrs?: Record<string, string> }[] = [];
           if (enabled(get('b')) || enabled(get('bCs'))) marks.push({ type: 'bold' });
           if (enabled(get('i')) || enabled(get('iCs'))) marks.push({ type: 'italic' });
           if (enabled(get('u'))) marks.push({ type: 'underline' });
           if (enabled(get('strike'))) marks.push({ type: 'strike' });
+          const colors = allProps.flatMap(p => children(p, 'color'));
+          if (colors.length) {
+            const color = colors[0], value = attr(color, 'val');
+            if (allProps.length === 1 && colors.length === 1 && value && /^[0-9a-f]{6}$/i.test(value) && !['themeColor', 'themeTint', 'themeShade'].some(key => color.hasAttributeNS(W, key))) marks.push({ type: 'textStyle', attrs: { color: `#${value.toLowerCase()}` } });
+            else warnings.add('رنگ خودکار، وابسته به قالب یا نامعتبر بعضی متن‌ها منتقل نشد؛ رنگ متن را بررسی کنید.');
+          }
           for (const run of children(child)) {
             if (run.localName === 't') { const node = textNode(run.textContent ?? '', marks); if (node) content.push(node); }
             else if (run.localName === 'tab') { const node = textNode('\t', marks); if (node) content.push(node); }
