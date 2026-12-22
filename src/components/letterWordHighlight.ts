@@ -1,7 +1,14 @@
 /** The explicitly supported Word highlight palette, represented as CSS colors. */
 export const WORD_HIGHLIGHT_COLORS = {
-  yellow: '#ffff00', green: '#00ff00', cyan: '#00ffff', magenta: '#ff00ff',
+  black: '#000000', blue: '#0000ff', cyan: '#00ffff', green: '#00ff00',
+  magenta: '#ff00ff', red: '#ff0000', yellow: '#ffff00', white: '#ffffff',
+  darkBlue: '#000080', darkCyan: '#008080', darkGreen: '#008000', darkMagenta: '#800080',
+  darkRed: '#800000', darkYellow: '#808000', darkGray: '#808080', lightGray: '#c0c0c0',
 } as const;
+export const WORD_HIGHLIGHT_LABELS: Record<keyof typeof WORD_HIGHLIGHT_COLORS, string> = {
+  black: 'مشکی', blue: 'آبی', cyan: 'فیروزه‌ای', green: 'سبز', magenta: 'ارغوانی', red: 'قرمز', yellow: 'زرد', white: 'سفید',
+  darkBlue: 'آبی تیره', darkCyan: 'فیروزه‌ای تیره', darkGreen: 'سبز تیره', darkMagenta: 'ارغوانی تیره', darkRed: 'قرمز تیره', darkYellow: 'زرد تیره', darkGray: 'خاکستری تیره', lightGray: 'خاکستری روشن',
+};
 export function wordHighlightToCss(value: string): string | undefined {
   return Object.prototype.hasOwnProperty.call(WORD_HIGHLIGHT_COLORS, value) ? WORD_HIGHLIGHT_COLORS[value as keyof typeof WORD_HIGHLIGHT_COLORS] : undefined;
 }
