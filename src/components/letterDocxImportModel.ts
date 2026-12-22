@@ -1,3 +1,4 @@
+import { wordHighlightToCss } from './letterWordHighlight';
 import type { JSONContent } from '@tiptap/core';
 import { Inflate } from 'fflate';
 import { parseDemoDocxNumbering } from './letterDocxNumbering';
@@ -90,7 +91,7 @@ export function importDemoWord(bytes: Uint8Array): { content: JSONContent[]; war
   const body = doc.documentElement.namespaceURI === W && doc.documentElement.localName === 'document' ? children(doc.documentElement, 'body')[0] : undefined;
   if (!validType || !body) throw new Error('document');
   let blocks = 0, chars = 0;
-  const warnings = new Set<string>(['ورود Word محدود است: فقط متن، بند، عنوان‌های استاندارد ۱ تا ۳، جدول ساده، تصویر داخلی ساده، تراز، جهت و فاصله‌گذاری، رنگ و اندازه قلم صریح پشتیبانی‌شده و قالب ضخیم، مورب، زیرخط، خط‌خورده و بالانویس یا پایین‌نویس صریح منتقل می‌شوند. فهرست‌های صریح و سادهٔ تک‌سطحی در بدنه، با عدد یا حروف لاتین و نشانه‌های پشتیبانی‌شده منتقل می‌شوند؛ فهرست‌های چندسطحی، داخل جدول یا وابسته به سبک بند ممکن است به بند عادی تبدیل شوند و شماره یا نشانهٔ آنها حذف شود. ظاهر و تورفتگی فهرست‌ها ممکن است تفاوت کند. متن پنهان و حذف‌شده، تصاویر پیچیده یا بیرونی، پیوند، یادداشت، میدان، سربرگ و پانوشت، صفحه‌بندی، جهت و تراز وابسته به سبک یا پشتیبانی‌نشده، فاصله‌ها، رنگ‌ها و اندازه‌های وابسته به سبک یا پشتیبانی‌نشده، نام قلم، سرستون و ظاهر جدول و ساختارهای پیچیده ممکن است حذف یا تغییر کنند. فایل اصلی را نگه دارید و نتیجه را بررسی کنید.']);
+  const warnings = new Set<string>(['ورود Word محدود است: فقط متن، بند، عنوان‌های استاندارد ۱ تا ۳، جدول ساده، تصویر داخلی ساده، تراز، جهت و فاصله‌گذاری، رنگ و اندازه قلم صریح پشتیبانی‌شده و قالب ضخیم، مورب، زیرخط، خط‌خورده و بالانویس یا پایین‌نویس و برجسته‌سازی صریح پشتیبانی‌شده منتقل می‌شوند. فهرست‌های صریح و سادهٔ تک‌سطحی در بدنه، با عدد یا حروف لاتین و نشانه‌های پشتیبانی‌شده منتقل می‌شوند؛ فهرست‌های چندسطحی، داخل جدول یا وابسته به سبک بند ممکن است به بند عادی تبدیل شوند و شماره یا نشانهٔ آنها حذف شود. ظاهر و تورفتگی فهرست‌ها ممکن است تفاوت کند. متن پنهان و حذف‌شده، تصاویر پیچیده یا بیرونی، پیوند، یادداشت، میدان، سربرگ و پانوشت، صفحه‌بندی، جهت و تراز وابسته به سبک یا پشتیبانی‌نشده، فاصله‌ها، رنگ‌ها و اندازه‌ها و برجسته‌سازی وابسته به سبک یا پشتیبانی‌نشده، نام قلم، سرستون و ظاهر جدول و ساختارهای پیچیده ممکن است حذف یا تغییر کنند. فایل اصلی را نگه دارید و نتیجه را بررسی کنید.']);
   let numbering = new Map<string, { kind: 'bulletList' | 'orderedList'; style: string; start: number }>();
   let relationships: Document | null = null;
   try { if (parts['word/_rels/document.xml.rels']) relationships = xml(parts['word/_rels/document.xml.rels']); }
@@ -156,6 +157,13 @@ export function importDemoWord(bytes: Uint8Array): { content: JSONContent[]; war
             if (allProps.length === 1 && vertical.length === 1 && position.length === 0 && (value === 'superscript' || value === 'subscript' || value === 'baseline')) {
               if (value !== 'baseline') marks.push({ type: value });
             } else warnings.add('بالانویس یا پایین‌نویس بعضی متن‌ها نامعتبر، مبهم یا مبتنی بر جابه‌جایی است و منتقل نشد.');
+          }
+          const highlights = allProps.flatMap(p => children(p, 'highlight'));
+          if (highlights.length) {
+            const value = highlights.length === 1 ? attr(highlights[0], 'val') : null;
+            const color = value === null ? undefined : wordHighlightToCss(value);
+            if (allProps.length === 1 && highlights.length === 1 && color) marks.push({ type: 'highlight', attrs: { color } });
+            else if (!(allProps.length === 1 && highlights.length === 1 && value === 'none')) warnings.add('رنگ برجسته‌سازی بعضی متن‌ها نامعتبر یا پشتیبانی‌نشده است و منتقل نشد.');
           }
           const styleAttrs: Record<string, string> = {};
           const colors = allProps.flatMap(p => children(p, 'color'));

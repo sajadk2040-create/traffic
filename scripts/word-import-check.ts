@@ -74,6 +74,16 @@ async function main() {
   assert.ok(vertRoundtrip.content[0].content?.[0].marks?.some(m => m.type === 'superscript')); assert.ok(vertRoundtrip.content[1].content?.[0].marks?.some(m => m.type === 'subscript'));
   const tableVert = importDemoWord(zip(wrap(`<w:tbl><w:tr><w:tc>${colored('<w:vertAlign w:val="subscript"/>')}</w:tc></w:tr></w:tbl>`)));
   assert.ok(tableVert.content[0].content?.[0].content?.[0].content?.[0].content?.[0].marks?.some(m => m.type === 'subscript'));
+  const highlighted = importDemoWord(zip(wrap(['yellow', 'green', 'cyan', 'magenta', 'none', 'darkBlue', 'bogus'].map(value => colored(`<w:highlight w:val="${value}"/>`)).join('') + colored('<w:highlight w:val="yellow"/><w:highlight w:val="green"/>'))));
+  assert.deepEqual(highlighted.content.slice(0, 4).map(p => p.content?.[0].marks?.find(m => m.type === 'highlight')?.attrs?.color), ['#ffff00', '#00ff00', '#00ffff', '#ff00ff']);
+  assert.ok(highlighted.content.slice(4).every(p => !p.content?.[0].marks?.some(m => m.type === 'highlight'))); assert.ok(highlighted.warnings.some(w => w.includes('رنگ برجسته‌سازی بعضی متن‌ها')));
+  const highlightedDoc = schema.nodeFromJSON({ type: 'doc', content: highlighted.content }); highlightedDoc.check();
+  const highlightedBlob = await makeDemoWordBlob(highlightedDoc), highlightedRoundtrip = importDemoWord(new Uint8Array(await highlightedBlob.blob.arrayBuffer()));
+  assert.deepEqual(highlightedRoundtrip.content.slice(0, 4).map(p => p.content?.[0].marks?.find(m => m.type === 'highlight')?.attrs?.color), ['#ffff00', '#00ff00', '#00ffff', '#ff00ff']);
+  const pastelDoc = schema.nodeFromJSON({ type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'رنگ', marks: [{ type: 'highlight', attrs: { color: '#fef08a' } }] }] }] });
+  const pastelBlob = await makeDemoWordBlob(pastelDoc); assert.ok(pastelBlob.warnings.some(w => w.includes('رنگ‌های برجسته‌سازی')));
+  const highlightedTable = importDemoWord(zip(wrap(`<w:tbl><w:tr><w:tc>${colored('<w:highlight w:val="yellow"/>')}</w:tc></w:tr></w:tbl>`)));
+  assert.equal(highlightedTable.content[0].content?.[0].content?.[0].content?.[0].content?.[0].marks?.find(m => m.type === 'highlight')?.attrs?.color, '#ffff00');
   const listDoc = schema.nodeFromJSON({ type: 'doc', content: [
     { type: 'orderedList', attrs: { start: 4, demoListStyle: 'decimal' }, content: [{ type: 'listItem', content: [{ type: 'paragraph', attrs: { demoDirection: 'ltr', textAlign: 'left' }, content: [{ type: 'text', text: 'چهارم' }] }] }, { type: 'listItem', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'پنجم' }] }] }] },
     { type: 'bulletList', attrs: { demoListStyle: 'circle' }, content: [{ type: 'listItem', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'گلوله' }] }] }] },
