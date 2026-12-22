@@ -58,6 +58,13 @@ async function main() {
   assert.equal(colorRoundtrip.content[0].content?.[0].marks?.find(mark => mark.type === 'textStyle')?.attrs?.color, '#ab12ef');
   const tableColor = importDemoWord(zip(wrap(`<w:tbl><w:tr><w:tc>${colored('<w:color w:val="00AA00"/>')}</w:tc></w:tr></w:tbl>`)));
   assert.equal(tableColor.content[0].content?.[0].content?.[0].content?.[0].content?.[0].marks?.find(mark => mark.type === 'textStyle')?.attrs?.color, '#00aa00');
+  const sizes = importDemoWord(zip(wrap(colored('<w:color w:val="aabbcc"/><w:sz w:val="27"/><w:szCs w:val="27"/>') + colored('<w:sz w:val="20"/><w:szCs w:val="21"/>') + colored('<w:sz w:val="24"/>') + colored('<w:szCs w:val="24"/>') + colored('<w:sz w:val="10"/><w:szCs w:val="10"/>') + colored('<w:sz w:val="145"/><w:szCs w:val="145"/>') + colored('<w:sz w:val="24"/><w:sz w:val="24"/><w:szCs w:val="24"/>') + colored('<w:sz w:val="evil"/><w:szCs w:val="evil"/>'))));
+  assert.deepEqual(sizes.content[0].content?.[0].marks, [{ type: 'bold' }, { type: 'textStyle', attrs: { color: '#aabbcc', fontSize: '13.5pt' } }]);
+  assert.ok(sizes.content.slice(1).every(p => p.content?.[0].marks?.length === 1)); assert.ok(sizes.warnings.some(w => w.includes('اندازه قلم بعضی متن‌ها')));
+  const fontBlocks = [12, 13.5, 14, 17, 6, 72].map(n => ({ type: 'paragraph', content: [{ type: 'text', text: 'اندازه', marks: [{ type: 'textStyle', attrs: { fontSize: `${n}pt`, color: '#123abc' } }] }] }));
+  const fontBlob = await makeDemoWordBlob(schema.nodeFromJSON({ type: 'doc', content: fontBlocks }));
+  const fontRoundtrip = importDemoWord(new Uint8Array(await fontBlob.blob.arrayBuffer()));
+  assert.deepEqual(fontRoundtrip.content.map(node => node.content?.[0].marks?.find(mark => mark.type === 'textStyle')?.attrs), fontBlocks.map(node => node.content[0].marks[0].attrs));
   const listDoc = schema.nodeFromJSON({ type: 'doc', content: [
     { type: 'orderedList', attrs: { start: 4, demoListStyle: 'decimal' }, content: [{ type: 'listItem', content: [{ type: 'paragraph', attrs: { demoDirection: 'ltr', textAlign: 'left' }, content: [{ type: 'text', text: 'چهارم' }] }] }, { type: 'listItem', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'پنجم' }] }] }] },
     { type: 'bulletList', attrs: { demoListStyle: 'circle' }, content: [{ type: 'listItem', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'گلوله' }] }] }] },

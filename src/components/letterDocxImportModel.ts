@@ -90,7 +90,7 @@ export function importDemoWord(bytes: Uint8Array): { content: JSONContent[]; war
   const body = doc.documentElement.namespaceURI === W && doc.documentElement.localName === 'document' ? children(doc.documentElement, 'body')[0] : undefined;
   if (!validType || !body) throw new Error('document');
   let blocks = 0, chars = 0;
-  const warnings = new Set<string>(['ورود Word محدود است: فقط متن، بند، عنوان‌های استاندارد ۱ تا ۳، جدول ساده، تصویر داخلی ساده، تراز، جهت و فاصله‌گذاری و رنگ متن صریح پشتیبانی‌شده و قالب ضخیم، مورب، زیرخط و خط‌خورده منتقل می‌شوند. فهرست‌های صریح و سادهٔ تک‌سطحی در بدنه، با عدد یا حروف لاتین و نشانه‌های پشتیبانی‌شده منتقل می‌شوند؛ فهرست‌های چندسطحی، داخل جدول یا وابسته به سبک بند ممکن است به بند عادی تبدیل شوند و شماره یا نشانهٔ آنها حذف شود. ظاهر و تورفتگی فهرست‌ها ممکن است تفاوت کند. متن پنهان و حذف‌شده، تصاویر پیچیده یا بیرونی، پیوند، یادداشت، میدان، سربرگ و پانوشت، صفحه‌بندی، جهت و تراز وابسته به سبک یا پشتیبانی‌نشده، فاصله‌ها و رنگ‌های وابسته به سبک یا پشتیبانی‌نشده، قلم، سرستون و ظاهر جدول و ساختارهای پیچیده ممکن است حذف یا تغییر کنند. فایل اصلی را نگه دارید و نتیجه را بررسی کنید.']);
+  const warnings = new Set<string>(['ورود Word محدود است: فقط متن، بند، عنوان‌های استاندارد ۱ تا ۳، جدول ساده، تصویر داخلی ساده، تراز، جهت و فاصله‌گذاری، رنگ و اندازه قلم صریح پشتیبانی‌شده و قالب ضخیم، مورب، زیرخط و خط‌خورده منتقل می‌شوند. فهرست‌های صریح و سادهٔ تک‌سطحی در بدنه، با عدد یا حروف لاتین و نشانه‌های پشتیبانی‌شده منتقل می‌شوند؛ فهرست‌های چندسطحی، داخل جدول یا وابسته به سبک بند ممکن است به بند عادی تبدیل شوند و شماره یا نشانهٔ آنها حذف شود. ظاهر و تورفتگی فهرست‌ها ممکن است تفاوت کند. متن پنهان و حذف‌شده، تصاویر پیچیده یا بیرونی، پیوند، یادداشت، میدان، سربرگ و پانوشت، صفحه‌بندی، جهت و تراز وابسته به سبک یا پشتیبانی‌نشده، فاصله‌ها، رنگ‌ها و اندازه‌های وابسته به سبک یا پشتیبانی‌نشده، نام قلم، سرستون و ظاهر جدول و ساختارهای پیچیده ممکن است حذف یا تغییر کنند. فایل اصلی را نگه دارید و نتیجه را بررسی کنید.']);
   let numbering = new Map<string, { kind: 'bulletList' | 'orderedList'; style: string; start: number }>();
   let relationships: Document | null = null;
   try { if (parts['word/_rels/document.xml.rels']) relationships = xml(parts['word/_rels/document.xml.rels']); }
@@ -149,12 +149,20 @@ export function importDemoWord(bytes: Uint8Array): { content: JSONContent[]; war
           if (enabled(get('i')) || enabled(get('iCs'))) marks.push({ type: 'italic' });
           if (enabled(get('u'))) marks.push({ type: 'underline' });
           if (enabled(get('strike'))) marks.push({ type: 'strike' });
+          const styleAttrs: Record<string, string> = {};
           const colors = allProps.flatMap(p => children(p, 'color'));
           if (colors.length) {
             const color = colors[0], value = attr(color, 'val');
-            if (allProps.length === 1 && colors.length === 1 && value && /^[0-9a-f]{6}$/i.test(value) && !['themeColor', 'themeTint', 'themeShade'].some(key => color.hasAttributeNS(W, key))) marks.push({ type: 'textStyle', attrs: { color: `#${value.toLowerCase()}` } });
+            if (allProps.length === 1 && colors.length === 1 && value && /^[0-9a-f]{6}$/i.test(value) && !['themeColor', 'themeTint', 'themeShade'].some(key => color.hasAttributeNS(W, key))) styleAttrs.color = `#${value.toLowerCase()}`;
             else warnings.add('رنگ خودکار، وابسته به قالب یا نامعتبر بعضی متن‌ها منتقل نشد؛ رنگ متن را بررسی کنید.');
           }
+          const sizes = allProps.flatMap(p => children(p, 'sz')), complexSizes = allProps.flatMap(p => children(p, 'szCs'));
+          if (sizes.length || complexSizes.length) {
+            const normal = sizes.length === 1 ? attr(sizes[0], 'val') : null, complex = complexSizes.length === 1 ? attr(complexSizes[0], 'val') : null;
+            if (allProps.length === 1 && normal !== null && complex !== null && /^\d{1,3}$/.test(normal) && /^\d{1,3}$/.test(complex) && Number(normal) === Number(complex) && Number(normal) >= 12 && Number(normal) <= 144) styleAttrs.fontSize = `${Number(normal) / 2}pt`;
+            else warnings.add('اندازه قلم بعضی متن‌ها ناقص، ناسازگار یا خارج از محدوده است و منتقل نشد.');
+          }
+          if (Object.keys(styleAttrs).length) marks.push({ type: 'textStyle', attrs: styleAttrs });
           for (const run of children(child)) {
             if (run.localName === 't') { const node = textNode(run.textContent ?? '', marks); if (node) content.push(node); }
             else if (run.localName === 'tab') { const node = textNode('\t', marks); if (node) content.push(node); }
