@@ -6,6 +6,7 @@ import { demoLetterSchema, demoLetterDocumentFromText } from '../src/components/
 import { importDemoWord } from '../src/components/letterDocxImportModel.ts';
 import { applyDemoWordImport, canInsertDemoWord, containsDemoWordImportReferences, demoWordImportImageCounts, demoWordBookmarkConflict } from '../src/components/letterWordImportCommands';
 import { makeDemoWordBlob } from '../src/components/letterWordExportDemo.ts';
+import { DEMO_CELL_BACKGROUNDS } from '../src/components/letterCellPalette';
 import { crc32 } from '../src/utils/crc32';
 import { DEMO_PASTEL_HIGHLIGHTS, WORD_HIGHLIGHT_COLORS } from '../src/components/letterWordHighlight';
 
@@ -167,6 +168,17 @@ async function main() {
   const existingBookmark = schema.nodeFromJSON({ type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'demoBookmark', attrs: { name: 'DEST', bookmarkId: 'bm_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' } }] }] });
   assert.equal(demoWordBookmarkConflict(existingBookmark, [{ type: 'paragraph', content: [{ type: 'text', text: 'فریب', marks: [{ type: 'demoBookmarkLink', attrs: { targetId: 'DEST' } }] }] }], 'insert'), true);
   assert.equal(demoWordBookmarkConflict(existingBookmark, linkResult.content, 'insert'), true); assert.equal(demoWordBookmarkConflict(existingBookmark, linkResult.content, 'replace'), false);
+  const cell = (shade: string) => `<w:tc><w:tcPr>${shade}</w:tcPr>${para('خانه')}</w:tc>`;
+  const cellTable = (contents: string) => zip(wrap(`<w:tbl><w:tr>${contents}</w:tr></w:tbl>`));
+  const cellShades = importDemoWord(cellTable(Object.values(DEMO_CELL_BACKGROUNDS).map(value => cell(`<w:shd w:val="clear" w:fill="${value.slice(1).toUpperCase()}"/>`)).join('')));
+  assert.deepEqual(cellShades.content[0].content?.[0].content?.map(n => n.attrs?.demoCellBackground), Object.keys(DEMO_CELL_BACKGROUNDS));
+  const unsupportedShades = importDemoWord(cellTable(cell('<w:shd w:val="clear" w:fill="E0F2FE" w:themeFill="accent1"/>') + cell('<w:shd w:val="pct25" w:fill="E0F2FE"/>') + cell('<w:shd w:val="clear" w:fill="FF0000"/>') + cell('<w:shd w:val="clear" w:fill="E0F2FE"/><w:shd w:val="clear" w:fill="E0F2FE"/>')));
+  assert.ok(unsupportedShades.content[0].content?.[0].content?.every(n => !n.attrs?.demoCellBackground));
+  assert.ok(unsupportedShades.warnings.some(w => w.includes('رنگ پس‌زمینهٔ بعضی خانه‌های Word')));
+  const colorTable = schema.nodeFromJSON({ type: 'doc', content: [{ type: 'table', content: [{ type: 'tableRow', content: Object.keys(DEMO_CELL_BACKGROUNDS).map(background => ({ type: 'tableCell', attrs: { demoCellBackground: background }, content: [{ type: 'paragraph', content: [{ type: 'text', text: 'خانه' }] }] })) }] }] });
+  const colorTableBlob = await makeDemoWordBlob(colorTable), colorTableBack = importDemoWord(new Uint8Array(await colorTableBlob.blob.arrayBuffer()));
+  assert.deepEqual(colorTableBack.content[0].content?.[0].content?.map(n => n.attrs?.demoCellBackground), Object.keys(DEMO_CELL_BACKGROUNDS));
+  schema.nodeFromJSON({ type: 'doc', content: colorTableBack.content }).check();
   const listDoc = schema.nodeFromJSON({ type: 'doc', content: [
     { type: 'orderedList', attrs: { start: 4, demoListStyle: 'decimal' }, content: [{ type: 'listItem', content: [{ type: 'paragraph', attrs: { demoDirection: 'ltr', textAlign: 'left' }, content: [{ type: 'text', text: 'چهارم' }] }] }, { type: 'listItem', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'پنجم' }] }] }] },
     { type: 'bulletList', attrs: { demoListStyle: 'circle' }, content: [{ type: 'listItem', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'گلوله' }] }] }] },

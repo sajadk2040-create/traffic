@@ -1,3 +1,4 @@
+import { DEMO_CELL_BACKGROUNDS } from './letterCellPalette';
 import { Extension, getSchema, type JSONContent } from '@tiptap/core';
 import type { EditorState, Transaction } from '@tiptap/pm/state';
 import { CellSelection, isInTable, selectionCell, TableMap } from '@tiptap/pm/tables';
@@ -38,7 +39,7 @@ export const DEMO_SYMBOLS = [
   { label: 'درجه', text: '°' }, { label: 'درصد فارسی', text: '٪' },
 ] as const;
 const allowedBlockValue = (key: DemoBlockAttribute, value: string | null) => value === null || (key === 'demoLineHeight' ? (DEMO_LINE_HEIGHTS as readonly string[]).includes(value) : key === 'demoDirection' ? ['rtl', 'ltr'].includes(value) : (DEMO_PARAGRAPH_SPACING as readonly string[]).includes(value));
-export const DEMO_CELL_BACKGROUNDS = { sky: '#e0f2fe', teal: '#ccfbf1', amber: '#fef3c7', white: '#ffffff' } as const;
+export { DEMO_CELL_BACKGROUNDS } from './letterCellPalette';
 export const DEMO_CELL_BORDERS = { thin: '1px', medium: '2px', thick: '3px' } as const;
 export const DEMO_CELL_BORDER_COLORS = { slate: '#94a3b8', black: '#0f172a', blue: '#0369a1', teal: '#0f766e', red: '#b91c1c' } as const;
 export const DEMO_CELL_BORDER_STYLES = { solid: 'solid', dashed: 'dashed', dotted: 'dotted' } as const;
