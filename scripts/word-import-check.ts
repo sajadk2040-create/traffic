@@ -262,6 +262,16 @@ async function main() {
   assert.ok(alteredRect.content.every(n => n.type === 'paragraph')); assert.ok(alteredRect.warnings.some(w => w.includes('جدول پیچیده')));
   const parallelMerges = importDemoWord(zip(wrap(`<w:tbl><w:tr><w:tc><w:tcPr><w:vMerge w:val="restart"/></w:tcPr>${para('الف')}</w:tc><w:tc><w:tcPr><w:gridSpan w:val="2"/><w:vMerge w:val="restart"/></w:tcPr>${para('ب')}</w:tc></w:tr><w:tr><w:tc><w:tcPr><w:vMerge/></w:tcPr><w:p/></w:tc><w:tc><w:tcPr><w:gridSpan w:val="2"/><w:vMerge/></w:tcPr><w:p/></w:tc></w:tr></w:tbl>`)));
   assert.deepEqual(parallelMerges.content[0].content?.[0].content?.map(n => [n.attrs?.rowspan, n.attrs?.colspan ?? 1]), [[2, 1], [2, 2]]); assert.equal(parallelMerges.content[0].content?.[1].content?.length, 0); schema.nodeFromJSON({ type: 'doc', content: parallelMerges.content }).check();
+  const runFormat = (props: string, text = 'نمونه') => `<w:p><w:r><w:rPr>${props}</w:rPr><w:t>${text}</w:t></w:r></w:p>`;
+  const exactFormat = importDemoWord(zip(wrap(runFormat('<w:b/><w:bCs/><w:i/><w:iCs/><w:u w:val="single"/><w:strike/>'))));
+  assert.deepEqual(exactFormat.content[0].content?.[0].marks?.map(m => m.type), ['bold', 'italic', 'underline', 'strike']);
+  assert.ok(!exactFormat.warnings.some(w => w.includes('بین خط فارسی و لاتین') || w.includes('نوع یا رنگ زیرخط')));
+  const approximateFormat = importDemoWord(zip(wrap(runFormat('<w:b/><w:bCs w:val="0"/><w:u w:val="double" w:color="FF0000"/>') + runFormat('<w:iCs/><w:u w:val="mystery"/><w:dstrike/>') + runFormat('<w:u w:val="none"/><w:strike w:val="0"/>') + runFormat('<w:b/><w:b w:val="0"/><w:strike w:val="invalid"/>'))));
+  assert.ok(approximateFormat.content[0].content?.[0].marks?.some(m => m.type === 'bold')); assert.ok(approximateFormat.content[0].content?.[0].marks?.some(m => m.type === 'underline'));
+  assert.ok(!approximateFormat.content[1].content?.[0].marks?.some(m => m.type === 'underline')); assert.ok(!approximateFormat.content[2].content?.[0].marks?.length);
+  assert.ok(approximateFormat.warnings.some(w => w.includes('بین خط فارسی و لاتین'))); assert.ok(approximateFormat.warnings.some(w => w.includes('نوع یا رنگ زیرخط'))); assert.ok(approximateFormat.warnings.some(w => w.includes('نوع خط‌خوردگی')));
+  const hiddenDuplicate = importDemoWord(zip(wrap(para('پیدا') + '<w:p><w:r><w:rPr/><w:rPr><w:vanish/></w:rPr><w:t>مخفی</w:t></w:r></w:p>')));
+  assert.ok(!JSON.stringify(hiddenDuplicate.content).includes('مخفی'));
   const listDoc = schema.nodeFromJSON({ type: 'doc', content: [
     { type: 'orderedList', attrs: { start: 4, demoListStyle: 'decimal' }, content: [{ type: 'listItem', content: [{ type: 'paragraph', attrs: { demoDirection: 'ltr', textAlign: 'left' }, content: [{ type: 'text', text: 'چهارم' }] }] }, { type: 'listItem', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'پنجم' }] }] }] },
     { type: 'bulletList', attrs: { demoListStyle: 'circle' }, content: [{ type: 'listItem', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'گلوله' }] }] }] },

@@ -158,14 +158,33 @@ export function importDemoWord(bytes: Uint8Array): { content: JSONContent[]; war
           bookmarkCount++; if (bookmarkCount > MAX_BLOCKS) throw new Error('limit');
           content.push({ type: 'demoBookmark', attrs: { name: acceptedBookmarks.get(child), bookmarkId: null } });
         } else if (child.localName === 'r') {
-          const allProps = children(child, 'rPr'), props = allProps[0], pc = props ? children(props) : [];
-          const get = (name: string) => pc.find(e => e.localName === name);
-          if (enabled(get('vanish')) || enabled(get('webHidden'))) continue;
+          const allProps = children(child, 'rPr');
+          if (allProps.some(p => children(p, 'vanish').some(enabled) || children(p, 'webHidden').some(enabled))) continue;
           const marks: { type: string; attrs?: Record<string, string> }[] = [];
-          if (enabled(get('b')) || enabled(get('bCs'))) marks.push({ type: 'bold' });
-          if (enabled(get('i')) || enabled(get('iCs'))) marks.push({ type: 'italic' });
-          if (enabled(get('u'))) marks.push({ type: 'underline' });
-          if (enabled(get('strike'))) marks.push({ type: 'strike' });
+          const flags = (name: string): boolean | null | 'invalid' => {
+            const items = allProps.flatMap(p => children(p, name)); if (!items.length) return null;
+            if (allProps.length !== 1 || items.length !== 1 || items[0].children.length || Array.from(items[0].attributes).some(a => a.namespaceURI === W && a.localName !== 'val')) return 'invalid';
+            const raw = attr(items[0], 'val'), value = raw === null ? 'true' : raw.toLowerCase();
+            if (['1', 'true', 'on'].includes(value)) return true;
+            if (['0', 'false', 'off'].includes(value)) return false;
+            return 'invalid';
+          };
+          for (const [plain, complex, type] of [['b', 'bCs', 'bold'], ['i', 'iCs', 'italic']] as const) {
+            const a = flags(plain), b = flags(complex);
+            if (a === true || b === true) marks.push({ type });
+            if (a === 'invalid' || b === 'invalid' || ((a === true || b === true) && a !== b)) warnings.add('قالب ضخیم یا مورب بعضی متن‌ها بین خط فارسی و لاتین متفاوت، ناقص یا نامعتبر است؛ نمایش به‌صورت یکسان و تقریبی انجام می‌شود.');
+          }
+          const underline = allProps.flatMap(p => children(p, 'u'));
+          if (underline.length) {
+            const u = underline[0], value = (attr(u, 'val') ?? '').toLowerCase();
+            const valid = allProps.length === 1 && underline.length === 1 && !u.children.length;
+            const variants = ['single', 'double', 'words', 'dotted', 'dottedheavy', 'dash', 'dashedheavy', 'dashlong', 'dashlongheavy', 'dotdash', 'dashdotheavy', 'dotdotdash', 'dashdotdotheavy', 'wave', 'wavyheavy', 'wavydouble', 'thick'];
+            if (valid && variants.includes(value)) marks.push({ type: 'underline' });
+            const extra = Array.from(u.attributes).some(a => a.namespaceURI === W && a.localName !== 'val' && !(a.localName === 'color' && a.value === 'auto'));
+            if (!valid || (!variants.includes(value) && value !== 'none') || (value !== 'single' && value !== 'none') || extra) warnings.add('نوع یا رنگ زیرخط بعضی متن‌ها نامعتبر یا پیچیده است؛ زیرخط ممکن است ساده شود یا منتقل نشود.');
+          }
+          const strike = flags('strike'); if (strike === true) marks.push({ type: 'strike' });
+          if (strike === 'invalid' || allProps.some(p => children(p, 'dstrike').some(enabled))) warnings.add('نوع خط‌خوردگی بعضی متن‌ها نامعتبر یا پیچیده است و ممکن است حفظ نشود.');
           if (linkTarget) marks.push({ type: 'demoBookmarkLink', attrs: { targetId: linkTarget } });
           const vertical = allProps.flatMap(p => children(p, 'vertAlign'));
           const position = allProps.flatMap(p => children(p, 'position'));
