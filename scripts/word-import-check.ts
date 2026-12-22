@@ -272,6 +272,12 @@ async function main() {
   assert.ok(approximateFormat.warnings.some(w => w.includes('بین خط فارسی و لاتین'))); assert.ok(approximateFormat.warnings.some(w => w.includes('نوع یا رنگ زیرخط'))); assert.ok(approximateFormat.warnings.some(w => w.includes('نوع خط‌خوردگی')));
   const hiddenDuplicate = importDemoWord(zip(wrap(para('پیدا') + '<w:p><w:r><w:rPr/><w:rPr><w:vanish/></w:rPr><w:t>مخفی</w:t></w:r></w:p>')));
   assert.ok(!JSON.stringify(hiddenDuplicate.content).includes('مخفی'));
+  const fieldDoc = importDemoWord(zip(wrap('<w:p><w:fldSimple w:instr="DDEAUTO dangerous"><w:r><w:rPr><w:b/><w:bCs/></w:rPr><w:t>نتیجه ذخیره‌شده</w:t><w:noBreakHyphen/><w:softHyphen/><w:t>ادامه</w:t></w:r></w:fldSimple><w:r><w:fldChar w:fldCharType="begin"/><w:instrText>SECRET INSTRUCTION</w:instrText><w:fldChar w:fldCharType="separate"/><w:t>نتیجه دیگر</w:t><w:fldChar w:fldCharType="end"/></w:r></w:p>')));
+  assert.equal(fieldDoc.content[0].content?.map(n => n.text ?? '').join(''), 'نتیجه ذخیره‌شده\u2011\u00adادامهنتیجه دیگر');
+  assert.ok(fieldDoc.warnings.some(w => w.includes('میدان‌های Word اجرا یا به‌روزرسانی نمی‌شوند'))); assert.ok(!JSON.stringify(fieldDoc.content).includes('SECRET')); assert.ok(!JSON.stringify(fieldDoc.content).includes('DDEAUTO'));
+  assert.ok(fieldDoc.content[0].content?.[0].marks?.some(m => m.type === 'bold'));
+  const fieldBlob = await makeDemoWordBlob(schema.nodeFromJSON({ type: 'doc', content: fieldDoc.content })), fieldBack = importDemoWord(new Uint8Array(await fieldBlob.blob.arrayBuffer()));
+  assert.equal(fieldBack.content[0].content?.map(n => n.text ?? '').join(''), 'نتیجه ذخیره‌شده\u2011\u00adادامهنتیجه دیگر');
   const listDoc = schema.nodeFromJSON({ type: 'doc', content: [
     { type: 'orderedList', attrs: { start: 4, demoListStyle: 'decimal' }, content: [{ type: 'listItem', content: [{ type: 'paragraph', attrs: { demoDirection: 'ltr', textAlign: 'left' }, content: [{ type: 'text', text: 'چهارم' }] }] }, { type: 'listItem', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'پنجم' }] }] }] },
     { type: 'bulletList', attrs: { demoListStyle: 'circle' }, content: [{ type: 'listItem', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'گلوله' }] }] }] },
