@@ -90,8 +90,8 @@ export function importDemoWord(bytes: Uint8Array): { content: JSONContent[]; war
   const validType = Array.from(types.getElementsByTagNameNS(CT, 'Override')).some(el => el.getAttribute('PartName') === '/word/document.xml' && el.getAttribute('ContentType') === MAIN);
   const body = doc.documentElement.namespaceURI === W && doc.documentElement.localName === 'document' ? children(doc.documentElement, 'body')[0] : undefined;
   if (!validType || !body) throw new Error('document');
-  let blocks = 0, chars = 0, pageBreakCount = 0;
-  const warnings = new Set<string>(['ورود Word محدود است: فقط متن، بند، عنوان‌های استاندارد ۱ تا ۳، جدول ساده، تصویر داخلی ساده، شکست صفحه مستقل و شروع صریح بند ساده از صفحه بعد، تراز، جهت و فاصله‌گذاری، رنگ، اندازه و نام قلم صریح پشتیبانی‌شده و قالب ضخیم، مورب، زیرخط، خط‌خورده و بالانویس یا پایین‌نویس و برجسته‌سازی صریح پشتیبانی‌شده منتقل می‌شوند. فهرست‌های صریح و سادهٔ تک‌سطحی در بدنه، با عدد یا حروف لاتین و نشانه‌های پشتیبانی‌شده منتقل می‌شوند؛ فهرست‌های چندسطحی، داخل جدول یا وابسته به سبک بند ممکن است به بند عادی تبدیل شوند و شماره یا نشانهٔ آنها حذف شود. ظاهر و تورفتگی فهرست‌ها ممکن است تفاوت کند. متن پنهان و حذف‌شده، تصاویر پیچیده یا بیرونی، پیوند، یادداشت، میدان، سربرگ و پانوشت، صفحه‌بندی، جهت و تراز وابسته به سبک یا پشتیبانی‌نشده، فاصله‌ها، رنگ‌ها و اندازه‌ها، نام قلم، سایه و برجسته‌سازی وابسته به سبک یا پشتیبانی‌نشده، سرستون و ظاهر جدول و ساختارهای پیچیده ممکن است حذف یا تغییر کنند. فایل اصلی را نگه دارید و نتیجه را بررسی کنید.']);
+  let blocks = 0, chars = 0, pageBreakCount = 0, ruleCount = 0;
+  const warnings = new Set<string>(['ورود Word محدود است: فقط متن، بند، عنوان‌های استاندارد ۱ تا ۳، جدول ساده، تصویر داخلی ساده، خط افقی محدود، شکست صفحه مستقل و شروع صریح بند ساده از صفحه بعد، تراز، جهت و فاصله‌گذاری، رنگ، اندازه و نام قلم صریح پشتیبانی‌شده و قالب ضخیم، مورب، زیرخط، خط‌خورده و بالانویس یا پایین‌نویس و برجسته‌سازی صریح پشتیبانی‌شده منتقل می‌شوند. فهرست‌های صریح و سادهٔ تک‌سطحی در بدنه، با عدد یا حروف لاتین و نشانه‌های پشتیبانی‌شده منتقل می‌شوند؛ فهرست‌های چندسطحی، داخل جدول یا وابسته به سبک بند ممکن است به بند عادی تبدیل شوند و شماره یا نشانهٔ آنها حذف شود. ظاهر و تورفتگی فهرست‌ها ممکن است تفاوت کند. متن پنهان و حذف‌شده، تصاویر پیچیده یا بیرونی، پیوند، یادداشت، میدان، سربرگ و پانوشت، صفحه‌بندی، جهت و تراز وابسته به سبک یا پشتیبانی‌نشده، فاصله‌ها، رنگ‌ها و اندازه‌ها، نام قلم، سایه و برجسته‌سازی وابسته به سبک یا پشتیبانی‌نشده، سرستون و ظاهر جدول و ساختارهای پیچیده ممکن است حذف یا تغییر کنند. فایل اصلی را نگه دارید و نتیجه را بررسی کنید.']);
   let numbering = new Map<string, { kind: 'bulletList' | 'orderedList'; style: string; start: number }>();
   let relationships: Document | null = null;
   try { if (parts['word/_rels/document.xml.rels']) relationships = xml(parts['word/_rels/document.xml.rels']); }
@@ -222,7 +222,23 @@ export function importDemoWord(bytes: Uint8Array): { content: JSONContent[]; war
     return 'invalid';
   };
   const pageBeforeWarning = 'تنظیم شروع از صفحهٔ بعد در بعضی بندها نامعتبر یا در ساختاری پشتیبانی‌نشده است و منتقل نشد.';
-  const wordParagraph = (element: Element, allowImage: boolean, handledPageBefore = false): JSONContent => {
+  // Recognize only the exact separator produced by this editor, not arbitrary bordered paragraphs.
+  const exportedHorizontalRule = (element: Element): boolean => {
+    const parts = Array.from(element.children);
+    if (parts.length !== 1 || parts[0].namespaceURI !== W || parts[0].localName !== 'pPr') return false;
+    const properties = parts[0], props = Array.from(properties.children);
+    if (props.length !== 3 || props.some(p => p.namespaceURI !== W || !['pBdr', 'bidi', 'spacing'].includes(p.localName))) return false;
+    const border = children(properties, 'pBdr'), bidi = children(properties, 'bidi'), spacing = children(properties, 'spacing');
+    const attributes = (el: Element, allowed: string[]) => Array.from(el.attributes).every(a => a.namespaceURI === W && allowed.includes(a.localName));
+    if (border.length !== 1 || bidi.length !== 1 || spacing.length !== 1 || border[0].attributes.length || bidi[0].attributes.length || bidi[0].children.length || spacing[0].children.length || !attributes(spacing[0], ['before', 'after']) || attr(spacing[0], 'before') !== '80' || attr(spacing[0], 'after') !== '80') return false;
+    const edges = Array.from(border[0].children);
+    return edges.length === 2 && children(border[0], 'bottom').length === 1 && children(border[0], 'between').length === 1 && edges.every(edge => edge.namespaceURI === W && ['bottom', 'between'].includes(edge.localName) && !edge.children.length && attributes(edge, ['val', 'color', 'sz']) && attr(edge, 'val') === 'single' && attr(edge, 'color')?.toLowerCase() === '94a3b8' && attr(edge, 'sz') === '6');
+  };
+  const wordParagraph = (element: Element, allowImage: boolean, handledPageBefore = false, allowRule = true): JSONContent => {
+    if (allowRule && exportedHorizontalRule(element)) {
+      countBlock(); ruleCount++; warnings.add('خط افقی ساده وارد شد؛ ظاهر و فاصلهٔ آن ممکن است با Word تفاوت کند.'); return { type: 'horizontalRule' };
+    }
+    if (children(element, 'pPr').some(p => children(p, 'pBdr').length)) warnings.add('حاشیهٔ بعضی بندهای Word به خط افقی تبدیل نشد و حفظ نمی‌شود.');
     const before = pageBreakBefore(element);
     if (!handledPageBefore && (before === 'on' || before === 'invalid')) warnings.add(pageBeforeWarning);
     const hasImage = ['drawing', 'pict', 'object'].some(name => element.getElementsByTagNameNS(W, name).length > 0);
@@ -258,7 +274,7 @@ export function importDemoWord(bytes: Uint8Array): { content: JSONContent[]; war
     for (const row of children(table, 'tr')) for (const cell of children(row, 'tc')) {
       const paragraphs = Array.from(cell.getElementsByTagNameNS(W, 'p'));
       if (!paragraphs.length) { countBlock(); output.push({ type: 'paragraph' }); }
-      else for (const p of paragraphs) output.push(wordParagraph(p, false));
+      else for (const p of paragraphs) output.push(wordParagraph(p, false, false, false));
     }
   };
   const nextNumber = new Map<string, number>();
@@ -278,7 +294,7 @@ export function importDemoWord(bytes: Uint8Array): { content: JSONContent[]; war
         countBlock(); pageBreakCount++; activeList = null; output.push({ type: 'demoPageBreak' });
         warnings.add('شروع بند از صفحهٔ بعد به شکست صفحهٔ جدا تبدیل شد؛ این شکست دیگر به بند وابسته نیست و پیش‌نمایش صفحه‌بندی واقعی ندارد.');
       } else if (before === 'on' || before === 'invalid') warnings.add(pageBeforeWarning);
-      const entry = wordParagraph(block, !info.present || info.id === '0', true);
+      const entry = wordParagraph(block, !info.present || info.id === '0', true, !info.present || info.id === '0');
       if (!canGroup || !definition || !info.id || entry.type !== 'paragraph') {
         if (info.present && info.id !== '0') warnings.add(listWarning);
         activeList = null; output.push(entry); continue;
@@ -305,12 +321,12 @@ export function importDemoWord(bytes: Uint8Array): { content: JSONContent[]; war
       countBlock();
       output.push({ type: 'table', content: cells.map(row => ({ type: 'tableRow', content: row.map(cell => {
         const content = children(cell, 'p').map(p => wordParagraph(p, true));
-        if (content[content.length - 1]?.type === 'image') { countBlock(); content.push({ type: 'paragraph' }); }
+        if (['image', 'horizontalRule'].includes(content[content.length - 1]?.type ?? '')) { countBlock(); content.push({ type: 'paragraph' }); }
         return { type: 'tableCell', content };
       }) })) });
     }
   }
-  if (!output.length || (!chars && !imageCount && !pageBreakCount)) throw new Error('empty');
-  if (['image', 'demoPageBreak'].includes(output[output.length - 1]?.type ?? '')) { countBlock(); output.push({ type: 'paragraph' }); }
+  if (!output.length || (!chars && !imageCount && !pageBreakCount && !ruleCount)) throw new Error('empty');
+  if (['image', 'demoPageBreak', 'horizontalRule'].includes(output[output.length - 1]?.type ?? '')) { countBlock(); output.push({ type: 'paragraph' }); }
   return { content: output, warnings: [...warnings] };
 }

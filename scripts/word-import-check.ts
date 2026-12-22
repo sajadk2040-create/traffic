@@ -125,6 +125,18 @@ async function main() {
   assert.ok(!badBefore.content.some(n => n.type === 'demoPageBreak')); assert.ok(badBefore.warnings.some(w => w.includes('تنظیم شروع از صفحهٔ بعد')));
   const beforeBlob = await makeDemoWordBlob(schema.nodeFromJSON({ type: 'doc', content: beforeImported.content }));
   const beforeBack = importDemoWord(new Uint8Array(await beforeBlob.blob.arrayBuffer())); assert.deepEqual(beforeBack.content.map(n => n.type), beforeImported.content.map(n => n.type));
+  const ruleDoc = schema.nodeFromJSON({ type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'پیش' }] }, { type: 'horizontalRule' }, { type: 'paragraph', content: [{ type: 'text', text: 'پس' }] }, { type: 'table', content: [{ type: 'tableRow', content: [{ type: 'tableCell', content: [{ type: 'horizontalRule' }, { type: 'paragraph' }] }] }] }] });
+  const ruleBlob = await makeDemoWordBlob(ruleDoc), rules = importDemoWord(new Uint8Array(await ruleBlob.blob.arrayBuffer()));
+  assert.deepEqual(rules.content.map(n => n.type), ['paragraph', 'horizontalRule', 'paragraph', 'table']);
+  assert.deepEqual(rules.content[3].content?.[0].content?.[0].content?.map(n => n.type), ['horizontalRule', 'paragraph']);
+  assert.ok(rules.warnings.some(w => w.includes('خط افقی ساده وارد شد'))); schema.nodeFromJSON({ type: 'doc', content: rules.content }).check();
+  const ruleParts = unzipSync(new Uint8Array(await ruleBlob.blob.arrayBuffer())), ruleXml = strFromU8(ruleParts['word/document.xml']);
+  const rulePara = ruleXml.match(/<w:p><w:pPr><w:pBdr>.*?<\/w:pBdr>.*?<\/w:pPr><\/w:p>/)?.[0]; assert.ok(rulePara);
+  const ruleOnly = importDemoWord(zip(wrap(rulePara!))); assert.deepEqual(ruleOnly.content.map(n => n.type), ['horizontalRule', 'paragraph']);
+  const changedRule = importDemoWord(zip(wrap(rulePara!.replace('w:sz="6"', 'w:sz="12"') + para('متن'))));
+  assert.ok(!changedRule.content.some(n => n.type === 'horizontalRule')); assert.ok(changedRule.warnings.some(w => w.includes('حاشیهٔ بعضی بندهای Word')));
+  const textBorder = importDemoWord(zip(wrap(rulePara!.replace('</w:pPr>', '</w:pPr><w:r><w:t>متن</w:t></w:r>'))));
+  assert.equal(textBorder.content[0].type, 'paragraph'); assert.equal(textBorder.content[0].content?.[0].text, 'متن'); assert.ok(textBorder.warnings.some(w => w.includes('حاشیهٔ بعضی بندهای Word')));
   const listDoc = schema.nodeFromJSON({ type: 'doc', content: [
     { type: 'orderedList', attrs: { start: 4, demoListStyle: 'decimal' }, content: [{ type: 'listItem', content: [{ type: 'paragraph', attrs: { demoDirection: 'ltr', textAlign: 'left' }, content: [{ type: 'text', text: 'چهارم' }] }] }, { type: 'listItem', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'پنجم' }] }] }] },
     { type: 'bulletList', attrs: { demoListStyle: 'circle' }, content: [{ type: 'listItem', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'گلوله' }] }] }] },

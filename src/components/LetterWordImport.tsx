@@ -10,7 +10,7 @@ const button = 'min-h-[44px] rounded-lg border border-slate-300 bg-white px-3 te
 type Imported = ReturnType<typeof importDemoWord>;
 function previewText(content: Imported['content']): string {
   let text = '';
-  const visit = (items: Imported['content']) => { for (const node of items) { if (text.length >= 600) return; if (node.type === 'text') text += node.text ?? ''; else if (node.type === 'hardBreak') text += '\n'; else if (node.type === 'demoPageBreak') text += '[شکست صفحه دستی]\n'; else if (node.type === 'image') text += `[تصویر: ${node.attrs?.alt ?? 'تصویر'}]\n`; else if (node.content) { visit(node.content); if (['paragraph', 'heading', 'tableCell'].includes(node.type ?? '')) text += '\n'; } } };
+  const visit = (items: Imported['content']) => { for (const node of items) { if (text.length >= 600) return; if (node.type === 'text') text += node.text ?? ''; else if (node.type === 'hardBreak') text += '\n'; else if (node.type === 'horizontalRule') text += '[خط افقی]\n'; else if (node.type === 'demoPageBreak') text += '[شکست صفحه دستی]\n'; else if (node.type === 'image') text += `[تصویر: ${node.attrs?.alt ?? 'تصویر'}]\n`; else if (node.content) { visit(node.content); if (['paragraph', 'heading', 'tableCell'].includes(node.type ?? '')) text += '\n'; } } };
   visit(content); return text.slice(0, 600);
 }
 /** Try a local browser decode before committing; this is not full image validation. */
@@ -44,7 +44,7 @@ export function LetterWordImport({ editor }: { editor: Editor }) {
       if (!(await validateImportedImages(parsed.content))) throw new Error('image');
       if (request.current === id) { setResult(parsed); setMessage('فایل خوانده شد؛ روش ورود را انتخاب و هشدارها را بررسی کنید.'); }
     } catch (error) {
-      if (request.current === id) setMessage(error instanceof Error && error.message === 'limit' ? 'تعداد بندها یا حجم متن فایل بیش از حد مجاز است.' : error instanceof Error && error.message === 'empty' ? 'فایل متن، تصویر یا شکست صفحه قابل‌ورودی ندارد؛ سایر محتوای غیرمتنی منتقل نمی‌شوند.' : error instanceof Error && error.message === 'image' ? 'یکی از تصاویر قابل خواندن نیست؛ ورود انجام نشد و متن فعلی تغییر نکرد.' : 'خواندن DOCX ممکن نشد؛ فایل رمزگذاری‌شده، خیلی بزرگ، خراب یا دارای ساختار پشتیبانی‌نشده پذیرفته نمی‌شود.');
+      if (request.current === id) setMessage(error instanceof Error && error.message === 'limit' ? 'تعداد بندها یا حجم متن فایل بیش از حد مجاز است.' : error instanceof Error && error.message === 'empty' ? 'فایل متن، تصویر، خط افقی یا شکست صفحه قابل‌ورودی ندارد؛ سایر محتوای غیرمتنی منتقل نمی‌شوند.' : error instanceof Error && error.message === 'image' ? 'یکی از تصاویر قابل خواندن نیست؛ ورود انجام نشد و متن فعلی تغییر نکرد.' : 'خواندن DOCX ممکن نشد؛ فایل رمزگذاری‌شده، خیلی بزرگ، خراب یا دارای ساختار پشتیبانی‌نشده پذیرفته نمی‌شود.');
     } finally { if (request.current === id) setBusy(false); }
   };
   const apply = (mode: 'insert' | 'replace', expectedDoc: PMNode) => {
