@@ -1,3 +1,4 @@
+import { demoImageDataUrlAllowed, DEMO_IMAGE_MAX_COUNT } from '../sim/letterImageDemo';
 import type { JSONContent } from '@tiptap/core';
 
 /** Counts the parsed result, not the original Word file or dropped content. */
@@ -19,4 +20,18 @@ export function demoWordImportSummary(content: JSONContent[]) {
     if (node.content) for (const child of node.content) pending.push(child);
   }
   return counts;
+}
+
+/** Preview only bounded, local PNG/JPEG data URLs; preserve document order. */
+export function demoWordImportPreviewImages(content: JSONContent[]): { src: string; alt: string }[] {
+  const images: { src: string; alt: string }[] = [], pending = [...content].reverse();
+  while (pending.length && images.length < DEMO_IMAGE_MAX_COUNT) {
+    const node = pending.pop()!;
+    if (node.type === 'image' && demoImageDataUrlAllowed(node.attrs?.src) && /^data:image\/(?:png|jpeg);base64,/.test(node.attrs.src)) {
+      const alt = typeof node.attrs.alt === 'string' ? node.attrs.alt.slice(0, 120) : '';
+      images.push({ src: node.attrs.src, alt: alt || 'تصویر واردشده از Word' });
+    }
+    if (node.content) for (let index = node.content.length - 1; index >= 0; index--) pending.push(node.content[index]);
+  }
+  return images;
 }

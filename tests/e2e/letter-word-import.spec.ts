@@ -55,13 +55,14 @@ function imageDocx(image: Buffer) {
 }
 
 test('embedded images are decoded locally, counted, undoable and exported', async ({ page }, testInfo) => {
-  test.skip(testInfo.project.name === 'mobile-rtl', 'Desktop keyboard coverage.'); test.setTimeout(110_000);
+  test.skip(testInfo.project.name === 'mobile-rtl', 'Desktop keyboard coverage.'); test.setTimeout(160_000);
   await page.goto('/'); await page.getByRole('button', { name: 'فرایندهای نمونه', exact: true }).click(); await page.getByText('نمونه کارتابل مشترک نامه و فرایند').click();
   await page.locator('tbody tr').filter({ hasText: 'پیش‌نویس فرضی درخواست' }).first().dblclick(); const dialog = page.getByRole('dialog', { name: 'پیش‌نویس فرضی درخواست' });
   await dialog.getByRole('button', { name: 'ویرایش پیش‌نویس فرضی' }).click(); const editor = dialog.locator('.letter-rich-content[contenteditable=true]'); await expect(editor).toBeVisible();
   await dialog.getByRole('tab', { name: 'ابزارها و فایل' }).click(); await dialog.getByText('ورود فایل Word آزمایشی', { exact: true }).click();
-  const input = dialog.getByLabel('انتخاب فایل Word'); await input.setInputFiles(imageDocx(pngFixture)); await expect(dialog.getByLabel('پیش‌نمایش متن Word')).toContainText('شرح واردشده');
+  const input = dialog.getByLabel('انتخاب فایل Word'); await input.setInputFiles(imageDocx(pngFixture)); await expect(dialog.getByLabel('پیش‌نمایش متن Word')).toContainText('شرح واردشده'); const imagePreview = dialog.getByRole('region', { name: 'پیش‌نمایش تصاویر Word' }); const thumbnail = imagePreview.getByRole('img', { name: 'پیش‌نمایش: شرح واردشده' }); await expect(thumbnail).toBeVisible(); await expect(thumbnail).toHaveAttribute('src', /^data:image\/png;base64,/); expect(await thumbnail.evaluate(el => [el.naturalWidth, el.naturalHeight])).toEqual([400, 200]); await expect(editor.locator('img[alt="شرح واردشده"]')).toHaveCount(0);
   await dialog.getByRole('button', { name: 'جایگزینی کل متن با Word' }).click(); await dialog.getByRole('button', { name: 'تأیید جایگزینی متن' }).click();
+  await expect(imagePreview).toHaveCount(0);
   const images = editor.locator('img[alt="شرح واردشده"]'); await expect(images).toHaveCount(1); await expect(images.first()).toHaveCSS('width', '200px');
   expect(await images.first().evaluate(el => [el.naturalWidth, el.naturalHeight])).toEqual([400, 200]);
   await page.keyboard.press('Control+z'); await expect(images).toHaveCount(0); await page.keyboard.press('Control+Shift+z'); await expect(images).toHaveCount(1);
