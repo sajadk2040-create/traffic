@@ -191,3 +191,17 @@ test('Word insertion reports and replaces the current text selection', async ({ 
   await dialog.getByRole('button', { name: 'درج محتوای Word در محل انتخاب' }).click(); await expect(editor).not.toContainText('متن قدیمی'); await expect(editor).toContainText('عنوان وارده');
   await page.keyboard.press('Control+z'); await expect(editor).toContainText('متن قدیمی'); await expect(editor).not.toContainText('عنوان وارده');
 });
+
+test('tracked Word movement imports simple destination text but not deleted text', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name === 'mobile-rtl', 'Desktop coverage.'); test.setTimeout(120_000);
+  const xml = '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>ابتدا</w:t></w:r><w:moveFrom w:id="1"><w:r><w:t>مبدأ قدیمی</w:t></w:r></w:moveFrom><w:moveTo w:id="1"><w:r><w:rPr><w:b/><w:bCs/></w:rPr><w:t>مقصد تازه</w:t></w:r></w:moveTo><w:del w:id="2"><w:r><w:delText>متن حذف‌شده</w:delText></w:r></w:del></w:p></w:body></w:document>';
+  const tracked = { name: 'tracked.docx', mimeType: file.mimeType, buffer: Buffer.from(zipSync({ '[Content_Types].xml': strToU8(types), 'word/document.xml': strToU8(xml) })) };
+  await page.goto('/'); await page.getByRole('button', { name: 'فرایندهای نمونه', exact: true }).click(); await page.getByText('نمونه کارتابل مشترک نامه و فرایند').click();
+  await page.locator('tbody tr').filter({ hasText: 'پیش‌نویس فرضی درخواست' }).first().dblclick(); const dialog = page.getByRole('dialog', { name: 'پیش‌نویس فرضی درخواست' });
+  await dialog.getByRole('button', { name: 'ویرایش پیش‌نویس فرضی' }).click(); const editor = dialog.locator('.letter-rich-content[contenteditable=true]'); const original = await editor.innerText();
+  await dialog.getByRole('tab', { name: 'ابزارها و فایل' }).click(); await dialog.getByText('ورود فایل Word آزمایشی', { exact: true }).click(); await dialog.getByLabel('انتخاب فایل Word').setInputFiles(tracked);
+  const preview = dialog.getByLabel('پیش‌نمایش متن Word'); await expect(preview).toContainText('مقصد تازه'); await expect(preview).not.toContainText('مبدأ قدیمی'); await expect(dialog.getByText(/تاریخچه و علامت‌گذاری تغییرات Word منتقل نمی‌شود/)).toBeVisible();
+  await dialog.getByRole('button', { name: 'جایگزینی کل متن با Word' }).click(); await dialog.getByRole('button', { name: 'تأیید جایگزینی متن' }).click();
+  await expect(editor.locator('strong')).toContainText('مقصد تازه'); await expect(editor).not.toContainText('مبدأ قدیمی'); await expect(editor).not.toContainText('متن حذف‌شده');
+  await page.keyboard.press('Control+z'); expect(await editor.innerText()).toBe(original);
+});

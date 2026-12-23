@@ -273,6 +273,11 @@ async function main() {
   assert.ok(approximateFormat.warnings.some(w => w.includes('بین خط فارسی و لاتین'))); assert.ok(approximateFormat.warnings.some(w => w.includes('نوع یا رنگ زیرخط'))); assert.ok(approximateFormat.warnings.some(w => w.includes('نوع خط‌خوردگی')));
   const hiddenDuplicate = importDemoWord(zip(wrap(para('پیدا') + '<w:p><w:r><w:rPr/><w:rPr><w:vanish/></w:rPr><w:t>مخفی</w:t></w:r></w:p>')));
   assert.ok(!JSON.stringify(hiddenDuplicate.content).includes('مخفی'));
+  const trackedDoc = importDemoWord(zip(wrap('<w:p><w:r><w:t>قبل</w:t></w:r><w:moveFrom w:id="1"><w:r><w:t>مبدأ حذف</w:t></w:r></w:moveFrom><w:del w:id="2"><w:r><w:t>حذف‌شده</w:t></w:r></w:del><w:moveTo w:id="1"><w:r><w:rPr><w:b/><w:bCs/></w:rPr><w:t>مقصد</w:t></w:r><w:r><w:rPr><w:vanish/></w:rPr><w:t>پنهان</w:t></w:r><w:del><w:r><w:t>حذف تو در تو</w:t></w:r></w:del></w:moveTo><w:ins w:id="3"><w:r><w:t>درج‌شده</w:t></w:r></w:ins></w:p>')));
+  const trackedText = JSON.stringify(trackedDoc.content);
+  assert.ok(trackedText.includes('قبل') && trackedText.includes('مقصد') && trackedText.includes('درج‌شده'));
+  assert.ok(!trackedText.includes('مبدأ حذف') && !trackedText.includes('حذف‌شده') && !trackedText.includes('پنهان') && !trackedText.includes('حذف تو در تو'));
+  assert.ok(trackedText.includes('bold')); assert.ok(trackedDoc.warnings.some(warning => warning.includes('تاریخچه و علامت‌گذاری تغییرات')));
   const fieldDoc = importDemoWord(zip(wrap('<w:p><w:fldSimple w:instr="DDEAUTO dangerous"><w:r><w:rPr><w:b/><w:bCs/></w:rPr><w:t>نتیجه ذخیره‌شده</w:t><w:noBreakHyphen/><w:softHyphen/><w:t>ادامه</w:t></w:r></w:fldSimple><w:r><w:fldChar w:fldCharType="begin"/><w:instrText>SECRET INSTRUCTION</w:instrText><w:fldChar w:fldCharType="separate"/><w:t>نتیجه دیگر</w:t><w:fldChar w:fldCharType="end"/></w:r></w:p>')));
   assert.equal(fieldDoc.content[0].content?.map(n => n.text ?? '').join(''), 'نتیجه ذخیره‌شده\u2011\u00adادامهنتیجه دیگر');
   assert.ok(fieldDoc.warnings.some(w => w.includes('میدان‌های Word اجرا یا به‌روزرسانی نمی‌شوند'))); assert.ok(!JSON.stringify(fieldDoc.content).includes('SECRET')); assert.ok(!JSON.stringify(fieldDoc.content).includes('DDEAUTO'));
