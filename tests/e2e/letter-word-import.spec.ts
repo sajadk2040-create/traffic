@@ -177,3 +177,17 @@ test('Word insertion explains unsupported cursor positions and updates when move
   await editor.locator('h1').click(); await expect(insert).toBeEnabled(); await expect(dialog.getByText(/داخل جدول یا فهرست و در محل نشانه، پیوند نشانه یا ارجاع نامه/)).toHaveCount(0);
   await insert.click(); await expect(editor.locator('table')).toHaveCount(2);
 });
+
+test('Word insertion reports and replaces the current text selection', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name === 'mobile-rtl', 'Desktop keyboard coverage.'); test.setTimeout(120_000);
+  await page.goto('/'); await page.getByRole('button', { name: 'فرایندهای نمونه', exact: true }).click(); await page.getByText('نمونه کارتابل مشترک نامه و فرایند').click();
+  await page.locator('tbody tr').filter({ hasText: 'پیش‌نویس فرضی درخواست' }).first().dblclick(); const dialog = page.getByRole('dialog', { name: 'پیش‌نویس فرضی درخواست' });
+  await dialog.getByRole('button', { name: 'ویرایش پیش‌نویس فرضی' }).click(); const editor = dialog.locator('.letter-rich-content[contenteditable=true]');
+  await editor.click(); await page.keyboard.press('Control+a'); await page.keyboard.insertText('متن قدیمی');
+  await dialog.getByRole('tab', { name: 'ابزارها و فایل' }).click(); await dialog.getByText('ورود فایل Word آزمایشی', { exact: true }).click(); await dialog.getByLabel('انتخاب فایل Word').setInputFiles(file);
+  await expect(dialog.getByText('درج در آخرین محل مکان‌نمای ویرایشگر انجام می‌شود؛ متنی انتخاب نشده است.')).toBeVisible();
+  await editor.locator('p').first().click(); await page.keyboard.press('Home'); await page.keyboard.press('Shift+End');
+  await expect(dialog.getByText('بخشی از متن در ویرایشگر انتخاب شده است؛ با درج Word همان بخش جایگزین می‌شود.')).toBeVisible();
+  await dialog.getByRole('button', { name: 'درج محتوای Word در محل انتخاب' }).click(); await expect(editor).not.toContainText('متن قدیمی'); await expect(editor).toContainText('عنوان وارده');
+  await page.keyboard.press('Control+z'); await expect(editor).toContainText('متن قدیمی'); await expect(editor).not.toContainText('عنوان وارده');
+});
