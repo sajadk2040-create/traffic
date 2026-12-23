@@ -35,3 +35,23 @@ export function demoWordImportPreviewImages(content: JSONContent[]): { src: stri
   }
   return images;
 }
+
+/** A plain-text preview of parsed content, capped independently of the import. */
+export function demoWordImportPreviewText(content: JSONContent[], limit: number): { text: string; truncated: boolean } {
+  let text = '';
+  const append = (value: string) => { text += value.slice(0, Math.max(0, limit + 1 - text.length)); };
+  const visit = (items: JSONContent[]) => {
+    for (const node of items) {
+      if (text.length > limit) return;
+      if (node.type === 'text') append(node.text ?? '');
+      else if (node.type === 'hardBreak') append('\n');
+      else if (node.type === 'demoBookmark') append(`[نشانه: ${node.attrs?.name ?? ''}]`);
+      else if (node.type === 'horizontalRule') append('[خط افقی]\n');
+      else if (node.type === 'demoPageBreak') append('[شکست صفحه دستی]\n');
+      else if (node.type === 'image') append(`[تصویر: ${node.attrs?.alt ?? 'تصویر'}]\n`);
+      else if (node.content) { visit(node.content); if (['paragraph', 'heading', 'tableCell'].includes(node.type ?? '')) append('\n'); }
+    }
+  };
+  visit(content);
+  return { text: text.slice(0, limit), truncated: text.length > limit };
+}

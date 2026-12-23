@@ -1,5 +1,5 @@
-import { demoWordImportPreviewImages, demoWordImportSummary } from './letterWordImportSummary';
-import React, { useEffect, useRef, useState } from 'react';
+import { demoWordImportPreviewImages, demoWordImportPreviewText, demoWordImportSummary } from './letterWordImportSummary';
+import React, { useEffect, useId, useRef, useState } from 'react';
 import type { Editor } from '@tiptap/react';
 import type { Node as PMNode } from '@tiptap/pm/model';
 import { FileUp } from 'lucide-react';
@@ -9,11 +9,6 @@ import { applyDemoWordImport, canInsertDemoWord, containsDemoWordImportReference
 
 const button = 'min-h-[44px] rounded-lg border border-slate-300 bg-white px-3 text-sm font-bold text-slate-700 hover:bg-sky-50 disabled:opacity-40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-700';
 type Imported = ReturnType<typeof importDemoWord>;
-function previewText(content: Imported['content']): string {
-  let text = '';
-  const visit = (items: Imported['content']) => { for (const node of items) { if (text.length >= 600) return; if (node.type === 'text') text += node.text ?? ''; else if (node.type === 'hardBreak') text += '\n'; else if (node.type === 'demoBookmark') text += `[نشانه: ${node.attrs?.name ?? ''}]`; else if (node.type === 'horizontalRule') text += '[خط افقی]\n'; else if (node.type === 'demoPageBreak') text += '[شکست صفحه دستی]\n'; else if (node.type === 'image') text += `[تصویر: ${node.attrs?.alt ?? 'تصویر'}]\n`; else if (node.content) { visit(node.content); if (['paragraph', 'heading', 'tableCell'].includes(node.type ?? '')) text += '\n'; } } };
-  visit(content); return text.slice(0, 600);
-}
 /** Try a local browser decode before committing; this is not full image validation. */
 async function validateImportedImages(content: Imported['content']): Promise<boolean> {
   const sources: string[] = [];
@@ -31,11 +26,13 @@ async function validateImportedImages(content: Imported['content']): Promise<boo
 export function LetterWordImport({ editor }: { editor: Editor }) {
   const [result, setResult] = useState<Imported | null>(null), [busy, setBusy] = useState(false), [message, setMessage] = useState('');
   const [selectedName, setSelectedName] = useState('');
+  const [expandedPreview, setExpandedPreview] = useState(false);
   const [confirmDoc, setConfirmDoc] = useState<PMNode | null>(null);
+  const previewId = useId();
   const request = useRef(0), input = useRef<HTMLInputElement>(null);
   useEffect(() => () => { request.current++; }, []);
   const choose = async (file?: File) => {
-    const id = ++request.current; setResult(null); setConfirmDoc(null); setMessage(''); setSelectedName(file?.name ?? '');
+    const id = ++request.current; setResult(null); setConfirmDoc(null); setMessage(''); setSelectedName(file?.name ?? ''); setExpandedPreview(false);
     if (!file) { setBusy(false); return; }
     if (!file.name.toLowerCase().endsWith('.docx') || !file.size || file.size > DEMO_DOCX_MAX_BYTES) { setBusy(false); setMessage('فایل DOCX با حجم حداکثر ۲ مگابایت انتخاب کنید.'); return; }
     setBusy(true);
@@ -50,7 +47,7 @@ export function LetterWordImport({ editor }: { editor: Editor }) {
     } finally { if (request.current === id) setBusy(false); }
   };
   const clearFile = () => {
-    request.current++; setBusy(false); setSelectedName(''); setResult(null); setConfirmDoc(null);
+    request.current++; setBusy(false); setSelectedName(''); setResult(null); setConfirmDoc(null); setExpandedPreview(false);
     if (input.current) input.current.value = '';
     setMessage('انتخاب فایل پاک شد؛ متن نامه تغییر نکرد.');
   };
@@ -63,6 +60,7 @@ export function LetterWordImport({ editor }: { editor: Editor }) {
   const imageCounts = result && !editor.isDestroyed ? demoWordImportImageCounts(editor.state.doc, result.content) : null;
   const bookmarkConflict = result && !editor.isDestroyed ? demoWordBookmarkConflict(editor.state.doc, result.content, 'insert') : false;
   const summary = result ? demoWordImportSummary(result.content) : null;
+  const preview = result ? demoWordImportPreviewText(result.content, expandedPreview ? 6000 : 600) : null;
   const previewImages = result ? demoWordImportPreviewImages(result.content) : [];
   const exceedsImageLimit = !!imageCounts && imageCounts.current + imageCounts.incoming > DEMO_IMAGE_MAX_COUNT;
   return <details className="rounded-lg border border-slate-200 bg-white p-1"><summary className="flex min-h-[44px] cursor-pointer items-center gap-1 px-2 text-sm font-bold text-slate-700"><FileUp size={17} aria-hidden="true" />ورود فایل Word آزمایشی</summary>
@@ -72,11 +70,13 @@ export function LetterWordImport({ editor }: { editor: Editor }) {
       {selectedName && <div className="flex flex-wrap items-center gap-2 text-xs"><span className="max-w-full break-all">فایل انتخاب‌شده: {selectedName}</span><button type="button" className={button} onClick={clearFile}>پاک‌کردن فایل Word</button></div>}
       {busy && <p role="status">در حال خواندن فایل Word…</p>}
       {result && <><div className="space-y-1 rounded border border-amber-200 bg-amber-50 p-2 text-xs leading-6 text-amber-900" role="status">{result.warnings.map(warning => <p key={warning}>{warning}</p>)}</div>
-        <p className="text-xs text-slate-600">{result.content.length} بخش سطح اصلی برای ورود آماده است؛ پیش‌نمایش زیر فقط ابتدای متن است.</p>
+        <p className="text-xs text-slate-600">{result.content.length} بخش سطح اصلی برای ورود آماده است؛ پیش‌نمایش متنی ساده است و قالب‌بندی و چیدمان نهایی را نشان نمی‌دهد.</p>
         {summary && <div role="group" aria-label="خلاصه محتوای قابل ورود Word" className="rounded border border-slate-200 bg-slate-50 p-2 text-xs leading-6 text-slate-700"><p>شمارش محتوای آماده‌شده است، نه همهٔ محتوای فایل اصلی؛ بندهای داخل جدول و فهرست و بندهای خالی نیز شمرده می‌شوند.</p><ul className="flex flex-wrap gap-x-4">{([
           ['paragraphs', 'بند'], ['headings', 'عنوان'], ['tables', 'جدول'], ['lists', 'فهرست'], ['images', 'تصویر'], ['bookmarks', 'نشانه'], ['pageBreaks', 'شکست صفحه'], ['horizontalRules', 'خط افقی']
         ] as const).filter(([key]) => summary[key] > 0).map(([key, label]) => <li key={key}>{label}: {new Intl.NumberFormat('fa-IR').format(summary[key])}</li>)}</ul></div>}
-        {imageCounts && imageCounts.incoming > 0 && <p className="text-xs text-slate-600">تصویر قابل ورود: {imageCounts.incoming}؛ تصویر فعلی نامه: {imageCounts.current}؛ سقف نامه: {DEMO_IMAGE_MAX_COUNT} تصویر.</p>}<div aria-label="پیش‌نمایش متن Word" className="max-h-36 overflow-auto whitespace-pre-wrap rounded border border-slate-200 bg-white p-2 text-xs">{previewText(result.content)}</div>
+        {imageCounts && imageCounts.incoming > 0 && <p className="text-xs text-slate-600">تصویر قابل ورود: {imageCounts.incoming}؛ تصویر فعلی نامه: {imageCounts.current}؛ سقف نامه: {DEMO_IMAGE_MAX_COUNT} تصویر.</p>}<div id={previewId} aria-label="پیش‌نمایش متن Word" className="max-h-36 overflow-auto whitespace-pre-wrap rounded border border-slate-200 bg-white p-2 text-xs">{preview?.text}</div>
+        {preview?.truncated && <p className="text-xs text-slate-600">ادامهٔ متن در این پیش‌نمایش نمایش داده نشده است؛ محتوای آمادهٔ ورود تغییر نمی‌کند.</p>}
+        {(preview?.truncated || expandedPreview) && <button type="button" className={button} aria-expanded={expandedPreview} aria-controls={previewId} onClick={() => setExpandedPreview(value => !value)}>{expandedPreview ? 'نمایش پیش‌نمایش کوتاه' : 'نمایش متن بیشتر'}</button>}
         {previewImages.length > 0 && <section aria-label="پیش‌نمایش تصاویر Word" className="rounded border border-slate-200 bg-slate-50 p-2 text-xs"><p className="mb-2 text-slate-600">تصاویر قابل‌ورود؛ اندازهٔ این پیش‌نمایش با اندازهٔ درج‌شده متفاوت است.</p><ul className="flex flex-wrap gap-2">{previewImages.map((image, index) => <li key={index} className="w-36 max-w-full rounded border bg-white p-1"><img src={image.src} alt={`پیش‌نمایش: ${image.alt}`} className="h-24 w-full object-contain" /><span className="block break-words">{image.alt}</span></li>)}</ul></section>}
         {exceedsImageLimit && <p className="text-xs text-amber-800">درج تصویرهای این فایل همراه تصویرهای فعلی از سقف سه تصویر بیشتر می‌شود؛ ابتدا تصویرها را کم کنید یا در صورت تمایل جایگزینی کل متن را انتخاب کنید.</p>}
         {bookmarkConflict && <p className="text-xs text-amber-800">نام یک نشانهٔ ورودی با متن فعلی تکراری است؛ برای درج، ابتدا نشانهٔ موجود را حذف کنید. جایگزینی کل متن همچنان ممکن است.</p>}

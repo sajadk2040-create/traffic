@@ -1,4 +1,4 @@
-import { demoWordImportPreviewImages, demoWordImportSummary } from '../src/components/letterWordImportSummary';
+import { demoWordImportPreviewImages, demoWordImportPreviewText, demoWordImportSummary } from '../src/components/letterWordImportSummary';
 import assert from 'node:assert/strict';
 import { zipSync, strToU8, unzipSync, strFromU8 } from 'fflate';
 import { EditorState, TextSelection } from '@tiptap/pm/state';
@@ -281,6 +281,10 @@ async function main() {
   assert.equal(fieldBack.content[0].content?.map(n => n.text ?? '').join(''), 'نتیجه ذخیره‌شده\u2011\u00adادامهنتیجه دیگر');
   assert.deepEqual(demoWordImportSummary([{ type: 'heading' }, { type: 'paragraph', content: [{ type: 'demoBookmark' }] }, { type: 'table', content: [{ type: 'tableRow', content: [{ type: 'tableCell', content: [{ type: 'paragraph' }, { type: 'image' }] }] }] }, { type: 'orderedList', content: [{ type: 'listItem', content: [{ type: 'paragraph' }] }] }, { type: 'demoPageBreak' }, { type: 'horizontalRule' }]), { paragraphs: 3, headings: 1, tables: 1, lists: 1, images: 1, bookmarks: 1, pageBreaks: 1, horizontalRules: 1 });
   assert.deepEqual(demoWordImportSummary([]), { paragraphs: 0, headings: 0, tables: 0, lists: 0, images: 0, bookmarks: 0, pageBreaks: 0, horizontalRules: 0 });
+  const previewContent = [{ type: 'paragraph', content: [{ type: 'text', text: 'abcdefgh' }] }];
+  assert.deepEqual(demoWordImportPreviewText(previewContent, 4), { text: 'abcd', truncated: true });
+  assert.deepEqual(demoWordImportPreviewText(previewContent, 9), { text: 'abcdefgh\n', truncated: false });
+  assert.deepEqual(demoWordImportPreviewText([{ type: 'image', attrs: { alt: 'نمونه' } }, { type: 'demoPageBreak' }], 100), { text: '[تصویر: نمونه]\n[شکست صفحه دستی]\n', truncated: false });
   const tinyPng = 'data:image/png;base64,AAAA', tinyJpeg = 'data:image/jpeg;base64,AAAA';
   assert.deepEqual(demoWordImportPreviewImages([{ type: 'image', attrs: { src: tinyPng, alt: 'اول' } }, { type: 'table', content: [{ type: 'image', attrs: { src: tinyJpeg, alt: 'دوم' } }] }, { type: 'image', attrs: { src: 'https://example.invalid/image.png', alt: 'بیرونی' } }, { type: 'image', attrs: { src: tinyPng } }, { type: 'image', attrs: { src: tinyPng, alt: 'چهارم' } }]).map(image => image.alt), ['اول', 'دوم', 'تصویر واردشده از Word']);
   assert.deepEqual(demoWordImportPreviewImages([{ type: 'image', attrs: { src: 'data:image/webp;base64,AAAA' } }]), []);

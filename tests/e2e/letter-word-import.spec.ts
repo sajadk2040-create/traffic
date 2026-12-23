@@ -146,3 +146,21 @@ test('clearing a Word file cancels a pending read and permits reselecting it', a
   await expect(dialog.getByRole('group', { name: 'تأیید جایگزینی متن نامه' })).toBeVisible(); await dialog.getByRole('button', { name: 'پاک‌کردن فایل Word' }).click();
   await expect(dialog.getByRole('group', { name: 'تأیید جایگزینی متن نامه' })).toHaveCount(0); await expect(dialog.getByLabel('پیش‌نمایش متن Word')).toHaveCount(0); await expect(editor).toContainText('متن محفوظ');
 });
+
+
+test('long Word text preview can expand without changing the letter', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name === 'mobile-rtl', 'Desktop coverage.'); test.setTimeout(120_000);
+  const text = 'الف'.repeat(650) + 'میانه' + 'ب'.repeat(5400) + 'پایان';
+  const xml = `<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>${text}</w:t></w:r></w:p></w:body></w:document>`;
+  const longFile = { name: 'long.docx', mimeType: file.mimeType, buffer: Buffer.from(zipSync({ '[Content_Types].xml': strToU8(types), 'word/document.xml': strToU8(xml) })) };
+  await page.goto('/'); await page.getByRole('button', { name: 'فرایندهای نمونه', exact: true }).click(); await page.getByText('نمونه کارتابل مشترک نامه و فرایند').click();
+  await page.locator('tbody tr').filter({ hasText: 'پیش‌نویس فرضی درخواست' }).first().dblclick(); const dialog = page.getByRole('dialog', { name: 'پیش‌نویس فرضی درخواست' });
+  await dialog.getByRole('button', { name: 'ویرایش پیش‌نویس فرضی' }).click(); const editor = dialog.locator('.letter-rich-content[contenteditable=true]'); const original = await editor.innerText();
+  await dialog.getByRole('tab', { name: 'ابزارها و فایل' }).click(); await dialog.getByText('ورود فایل Word آزمایشی', { exact: true }).click();
+  const input = dialog.getByLabel('انتخاب فایل Word'), preview = dialog.getByLabel('پیش‌نمایش متن Word'); await input.setInputFiles(longFile);
+  await expect(preview).not.toContainText('میانه'); await expect(dialog.getByText(/ادامهٔ متن در این پیش‌نمایش/)).toBeVisible();
+  await dialog.getByRole('button', { name: 'نمایش متن بیشتر' }).click(); await expect(preview).toContainText('میانه'); await expect(preview).not.toContainText('پایان'); await expect(dialog.getByText(/ادامهٔ متن در این پیش‌نمایش/)).toBeVisible();
+  await dialog.getByRole('button', { name: 'نمایش پیش‌نمایش کوتاه' }).click(); await expect(preview).not.toContainText('میانه');
+  await dialog.getByRole('button', { name: 'نمایش متن بیشتر' }).click(); await input.setInputFiles(file); await expect(preview).toContainText('عنوان وارده'); await expect(dialog.getByRole('button', { name: 'نمایش پیش‌نمایش کوتاه' })).toHaveCount(0); await expect(dialog.getByText(/ادامهٔ متن در این پیش‌نمایش/)).toHaveCount(0);
+  expect(await editor.innerText()).toBe(original);
+});
