@@ -164,3 +164,16 @@ test('long Word text preview can expand without changing the letter', async ({ p
   await dialog.getByRole('button', { name: 'نمایش متن بیشتر' }).click(); await input.setInputFiles(file); await expect(preview).toContainText('عنوان وارده'); await expect(dialog.getByRole('button', { name: 'نمایش پیش‌نمایش کوتاه' })).toHaveCount(0); await expect(dialog.getByText(/ادامهٔ متن در این پیش‌نمایش/)).toHaveCount(0);
   expect(await editor.innerText()).toBe(original);
 });
+
+test('Word insertion explains unsupported cursor positions and updates when moved', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name === 'mobile-rtl', 'Desktop coverage.'); test.setTimeout(120_000);
+  await page.goto('/'); await page.getByRole('button', { name: 'فرایندهای نمونه', exact: true }).click(); await page.getByText('نمونه کارتابل مشترک نامه و فرایند').click();
+  await page.locator('tbody tr').filter({ hasText: 'پیش‌نویس فرضی درخواست' }).first().dblclick(); const dialog = page.getByRole('dialog', { name: 'پیش‌نویس فرضی درخواست' });
+  await dialog.getByRole('button', { name: 'ویرایش پیش‌نویس فرضی' }).click(); const editor = dialog.locator('.letter-rich-content[contenteditable=true]');
+  await dialog.getByRole('tab', { name: 'ابزارها و فایل' }).click(); await dialog.getByText('ورود فایل Word آزمایشی', { exact: true }).click();
+  const input = dialog.getByLabel('انتخاب فایل Word'); await input.setInputFiles(file); await dialog.getByRole('button', { name: 'جایگزینی کل متن با Word' }).click(); await dialog.getByRole('button', { name: 'تأیید جایگزینی متن' }).click();
+  await editor.locator('td').first().click(); await input.setInputFiles(file); const insert = dialog.getByRole('button', { name: 'درج محتوای Word در محل انتخاب' });
+  await expect(insert).toBeDisabled(); await expect(dialog.getByText(/داخل جدول یا فهرست و در محل نشانه، پیوند نشانه یا ارجاع نامه/)).toBeVisible();
+  await editor.locator('h1').click(); await expect(insert).toBeEnabled(); await expect(dialog.getByText(/داخل جدول یا فهرست و در محل نشانه، پیوند نشانه یا ارجاع نامه/)).toHaveCount(0);
+  await insert.click(); await expect(editor.locator('table')).toHaveCount(2);
+});
