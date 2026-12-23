@@ -43,3 +43,19 @@ test('recipient prompt is visible with existing recipients and can add another',
   await expect(editor).toContainText('دبیرخانه فرضی'); await expect(editor).toContainText(original.trim()); await expect(prompt).toBeVisible();
   await dialog.getByText(/اطلاعات نامه، پیوست‌ها و سوابق/).click(); await expect(dialog.getByRole('button', { name: 'حذف گیرنده دبیرخانه فرضی' })).toHaveCount(1);
 });
+
+test('recipient selection advances to the next line for another recipient', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name === 'mobile-rtl', 'Desktop keyboard coverage.'); test.setTimeout(120_000);
+  await page.goto('/'); await page.getByRole('button', { name: 'فرایندهای نمونه', exact: true }).click(); await page.getByText('نمونه کارتابل مشترک نامه و فرایند').click();
+  await page.locator('tbody tr').filter({ hasText: 'پیش‌نویس فرضی درخواست' }).first().dblclick(); const dialog = page.getByRole('dialog', { name: 'پیش‌نویس فرضی درخواست' });
+  await dialog.getByRole('button', { name: 'ویرایش پیش‌نویس فرضی' }).click(); const editor = dialog.locator('.letter-rich-content[contenteditable=true]'); await expect(editor).toBeVisible(); const original = await editor.innerText();
+  await dialog.getByRole('button', { name: 'برای اضافه کردن گیرندگان اینجا تایپ کنید' }).click();
+  const list = dialog.getByRole('listbox', { name: 'پیشنهاد گیرنده فرضی' }); await page.keyboard.insertText('دبیرخانه'); await expect(list).toBeVisible(); await page.keyboard.press('Enter');
+  await expect(editor).toContainText('دبیرخانه فرضی'); await page.keyboard.insertText('مسئول مالی'); await expect(list).toBeVisible(); await page.keyboard.press('Enter');
+  await expect(editor).toContainText('مسئول مالی فرضی'); await expect(editor).toContainText(original.trim());
+  const paragraphs = await editor.locator('p').allTextContents(); const first = paragraphs.findIndex(p => p.includes('دبیرخانه فرضی')), second = paragraphs.findIndex(p => p.includes('مسئول مالی فرضی'));
+  expect(first).toBeGreaterThanOrEqual(0); expect(second).toBeGreaterThan(first);
+  await page.keyboard.press('Control+z'); await expect(editor).not.toContainText('مسئول مالی فرضی'); await expect(editor).toContainText('دبیرخانه فرضی');
+  await page.keyboard.press('Control+Shift+z'); await expect(editor).toContainText('مسئول مالی فرضی');
+  await dialog.getByText(/اطلاعات نامه، پیوست‌ها و سوابق/).click(); await expect(dialog.getByRole('button', { name: 'حذف گیرنده دبیرخانه فرضی' })).toHaveCount(1); await expect(dialog.getByRole('button', { name: 'حذف گیرنده مسئول مالی فرضی' })).toHaveCount(1);
+});
