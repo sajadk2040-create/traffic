@@ -2,10 +2,14 @@ import React, { useEffect, useId, useRef, useState } from 'react';
 import { X } from 'lucide-react';
 import { DEMO_ATTACHMENT_MAX_COUNT, DEMO_ATTACHMENT_MAX_TOTAL, addDemoAttachmentLetter, demoAttachmentFileAllowed, searchDemoAttachmentLetters, type DemoLetterAttachment } from '../sim/letterAttachmentsDemo';
 import type { InboxDemoItem } from '../sim/unifiedInboxDemo';
+import type { JSONContent } from '@tiptap/core';
+import type { DemoInlineReference } from '../sim/letterInlineReferenceDemo';
+const LetterRelatedLetters = React.lazy(() => import('./LetterRelatedLetters').then(module => ({ default: module.LetterRelatedLetters })));
 
-type Props = { value: DemoLetterAttachment[]; onChange: (value: DemoLetterAttachment[]) => void; has: boolean; onHasChange: (value: boolean) => void; items: InboxDemoItem[]; currentId: string };
+
+type Props = { value: DemoLetterAttachment[]; onChange: (value: DemoLetterAttachment[]) => void; has: boolean; onHasChange: (value: boolean) => void; items: InboxDemoItem[]; currentId: string; document?: JSONContent; references?: DemoInlineReference[] };
 /** Temporary in-memory demonstration; no file is sent to a server. */
-export function LetterAttachmentsEditor({ value, onChange, has, onHasChange, items, currentId }: Props) {
+export function LetterAttachmentsEditor({ value, onChange, has, onHasChange, items, currentId, document: content, references = [] }: Props) {
   const [open, setOpen] = useState(false), [expanded, setExpanded] = useState(false), [searching, setSearching] = useState(false), [query, setQuery] = useState(''), [notice, setNotice] = useState('');
   const root = useRef<HTMLDivElement>(null), fileInput = useRef<HTMLInputElement>(null), toggle = useRef<HTMLButtonElement>(null), valueRef = useRef(value);
   valueRef.current = value;
@@ -42,6 +46,7 @@ export function LetterAttachmentsEditor({ value, onChange, has, onHasChange, ite
     const result = addDemoAttachmentLetter(valueRef.current, item, currentId);
     if (result.status === 'added') { update(result.value); setNotice(`«${item.title}» انتخاب شد؛ تغییرات با ثبت نامه نگهداری می‌شوند.`); }
     else setNotice(result.status === 'duplicate' ? 'این نامه قبلاً انتخاب شده است.' : result.status === 'full' ? 'سقف پیوست‌ها پر شده است.' : 'این نامه قابل انتخاب نیست.');
+    return result.status;
   };
   const action = 'min-h-[44px] rounded px-2 text-sm text-sky-800 underline hover:bg-sky-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-700';
   return <div ref={root} className="relative px-4 py-2 text-sm text-slate-500" onKeyDown={event => { if (event.key === 'Escape' && (open || expanded)) { event.preventDefault(); event.stopPropagation(); close(true); } }}>
@@ -51,6 +56,7 @@ export function LetterAttachmentsEditor({ value, onChange, has, onHasChange, ite
     {has && expanded && <div id={panelId} role="region" aria-label="ویرایش پیوست‌های نامه" className="absolute right-4 top-full z-30 max-h-[min(28rem,65vh)] w-[min(26rem,90%)] overflow-y-auto rounded-lg border border-slate-200 bg-white p-3 text-slate-700 shadow-lg">
       <div className="flex items-center justify-between gap-2"><span className="font-bold">پیوست‌ها ({value.length})</span><button type="button" className="grid min-h-[44px] min-w-[44px] place-items-center rounded hover:bg-slate-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-700" aria-label="بستن ویرایش پیوست‌ها" onClick={() => close(true)}><X size={18} aria-hidden="true" /></button></div>
       <div className="flex flex-wrap gap-2"><button ref={fileAction} type="button" className={action} onClick={() => fileInput.current?.click()}>فایل از سیستم</button><input ref={fileInput} type="file" hidden multiple accept=".pdf,.xls,.xlsx,.jpg,.jpeg,.png,.tif,.tiff" onChange={event => { addFiles(Array.from(event.currentTarget.files ?? [])); event.currentTarget.value = ''; }} /><button type="button" className={action} aria-expanded={searching} onClick={() => setSearching(!searching)}>جست‌وجوی نامه</button></div>
+      {references.length > 0 && <React.Suspense fallback={<p role="status" className="text-xs">در حال آماده‌سازی نامه‌های مرتبط…</p>}><LetterRelatedLetters compact items={items} currentId={currentId} document={content} references={references} attachments={value} onAdd={addLetter} /></React.Suspense>}
       <p className="text-xs leading-5">فایل‌ها فقط در حافظه این صفحه‌اند، بدون ارسال یا ذخیره دائمی. هر فایل حداکثر ۱۰ مگابایت، مجموع ۴۰ مگابایت و حداکثر ۱۰ پیوست.</p>
       {searching && <div className="mt-2"><label className="block text-xs font-bold">شناسه، شماره ثبت یا موضوع نامه فرضی<input className="mt-1 block min-h-[44px] w-full rounded border bg-white p-2 text-sm font-normal" value={query} maxLength={100} onChange={event => setQuery(event.currentTarget.value)} /></label><p className="mt-1 text-xs">داده و دسترسی‌ها نمونه‌اند؛ کنترل دسترسی واقعی وجود ندارد.</p>{query.trim() && <ul className="mt-1 max-h-48 overflow-auto rounded border bg-white">{results.map(item => {
         if (item.resource.kind !== 'letter') return null;
