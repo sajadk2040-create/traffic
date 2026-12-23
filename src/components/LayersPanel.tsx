@@ -171,7 +171,7 @@ export const LayersPanel: React.FC<LayersPanelProps> = ({
           <Layers className="w-4 h-4 text-[#1a1e21]" />
           <span className="text-xs font-extrabold text-[#1a1e21]">لایه‌بندی، رنگ‌بندی و شبکه واقعی</span>
         </div>
-        <button onClick={onClose} className="p-1 text-neutral-400 hover:text-neutral-800">
+        <button type="button" aria-label="بستن پنل لایه‌ها" onClick={onClose} className="grid min-h-[44px] min-w-[44px] place-items-center text-neutral-400 hover:text-neutral-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-700">
           <X className="w-4 h-4" />
         </button>
       </div>
