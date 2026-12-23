@@ -3,7 +3,7 @@ import { WORD_HIGHLIGHT_COLORS, WORD_HIGHLIGHT_LABELS } from './letterWordHighli
 import { EditorContent, useEditor, type Editor } from '@tiptap/react';
 import { LetterSearchDemo } from './LetterSearchDemo';
 import { closeHistory } from '@tiptap/pm/history';
-import { DemoRecipientHistoryStep } from './letterInlineRecipient';
+import { DemoRecipientHistoryStep, demoRecipientPromptPosition } from './letterInlineRecipient';
 import { EditorInlineReferences, type InlineReferenceController } from './EditorInlineReferences';
 import { EditorTableContextMenu, prepareDemoTableContext, type TableMenuPosition } from './EditorTableContextMenu';
 import { demoTableSortInfo, sortDemoTable, type DemoTableSortMode } from './letterTableSort';
@@ -259,10 +259,10 @@ export function LetterRichTextEditor({ onReady, items, currentId, inlineReferenc
   const paper = demoPageDimensions(pageLayout);
   const pagePadding = (mm: number) => `${mm / paper.width * 100}%`;
   return <div className="overflow-visible rounded-xl border border-slate-300 bg-white">{editor && <RichToolbar openSearchRef={openSearchRef} openTableMenu={openTableMenu} viewPreferences={viewPreferences} setViewPreferences={setViewPreferences} sender={sender} cc={cc} letterId={letterId} recipients={recipients} fallbackSalutation={fallbackSalutation} editor={editor} pageLayout={pageLayout} onPageLayoutChange={onPageLayoutChange} pasteMode={pasteMode} setPasteMode={setPasteMode} />}<div className="bg-slate-100 px-2 py-3 sm:px-4"><LetterPageRulers layout={pageLayout} onChange={onPageLayoutChange} showRulers={viewPreferences.rulers} showMargins={viewPreferences.margins} showGrid={viewPreferences.grid} showImageAlignmentGuide={viewPreferences.imageAlignmentGuide}>{margins => <div dir="rtl" ref={sheetRef} tabIndex={-1} role="region" aria-label="برگه ویرایش نامه" data-insertion-marker={viewPreferences.insertionMarker ? 'on' : 'off'} data-image-alignment-snap={viewPreferences.imageAlignmentSnap ? 'on' : 'off'} data-page-size={pageLayout.size} data-page-orientation={pageLayout.orientation} className="relative mx-auto w-full max-w-[650px] border border-slate-300 bg-white shadow-sm" style={{ aspectRatio: `${paper.width} / ${paper.height}`, paddingTop: pagePadding(margins.top), paddingRight: pagePadding(margins.right), paddingBottom: pagePadding(margins.bottom), paddingLeft: pagePadding(margins.left) }}>{attachmentHeader}{editor && !recipientPromptStarted && <button type="button" className="mb-2 block min-h-[44px] w-full bg-transparent p-0 text-right text-sm text-slate-400 focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-700" onClick={() => {
-    const first = editor.state.doc.firstChild;
-    const chain = editor.chain();
-    if (!first || first.type.name !== 'paragraph' || first.content.size !== 0) chain.insertContentAt(0, { type: 'paragraph' });
-    chain.setTextSelection(1).focus().run(); setRecipientPromptStarted(true);
+    const doc = editor.state.doc, position = demoRecipientPromptPosition(doc, recipients, fallbackSalutation);
+    const next = doc.nodeAt(position), chain = editor.chain();
+    if (!next || next.type.name !== 'paragraph' || next.content.size !== 0) chain.insertContentAt(position, { type: 'paragraph' });
+    chain.setTextSelection(position + 1).focus().run(); setRecipientPromptStarted(true);
   }}>برای اضافه کردن گیرندگان اینجا تایپ کنید</button>}<EditorContent editor={editor} /><EditorRecipientSuggestions controller={suggestionController} editor={editor} container={sheetRef} fallback={fallbackSalutation} canApply={validateRecipientHistory} />{senderEditor}{copyEditor}{editor && tableMenu && <EditorTableContextMenu editor={editor} position={tableMenu} close={closeTableMenu} />}</div>}</LetterPageRulers><EditorInlineReferences editor={editor} controller={referenceController} container={sheetRef} items={items} currentId={currentId} references={inlineReferences} onOpen={onOpenReference} /></div>{editor && <LetterTextStatistics editor={editor} />}</div>;
 }
 export function LetterRichTextView({ document, inlineReferences = [], onOpenReference, items }: { document: JSONContent; inlineReferences?: DemoInlineReference[]; onOpenReference?: (id: string) => void; items?: InboxDemoItem[] }) {

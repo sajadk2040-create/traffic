@@ -2,6 +2,26 @@ import { Fragment } from '@tiptap/pm/model';
 import { closeHistory } from '@tiptap/pm/history';
 import { TextSelection, type Transaction } from '@tiptap/pm/state';
 import { demoRecipientAddressParagraphs, type DemoRecipient } from '../sim/letterRecipientsDemo';
+/** Find only a consecutive, unambiguous group of recipient paragraphs at the start. */
+export function demoRecipientPromptPosition(doc: ProseMirrorNode, recipients: DemoRecipient[], fallback: string): number {
+  const candidates = recipients.map(person => demoRecipientAddressParagraphs([person], fallback).map(node => node.content[0].text));
+  const used = new Set<number>(); let index = 0, position = 0;
+  while (index < doc.childCount) {
+    const matches = candidates.flatMap((lines, candidate) => {
+      if (used.has(candidate) || !lines.length || index + lines.length > doc.childCount) return [];
+      const equal = lines.every((line, offset) => {
+        const node = doc.child(index + offset);
+        return node.type.name === 'paragraph' && node.textContent === line && node.content.content.every(child => child.isText);
+      });
+      return equal ? [candidate] : [];
+    });
+    if (matches.length !== 1) break;
+    const candidate = matches[0]; used.add(candidate);
+    for (let count = 0; count < candidates[candidate].length; count++) position += doc.child(index++).nodeSize;
+  }
+  return position;
+}
+
 /** Insert editable paragraphs at a document position, without replacing selected text. */
 export function insertDemoInlineRecipient(tr: Transaction, recipient: DemoRecipient, fallback: string, position = 0): Transaction {
   const nodes = demoRecipientAddressParagraphs([recipient], fallback).map(node => tr.doc.type.schema.nodeFromJSON(node));

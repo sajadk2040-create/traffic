@@ -620,7 +620,7 @@ import { EditorState, TextSelection, NodeSelection, Plugin } from '${path.join(R
 import { sinkListItem, liftListItem } from '${path.join(ROOT, 'node_modules/@tiptap/pm/schema-list/index.ts')}';
 import { history, undo, redo, closeHistory } from '${path.join(ROOT, 'node_modules/@tiptap/pm/history/index.ts')}';
 import { addRowAfter, addColumnAfter, deleteRow, CellSelection, setCellAttr, toggleHeader, mergeCells } from '${path.join(ROOT, 'node_modules/@tiptap/pm/tables/index.ts')}';
-import { insertDemoInlineRecipient, replaceDemoRecipientQuery, DemoRecipientHistoryStep, applyDemoRecipientHistory } from '${path.join(ROOT, 'src/components/letterInlineRecipient.ts')}';
+import { insertDemoInlineRecipient, replaceDemoRecipientQuery, demoRecipientPromptPosition, DemoRecipientHistoryStep, applyDemoRecipientHistory } from '${path.join(ROOT, 'src/components/letterInlineRecipient.ts')}';
 import { DemoInlineReferenceStep, applyDemoInlineReferenceHistory, insertDemoInlineReference, detachDemoInlineReference, reattachDemoInlineReference, demoInlineReferenceMatches, demoInlineReferenceDateStatus, demoInlineReferenceRanges } from '${path.join(ROOT, 'src/components/letterInlineReference.ts')}';
 import { demoInlineNumberAtCursor, searchDemoInlineLetters, validDemoInlineReferences } from '${path.join(ROOT, 'src/sim/letterInlineReferenceDemo.ts')}';
 import { normalizeDemoRegistrationDate, planDemoReferenceDate } from '${path.join(ROOT, 'src/sim/letterReferenceDateDemo.ts')}';
@@ -1800,6 +1800,10 @@ function memStore() {
   assert.equal(orderedState.doc.child(0).textContent, 'سرکار خانم ' + recordedPerson.name);
   assert.equal(orderedState.doc.child(2).textContent, 'جناب آقای ' + personB.name);
   assert.equal(orderedState.doc.lastChild.textContent, 'متن اصلی');
+  assert.equal(demoRecipientPromptPosition(orderedState.doc, [recordedPerson, personB], ''), orderedState.doc.child(0).nodeSize + orderedState.doc.child(1).nodeSize + orderedState.doc.child(2).nodeSize + orderedState.doc.child(3).nodeSize);
+  assert.equal(demoRecipientPromptPosition(initialInlineDoc, [recordedPerson], ''), 0);
+  assert.equal(demoRecipientPromptPosition(orderedState.doc, [recordedPerson, { ...recordedPerson, key: 'duplicate' }], ''), 0);
+  assert.equal(demoRecipientPromptPosition(orderedState.doc, [], ''), 0);
   undo(orderedState, tr => { orderedState = orderedState.apply(tr); });
   assert.equal(orderedState.doc.child(0).textContent, 'سرکار خانم ' + recordedPerson.name);
   assert.equal(orderedState.doc.lastChild.textContent, 'متن اصلی');
