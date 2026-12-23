@@ -87,3 +87,34 @@ test('related letters and attachment actions work in touch-emulated layout', asy
   await panel.getByRole('button', { name: 'بستن ویرایش پیوست‌ها' }).tap(); page.once('dialog', d => d.accept()); await related.getByRole('button', { name: 'حذف پیوست درخواست بررسی خرید خدمات' }).tap();
   await expect(related).toContainText('پیوست نشده'); await expect(editor.locator('[data-demo-inline-reference]')).toHaveText('۱۲۳۴۵۶');
 });
+
+test('saved attachment removal survives reopening while unsaved changes are discarded', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name === 'mobile-rtl', 'Desktop coverage.'); test.setTimeout(180_000);
+  const { dialog, editor } = await openDraft(page); await addInline(page, dialog, editor);
+  const related = dialog.getByRole('region', { name: 'نامه‌های مرتبط کارتابل' });
+  await related.getByRole('button', { name: 'افزودن به پیوست' }).click();
+  await dialog.getByRole('button', { name: 'ثبت تغییر محلی' }).click();
+  await expect(dialog.getByRole('button', { name: 'ویرایش پیش‌نویس فرضی' })).toBeVisible();
+  const reopen = async () => {
+    await dialog.getByRole('button', { name: 'بستن جزئیات' }).click();
+    await page.locator('tbody tr').filter({ hasText: 'پیش‌نویس فرضی درخواست' }).first().dblclick();
+    await expect(dialog).toBeVisible();
+  };
+  await reopen(); await expect(related).toContainText('در متن: ۱ مورد'); await expect(related).toContainText('پیوست شده');
+  await dialog.getByRole('button', { name: 'ویرایش پیش‌نویس فرضی' }).click();
+  page.once('dialog', d => d.accept()); await related.getByRole('button', { name: 'حذف پیوست درخواست بررسی خرید خدمات' }).click();
+  await expect(related).toContainText('پیوست نشده');
+  await dialog.getByRole('button', { name: 'انصراف', exact: true }).click();
+  await expect(related).toContainText('پیوست شده'); await expect(related).toContainText('در متن: ۱ مورد');
+  await dialog.getByRole('button', { name: 'ویرایش پیش‌نویس فرضی' }).click();
+  page.once('dialog', d => d.accept()); await related.getByRole('button', { name: 'حذف پیوست درخواست بررسی خرید خدمات' }).click();
+  await dialog.getByRole('button', { name: 'ثبت تغییر محلی' }).click();
+  await expect(dialog.getByRole('alert')).toContainText('برای وضعیت «دارد»');
+  const sheet = dialog.getByRole('region', { name: 'برگه ویرایش نامه' });
+  await sheet.getByRole('button', { name: 'دارد', exact: true }).click(); await sheet.getByRole('button', { name: 'تغییر وضعیت به ندارد' }).click();
+  await dialog.getByRole('button', { name: 'ثبت تغییر محلی' }).click();
+  await expect(dialog.getByRole('button', { name: 'ویرایش پیش‌نویس فرضی' })).toBeVisible();
+  await reopen(); await expect(related).toContainText('در متن: ۱ مورد'); await expect(related).toContainText('پیوست نشده');
+  await dialog.getByRole('button', { name: 'ویرایش پیش‌نویس فرضی' }).click();
+  await expect(editor.locator('[data-demo-inline-reference]')).toHaveText('۱۲۳۴۵۶');
+});
