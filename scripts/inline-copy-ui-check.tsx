@@ -16,9 +16,11 @@ function App() {
 act(() => root.render(<App />));
 const field = host.querySelector('textarea')!;
 assert.equal(host.querySelectorAll('textarea, input').length, 1);
+assert.equal(host.querySelector('[aria-hidden="true"]'), null);
+assert.equal(field.getAttribute('placeholder'), 'برای افزودن رونوشت اینجا تایپ کنید');
 function type(v: string) { act(() => { field.value = v; field.setSelectionRange(v.length, v.length); Simulate.change(field); }); }
 function choose(text: string) { const option = [...host.querySelectorAll('[role=option]')].find(el => el.textContent?.includes(text)); assert.ok(option); act(() => Simulate.click(option)); }
-type('کارمند نمونه الف'); choose('کارمند نمونه الف');
+type('کارمند نمونه الف'); assert.equal(host.querySelector('[aria-hidden="true"]')?.textContent, 'رونوشت:'); choose('کارمند نمونه الف');
 assert.equal(copies.length, 1); assert.equal(copies[0].id, 'person-a'); assert.ok(text.includes(' — جهت استحضار\n'));
 assert.ok(demoDirectorySelectionValid({ ...emptyDemoDirectorySelection(), copies }, '', '', text));
 type(text + 'کارمند نمونه ب'); choose('کارمند نمونه ب'); assert.equal(copies.length, 2);

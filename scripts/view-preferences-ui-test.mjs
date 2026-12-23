@@ -12,10 +12,10 @@ mkdirSync(resolve('node_modules/.cache'), { recursive: true });
 try {
   buildSync({ entryPoints: ['src/components/letterEditorViewPreferences.ts'], outfile: out, bundle: true, platform: 'node', format: 'cjs', logLevel: 'silent' });
   const { readLetterViewPreferences, writeLetterViewPreferences, parseLetterViewPreferences, LETTER_VIEW_PREFERENCES_KEY } = createRequire(import.meta.url)(out);
-  assert.deepEqual(readLetterViewPreferences(), { rulers: true, margins: true, grid: false, insertionMarker: true, imageAlignmentGuide: true, imageAlignmentSnap: false });
+  assert.deepEqual(readLetterViewPreferences(), { rulers: false, margins: false, grid: false, insertionMarker: true, imageAlignmentGuide: true, imageAlignmentSnap: false });
   writeLetterViewPreferences({ rulers: false, margins: true, grid: true, insertionMarker: true, imageAlignmentGuide: true, imageAlignmentSnap: false });
   assert.deepEqual(readLetterViewPreferences(), { rulers: false, margins: true, grid: true, insertionMarker: true, imageAlignmentGuide: true, imageAlignmentSnap: false });
-  assert.deepEqual(parseLetterViewPreferences({ rulers: 'false', margins: false, grid: 'yes' }), { rulers: true, margins: false, grid: false, insertionMarker: true, imageAlignmentGuide: true, imageAlignmentSnap: false });
+  assert.deepEqual(parseLetterViewPreferences({ rulers: 'false', margins: false, grid: 'yes' }), { rulers: false, margins: false, grid: false, insertionMarker: true, imageAlignmentGuide: true, imageAlignmentSnap: false });
   writeLetterViewPreferences({ rulers: true, margins: true, grid: false, insertionMarker: false, imageAlignmentGuide: true, imageAlignmentSnap: false });
   assert.deepEqual(readLetterViewPreferences(), { rulers: true, margins: true, grid: false, insertionMarker: false, imageAlignmentGuide: true, imageAlignmentSnap: false });
   assert.equal(parseLetterViewPreferences({ insertionMarker: 'off', imageAlignmentGuide: 'off' }).insertionMarker, true);
@@ -25,9 +25,9 @@ try {
   localStorage.setItem(LETTER_VIEW_PREFERENCES_KEY, JSON.stringify({ rulers: false, margins: true }));
   assert.deepEqual(readLetterViewPreferences(), { rulers: false, margins: true, grid: false, insertionMarker: true, imageAlignmentGuide: true, imageAlignmentSnap: false });
   localStorage.setItem(LETTER_VIEW_PREFERENCES_KEY, '{broken');
-  assert.deepEqual(readLetterViewPreferences(), { rulers: true, margins: true, grid: false, insertionMarker: true, imageAlignmentGuide: true, imageAlignmentSnap: false });
+  assert.deepEqual(readLetterViewPreferences(), { rulers: false, margins: false, grid: false, insertionMarker: true, imageAlignmentGuide: true, imageAlignmentSnap: false });
   Object.defineProperty(globalThis, 'localStorage', { configurable: true, get() { throw new Error('blocked'); } });
-  assert.deepEqual(readLetterViewPreferences(), { rulers: true, margins: true, grid: false, insertionMarker: true, imageAlignmentGuide: true, imageAlignmentSnap: false });
+  assert.deepEqual(readLetterViewPreferences(), { rulers: false, margins: false, grid: false, insertionMarker: true, imageAlignmentGuide: true, imageAlignmentSnap: false });
   assert.doesNotThrow(() => writeLetterViewPreferences({ rulers: false, margins: false, grid: false, insertionMarker: true, imageAlignmentGuide: true, imageAlignmentSnap: false }));
   buildSync({ entryPoints: ['src/components/letterAlignmentGuide.ts'], outfile: guideOut, bundle: true, platform: 'node', format: 'cjs', logLevel: 'silent' });
   const { nearestDemoAlignment, nearestDemoAlignmentDelta, demoFloatingAlignmentTargets, snapDemoFloatingImageWidth, snapDemoImageWidth, snapDemoAlignedImageWidth } = createRequire(import.meta.url)(guideOut);
