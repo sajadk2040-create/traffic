@@ -8,5 +8,7 @@ export function demoCopyDisplayParts(value: string): { heading: string; content:
   if (!value.trim()) return null;
   const text = value.replace(/\r\n?/g, '\n');
   const match = text.match(/^\s*(رونوشت\s*[:：])/u);
-  return { heading: match ? match[1] : 'رونوشت:', content: match ? text.slice(match[0].length).replace(/^[ \t]*\n?/, '') : text };
+  const content = match ? text.slice(match[0].length).replace(/^[ \t]*\n?/, '') : text;
+  if (!content.trim()) return null;
+  return { heading: match ? match[1] : 'رونوشت:', content };
 }

@@ -2238,6 +2238,9 @@ function memStore() {
   const emptyCc = await makeDemoWordBlob(wordSample, undefined, undefined, '  ');
   const emptyCcXml = strFromU8(unzipSync(new Uint8Array(await emptyCc.blob.arrayBuffer()))['word/document.xml']);
   assert.ok(!emptyCcXml.includes('رونوشت:'));
+  const headingOnlyCc = await makeDemoWordBlob(wordSample, undefined, undefined, 'رونوشت:  ');
+  const headingOnlyXml = strFromU8(unzipSync(new Uint8Array(await headingOnlyCc.blob.arrayBuffer()))['word/document.xml']);
+  assert.ok(!headingOnlyXml.includes('رونوشت:')); assert.ok(headingOnlyCc.warnings.some(w => w.includes('بدون محتوای رونوشت')));
   const invalidIdWord = await makeDemoWordBlob(wordSample, undefined, { id: '<invalid>', preparedAt: 'invalid' });
   const invalidIdXml = strFromU8(unzipSync(new Uint8Array(await invalidIdWord.blob.arrayBuffer()))['word/document.xml']);
   assert.ok(!invalidIdXml.includes('شناسه نامه فرضی:') && invalidIdWord.warnings.some(w => w.includes('شناسه یا زمان')));

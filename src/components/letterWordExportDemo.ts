@@ -401,10 +401,12 @@ function buildDemoWordDocument(doc: ProseMirrorNode, pageLayout?: unknown, ident
     const senderName = senderText.split('\n')[0].trim();
     if (senderName && doc.textBetween(0, doc.content.size, '\n').includes(senderName)) warnings.add('نام فرستنده در متن نامه نیز دیده شد؛ هر دو بدون حذف خودکار منتقل شدند. احتمال تکرار را بررسی کنید.');
   }
-  if (cc.trim()) {
+  const copyParts = demoCopyDisplayParts(safeXmlText(cc, warnings));
+  if (cc.trim() && !copyParts) warnings.add('عنوان رونوشت بدون محتوای رونوشت در خروجی Word درج نشد؛ متن ذخیره‌شده تغییر نکرده است.');
+  if (copyParts) {
     // Preserve manually written copy lines, including unusual or repeated headings.
     // Only split an initial heading to give it its own paragraph; do not edit the source.
-    const { heading: headingText, content: rest } = demoCopyDisplayParts(safeXmlText(cc, warnings)) ?? { heading: 'رونوشت:', content: '' };
+    const { heading: headingText, content: rest } = copyParts;
     const paragraph = (text: string, first = false) => new Paragraph({
       bidirectional: true, alignment: AlignmentType.RIGHT,
       spacing: { before: first ? 240 : 0, after: 0 },

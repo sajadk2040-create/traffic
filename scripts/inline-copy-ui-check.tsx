@@ -36,9 +36,12 @@ assert.deepEqual(demoCopyDisplayParts(oldCopy), { heading: 'رونوشت:', cont
 assert.equal(oldCopy, 'رونوشت: گیرنده اول\nگیرنده دوم');
 assert.deepEqual(demoCopyDisplayParts('گیرنده دستی'), { heading: 'رونوشت:', content: 'گیرنده دستی' });
 assert.equal(demoCopyDisplayParts('  '), null);
+assert.equal(demoCopyDisplayParts('  رونوشت:  \n  '), null);
+assert.equal(demoCopyDisplayParts('رونوشت：'), null);
 act(() => root.render(<LetterCopyPreview value={oldCopy} />));
 const preview = host.querySelector('[aria-label="رونوشت فرضی"]')!;
 assert.equal(preview.children.length, 2); assert.equal(preview.children[0].textContent, 'رونوشت:'); assert.equal(preview.children[1].textContent, 'گیرنده اول\nگیرنده دوم');
 assert.ok((preview as HTMLElement).style.fontSize === '12pt');
+act(() => root.render(<LetterCopyPreview value="رونوشت:  " />)); assert.equal(host.querySelector('[aria-label="رونوشت فرضی"]'), null);
 act(() => root.render(<LetterCopyPreview value="" />)); assert.equal(host.querySelector('[aria-label="رونوشت فرضی"]'), null);
 act(() => root.unmount()); console.log('✓ inline copy: typed suggestions, purpose, identity warning and explicit detach (jsdom)');
