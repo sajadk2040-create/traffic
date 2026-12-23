@@ -31,3 +31,15 @@ test('recipient prompt starts an in-place search without deleting existing body'
   await expect(dialog.getByRole('button', { name: 'حذف گیرنده دبیرخانه فرضی' })).toHaveCount(1);
   await page.keyboard.press('Control+z'); await expect(editor).not.toContainText('دبیرخانه فرضی'); await expect(editor).toContainText(original.trim());
 });
+
+
+test('recipient prompt is visible with existing recipients and can add another', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name === 'mobile-rtl', 'Desktop coverage.'); test.setTimeout(120_000);
+  await page.goto('/'); await page.getByRole('button', { name: 'فرایندهای نمونه', exact: true }).click(); await page.getByText('نمونه کارتابل مشترک نامه و فرایند').click();
+  await page.locator('tbody tr').filter({ hasText: 'پیش‌نویس فرضی درخواست' }).first().dblclick(); const dialog = page.getByRole('dialog', { name: 'پیش‌نویس فرضی درخواست' });
+  await dialog.getByRole('button', { name: 'ویرایش پیش‌نویس فرضی' }).click(); const editor = dialog.locator('.letter-rich-content[contenteditable=true]'); await expect(editor).toBeVisible(); const original = await editor.innerText();
+  const prompt = dialog.getByRole('button', { name: 'برای اضافه کردن گیرندگان اینجا تایپ کنید' }); await expect(prompt).toBeVisible();
+  await prompt.click(); await page.keyboard.insertText('دبیرخانه'); await expect(dialog.getByRole('listbox', { name: 'پیشنهاد گیرنده فرضی' })).toBeVisible(); await page.keyboard.press('Enter');
+  await expect(editor).toContainText('دبیرخانه فرضی'); await expect(editor).toContainText(original.trim()); await expect(prompt).toBeVisible();
+  await dialog.getByText(/اطلاعات نامه، پیوست‌ها و سوابق/).click(); await expect(dialog.getByRole('button', { name: 'حذف گیرنده دبیرخانه فرضی' })).toHaveCount(1);
+});
