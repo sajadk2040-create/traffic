@@ -205,3 +205,17 @@ test('tracked Word movement imports simple destination text but not deleted text
   await expect(editor.locator('strong')).toContainText('مقصد تازه'); await expect(editor).not.toContainText('مبدأ قدیمی'); await expect(editor).not.toContainText('متن حذف‌شده');
   await page.keyboard.press('Control+z'); expect(await editor.innerText()).toBe(original);
 });
+
+test('Word notes and comments are specifically reported before import', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name === 'mobile-rtl', 'Desktop coverage.'); test.setTimeout(120_000);
+  const xml = '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:commentRangeStart w:id="0"/><w:r><w:t>متن دارای ارجاع</w:t><w:footnoteReference w:id="1"/><w:endnoteReference w:id="2"/><w:commentReference w:id="0"/></w:r><w:commentRangeEnd w:id="0"/></w:p></w:body></w:document>';
+  const annotated = { name: 'notes.docx', mimeType: file.mimeType, buffer: Buffer.from(zipSync({ '[Content_Types].xml': strToU8(types), 'word/document.xml': strToU8(xml) })) };
+  await page.goto('/'); await page.getByRole('button', { name: 'فرایندهای نمونه', exact: true }).click(); await page.getByText('نمونه کارتابل مشترک نامه و فرایند').click();
+  await page.locator('tbody tr').filter({ hasText: 'پیش‌نویس فرضی درخواست' }).first().dblclick(); const dialog = page.getByRole('dialog', { name: 'پیش‌نویس فرضی درخواست' });
+  await dialog.getByRole('button', { name: 'ویرایش پیش‌نویس فرضی' }).click(); const editor = dialog.locator('.letter-rich-content[contenteditable=true]'); const original = await editor.innerText();
+  await dialog.getByRole('tab', { name: 'ابزارها و فایل' }).click(); await dialog.getByText('ورود فایل Word آزمایشی', { exact: true }).click(); await dialog.getByLabel('انتخاب فایل Word').setInputFiles(annotated);
+  await expect(dialog.getByLabel('پیش‌نمایش متن Word')).toContainText('متن دارای ارجاع');
+  for (const term of ['ارجاع پانوشت در بدنهٔ Word شناسایی شد', 'ارجاع پی‌نوشت در بدنهٔ Word شناسایی شد', 'نشانهٔ نظر در بدنهٔ Word شناسایی شد']) await expect(dialog.getByText(term, { exact: false })).toBeVisible();
+  expect(await editor.innerText()).toBe(original); await dialog.getByRole('button', { name: 'جایگزینی کل متن با Word' }).click(); await dialog.getByRole('button', { name: 'تأیید جایگزینی متن' }).click();
+  await expect(editor).toContainText('متن دارای ارجاع'); await page.keyboard.press('Control+z'); expect(await editor.innerText()).toBe(original);
+});

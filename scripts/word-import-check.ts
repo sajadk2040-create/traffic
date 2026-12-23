@@ -273,6 +273,12 @@ async function main() {
   assert.ok(approximateFormat.warnings.some(w => w.includes('بین خط فارسی و لاتین'))); assert.ok(approximateFormat.warnings.some(w => w.includes('نوع یا رنگ زیرخط'))); assert.ok(approximateFormat.warnings.some(w => w.includes('نوع خط‌خوردگی')));
   const hiddenDuplicate = importDemoWord(zip(wrap(para('پیدا') + '<w:p><w:r><w:rPr/><w:rPr><w:vanish/></w:rPr><w:t>مخفی</w:t></w:r></w:p>')));
   assert.ok(!JSON.stringify(hiddenDuplicate.content).includes('مخفی'));
+  const annotationBody = '<w:p><w:commentRangeStart w:id="0"/><w:r><w:t>متن اصلی</w:t><w:footnoteReference w:id="1"/><w:endnoteReference w:id="2"/><w:commentReference w:id="0"/></w:r><w:commentRangeEnd w:id="0"/></w:p>';
+  const annotations = importDemoWord(zip(wrap(annotationBody)));
+  assert.equal(annotations.content[0].content?.map(node => node.text ?? '').join(''), 'متن اصلی');
+  for (const term of ['ارجاع پانوشت', 'ارجاع پی‌نوشت', 'نشانهٔ نظر']) assert.ok(annotations.warnings.some(warning => warning.includes(term)));
+  const noAnnotations = importDemoWord(zip(wrap(para('متن اصلی'))));
+  for (const term of ['ارجاع پانوشت', 'ارجاع پی‌نوشت', 'نشانهٔ نظر']) assert.ok(!noAnnotations.warnings.some(warning => warning.includes(term)));
   const trackedDoc = importDemoWord(zip(wrap('<w:p><w:r><w:t>قبل</w:t></w:r><w:moveFrom w:id="1"><w:r><w:t>مبدأ حذف</w:t></w:r></w:moveFrom><w:del w:id="2"><w:r><w:t>حذف‌شده</w:t></w:r></w:del><w:moveTo w:id="1"><w:r><w:rPr><w:b/><w:bCs/></w:rPr><w:t>مقصد</w:t></w:r><w:r><w:rPr><w:vanish/></w:rPr><w:t>پنهان</w:t></w:r><w:del><w:r><w:t>حذف تو در تو</w:t></w:r></w:del></w:moveTo><w:ins w:id="3"><w:r><w:t>درج‌شده</w:t></w:r></w:ins></w:p>')));
   const trackedText = JSON.stringify(trackedDoc.content);
   assert.ok(trackedText.includes('قبل') && trackedText.includes('مقصد') && trackedText.includes('درج‌شده'));
