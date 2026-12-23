@@ -18,7 +18,7 @@ test('inline references and attachments appear together without automatic attach
   const sheet = dialog.getByRole('region', { name: 'برگه ویرایش نامه' }); await expect(sheet.getByRole('button', { name: 'ندارد', exact: true })).toBeVisible();
   await sheet.getByRole('button', { name: 'ندارد', exact: true }).click(); await sheet.getByRole('button', { name: 'دارد', exact: true }).click();
   const panel = sheet.getByRole('region', { name: 'ویرایش پیوست‌های نامه' }), compact = panel.getByRole('region', { name: 'نامه‌های مرتبط برای پیوست' }); await expect(compact).toContainText('پیوست نشده');
-  await compact.getByRole('button', { name: 'افزودن به پیوست' }).click(); await expect(compact).toContainText('پیوست شده'); await expect(related).toContainText('پیوست شده'); await expect(panel.getByLabel('پیوست‌های انتخاب‌شده')).toContainText('درخواست بررسی خرید خدمات');
+  await compact.getByRole('button', { name: 'افزودن به پیوست' }).click(); await expect(compact).toContainText('پیوست شده'); await expect(related).toContainText('پیوست شده'); await expect(panel.getByLabel('پیوست‌های انتخاب‌شده')).toContainText('درخواست بررسی خرید خدمات'); await expect(panel.getByLabel('ظرفیت پیوست‌ها')).toContainText('تعداد: ۱ از ۱۰ پیوست · حجم: ۰ از ۴۰٬۹۶۰');
   await panel.getByRole('button', { name: 'حذف درخواست بررسی خرید خدمات' }).click(); await expect(related).toContainText('پیوست نشده'); await expect(editor.locator('[data-demo-inline-reference]')).toHaveText('۱۲۳۴۵۶');
   await compact.getByRole('button', { name: 'افزودن به پیوست' }).click(); await expect(related).toContainText('پیوست شده'); await panel.getByRole('button', { name: 'بستن ویرایش پیوست‌ها' }).click();
   page.once('dialog', d => d.accept()); await dialog.getByRole('button', { name: 'حذف اتصال، بدون حذف متن' }).click(); await expect(editor.locator('[data-demo-inline-reference]')).toHaveCount(0); await expect(editor).toContainText('۱۲۳۴۵۶'); await expect(related).toContainText('پیوست شده'); await expect(related).not.toContainText('در متن:');
@@ -149,8 +149,10 @@ test('local attachment feedback explains rejected files and updates after remova
   await expect(panel.getByRole('status')).toContainText('نام یا نوع نامجاز: ۱');
   await expect(panel.getByRole('status')).toContainText('فایل خالی یا بیش از ۱۰ مگابایت: ۱');
   await expect(panel.getByLabel('پیوست‌های انتخاب‌شده')).toContainText('document.pdf');
+  await expect(panel.getByLabel('ظرفیت پیوست‌ها')).toContainText('تعداد: ۱ از ۱۰ پیوست · حجم: ۱ از ۴۰٬۹۶۰');
   await input.setInputFiles(pdf); await expect(panel.getByRole('status')).toContainText('فایل تکراری: ۱');
   await panel.getByRole('button', { name: 'حذف document.pdf' }).click();
   await expect(panel.getByRole('status')).toContainText('از پیوست‌ها حذف شد');
   await expect(panel.getByLabel('پیوست‌های انتخاب‌شده')).toHaveCount(0);
+  await expect(panel.getByLabel('ظرفیت پیوست‌ها')).toContainText('تعداد: ۰ از ۱۰ پیوست · حجم: ۰ از ۴۰٬۹۶۰');
 });
