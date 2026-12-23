@@ -38,6 +38,8 @@ test('a letter attached first appears as related and stays distinct from an inli
   await sheet.getByRole('button', { name: 'ندارد', exact: true }).click(); await sheet.getByRole('button', { name: 'دارد', exact: true }).click();
   const panel = sheet.getByRole('region', { name: 'ویرایش پیوست‌های نامه' }); await panel.getByRole('button', { name: 'جست‌وجوی نامه' }).click(); await panel.getByLabel('شناسه، شماره ثبت یا موضوع نامه فرضی').fill('123456');
   await panel.getByRole('button', { name: 'افزودن درخواست بررسی خرید خدمات به پیوست' }).click(); const related = dialog.getByRole('region', { name: 'نامه‌های مرتبط کارتابل' });
+  const compact = panel.getByRole('region', { name: 'نامه‌های مرتبط برای پیوست' });
+  await expect(compact).toContainText('درخواست بررسی خرید خدمات'); await expect(compact).toContainText('پیوست شده'); await expect(compact).not.toContainText('در متن:');
   await expect(related).toContainText('پیوست شده'); await expect(related).not.toContainText('در متن:'); await panel.getByRole('button', { name: 'بستن ویرایش پیوست‌ها' }).click();
   await addInline(page, dialog, editor); await expect(related).toContainText('در متن: ۱ مورد'); await expect(related.locator('li')).toHaveCount(1); await expect(related.getByRole('button', { name: 'پیوست شده ✓' })).toBeDisabled();
   await sheet.getByRole('button', { name: 'دارد', exact: true }).click(); page.once('dialog', d => d.accept()); await panel.getByRole('button', { name: 'تغییر وضعیت به ندارد' }).click();
