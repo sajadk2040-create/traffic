@@ -3506,8 +3506,8 @@ export default function App() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
-      // Canvas shortcuts must never intercept a rich-text editor or its descendants.
-      if (e.defaultPrevented || target?.isContentEditable || target?.closest?.('[contenteditable="true"], [contenteditable=""], [contenteditable="plaintext-only"]')) return;
+      // Modal controls and rich-text editors own their keyboard input, not the canvas.
+      if (e.defaultPrevented || target?.isContentEditable || target?.closest?.('dialog, [role="dialog"], [contenteditable="true"], [contenteditable=""], [contenteditable="plaintext-only"]')) return;
       const tag = target?.tagName;
       const inputType = tag === 'INPUT' ? ((target as HTMLInputElement).type || 'text').toLowerCase() : '';
       const isTextField = tag === 'TEXTAREA' || (tag === 'INPUT' && (inputType === 'text' || inputType === 'search'));

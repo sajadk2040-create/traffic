@@ -3,7 +3,9 @@ import { test, expect } from '@playwright/test';
 
 test('letter typing keys do not trigger canvas shortcuts and view defaults stay local', async ({ page }, testInfo) => {
   test.skip(testInfo.project.name === 'mobile-rtl', 'Desktop keyboard coverage.'); test.setTimeout(120_000);
-  await page.goto('/'); await page.getByRole('button', { name: 'فرایندهای نمونه', exact: true }).click(); await page.getByText('نمونه کارتابل مشترک نامه و فرایند').click();
+  await page.goto('/'); const play = page.locator('button[title="توقف (Space)"], button[title="شروع شبیه‌سازی (Space)"]'); await expect(play).toHaveCount(1);
+  const initialPlayTitle = await play.getAttribute('title'); await page.evaluate(() => (document.activeElement as HTMLElement)?.blur()); await page.keyboard.press('Space'); await expect(play).not.toHaveAttribute('title', initialPlayTitle); await page.keyboard.press('Space'); await expect(play).toHaveAttribute('title', initialPlayTitle);
+  await page.getByRole('button', { name: 'فرایندهای نمونه', exact: true }).click(); await page.getByText('نمونه کارتابل مشترک نامه و فرایند').click();
   await page.locator('tbody tr').filter({ hasText: 'پیش‌نویس فرضی درخواست' }).first().dblclick(); const dialog = page.getByRole('dialog', { name: 'پیش‌نویس فرضی درخواست' });
   await dialog.getByRole('button', { name: 'ویرایش پیش‌نویس فرضی' }).click(); const editor = dialog.locator('.letter-rich-content[contenteditable=true]'); await expect(editor).toBeVisible();
   const sheet = dialog.getByRole('region', { name: 'برگه ویرایش نامه' });
@@ -16,7 +18,8 @@ test('letter typing keys do not trigger canvas shortcuts and view defaults stay 
   const copy = sheet.getByLabel('متن رونوشت روی برگه'); await copy.fill(''); await expect(sheet.locator('div[aria-hidden="true"]').filter({ hasText: /^رونوشت:$/ })).toHaveCount(0);
   await copy.fill('رونوشت آزمایشی'); await expect(sheet.locator('div[aria-hidden="true"]').filter({ hasText: /^رونوشت:$/ })).toHaveCount(1);
   const sender = sheet.getByLabel('نام و سمت فرستنده روی برگه'); await sender.fill(''); await expect(sender).toHaveAttribute('placeholder', 'برای درج فرستنده اینجا کلیک و تایپ کنید');
-  await dialog.getByRole('tab', { name: 'نمایش', exact: true }).click(); await dialog.getByLabel('خط‌کش‌ها').check(); await dialog.getByLabel('خطوط حاشیه').check(); await expect(dialog.locator('.letter-ruler-horizontal')).toBeVisible(); await expect(dialog.getByRole('slider', { name: /حاشیه/ })).toHaveCount(4); const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('letter-editor-view-preferences-v1') || '{}')); expect(saved.rulers).toBe(true); expect(saved.margins).toBe(true);
+  const viewTab = dialog.getByRole('tab', { name: 'نمایش', exact: true }); await viewTab.focus(); await page.keyboard.press('Space'); await expect(viewTab).toHaveAttribute('aria-selected', 'true');
+  const rulerToggle = dialog.getByLabel('خط‌کش‌ها'); await rulerToggle.focus(); await page.keyboard.press('Space'); await expect(rulerToggle).toBeChecked(); await expect(play).toHaveAttribute('title', initialPlayTitle); await dialog.getByLabel('خطوط حاشیه').check(); await expect(dialog.locator('.letter-ruler-horizontal')).toBeVisible(); await expect(dialog.getByRole('slider', { name: /حاشیه/ })).toHaveCount(4); const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('letter-editor-view-preferences-v1') || '{}')); expect(saved.rulers).toBe(true); expect(saved.margins).toBe(true);
 });
 
 test('recipient prompt starts an in-place search without deleting existing body', async ({ page }, testInfo) => {
