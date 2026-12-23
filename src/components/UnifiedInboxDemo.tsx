@@ -205,12 +205,12 @@ function ItemDetail({ item, items, close, save, referrals, openReference }: { it
   const [linkedReferences, setLinkedReferences] = useState(() => item.resource.kind === 'letter' ? item.resource.linkedReferences ?? [] : []);
   const [inlineReferences, setInlineReferences] = useState<DemoInlineReference[]>(() => item.resource.kind === 'letter' ? item.resource.inlineReferences ?? [] : []);
   const updateAttachments = (next: typeof attachments) => {
-    attachmentsRef.current = next; setAttachments(next); if (next.length) setRelatedNotice('');
+    attachmentsRef.current = next; setAttachments(next); setRelatedNotice('');
   };
   const attachmentsEditor = <LetterAttachmentsEditor value={attachments} onChange={updateAttachments} has={hasAttachments} onHasChange={setHasAttachments} items={items} currentId={item.id} document={richBody} references={inlineReferences} />;
   const attachRelatedLetter = (target: InboxDemoItem) => {
     const result = addDemoAttachmentLetter(attachmentsRef.current, target, item.id);
-    if (result.status === 'added') { attachmentsRef.current = result.value; setAttachments(result.value); setHasAttachments(true); setRelatedNotice(''); }
+    if (result.status === 'added') { attachmentsRef.current = result.value; setAttachments(result.value); setHasAttachments(true); setRelatedNotice('نامه به پیوست اضافه شد؛ برای نگهداری تغییرات نامه را ثبت کنید.'); }
     return result.status;
   };
   const removeRelatedAttachment = (id: string) => {

@@ -158,3 +158,21 @@ test('local attachment feedback explains rejected files and updates after remova
   await expect(panel.getByLabel('پیوست‌های انتخاب‌شده')).toHaveCount(0);
   await expect(panel.getByLabel('ظرفیت پیوست‌ها')).toContainText('تعداد: ۰ از ۱۰ پیوست · حجم: ۰ از ۴۰٬۹۶۰');
 });
+
+test('attachment feedback follows changes made from either related list or panel', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name === 'mobile-rtl', 'Desktop coverage.'); test.setTimeout(120_000);
+  const { dialog, editor } = await openDraft(page); await addInline(page, dialog, editor);
+  const related = dialog.getByRole('region', { name: 'نامه‌های مرتبط کارتابل' });
+  await related.getByRole('button', { name: 'افزودن به پیوست' }).click();
+  await expect(dialog.getByText('نامه به پیوست اضافه شد؛ برای نگهداری تغییرات نامه را ثبت کنید.')).toBeVisible();
+  const sheet = dialog.getByRole('region', { name: 'برگه ویرایش نامه' }); await sheet.getByRole('button', { name: 'دارد', exact: true }).click();
+  const panel = sheet.getByRole('region', { name: 'ویرایش پیوست‌های نامه' });
+  await panel.getByRole('button', { name: 'حذف درخواست بررسی خرید خدمات' }).click();
+  await expect(panel.getByRole('status')).toContainText('از پیوست‌ها حذف شد');
+  await expect(dialog.getByText('نامه به پیوست اضافه شد؛ برای نگهداری تغییرات نامه را ثبت کنید.')).toHaveCount(0);
+  await related.getByRole('button', { name: 'افزودن به پیوست' }).click();
+  await expect(related).toContainText('پیوست شده');
+  await sheet.getByRole('button', { name: 'دارد', exact: true }).click();
+  await expect(panel.getByText(/از پیوست‌ها حذف شد/)).toHaveCount(0);
+  await expect(panel.getByLabel('پیوست‌های انتخاب‌شده')).toContainText('درخواست بررسی خرید خدمات');
+});

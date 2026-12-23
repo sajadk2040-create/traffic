@@ -10,7 +10,9 @@ const LetterRelatedLetters = React.lazy(() => import('./LetterRelatedLetters').t
 type Props = { value: DemoLetterAttachment[]; onChange: (value: DemoLetterAttachment[]) => void; has: boolean; onHasChange: (value: boolean) => void; items: InboxDemoItem[]; currentId: string; document?: JSONContent; references?: DemoInlineReference[] };
 /** Temporary in-memory demonstration; no file is sent to a server. */
 export function LetterAttachmentsEditor({ value, onChange, has, onHasChange, items, currentId, document: content, references = [] }: Props) {
-  const [open, setOpen] = useState(false), [expanded, setExpanded] = useState(false), [searching, setSearching] = useState(false), [query, setQuery] = useState(''), [notice, setNotice] = useState('');
+  const [open, setOpen] = useState(false), [expanded, setExpanded] = useState(false), [searching, setSearching] = useState(false), [query, setQuery] = useState('');
+  const [notice, setNotice] = useState<{ text: string; value: DemoLetterAttachment[] } | null>(null);
+  useEffect(() => { if (notice && notice.value !== value) setNotice(null); }, [notice, value]);
   const root = useRef<HTMLDivElement>(null), fileInput = useRef<HTMLInputElement>(null), toggle = useRef<HTMLButtonElement>(null), valueRef = useRef(value);
   valueRef.current = value;
   const panelId = useId(), fileAction = useRef<HTMLButtonElement>(null), focusPanel = useRef(false);
@@ -28,7 +30,7 @@ export function LetterAttachmentsEditor({ value, onChange, has, onHasChange, ite
   const select = (next: boolean) => {
     if (!next && valueRef.current.length && !window.confirm('با انتخاب «ندارد»، پیوست‌های انتخاب‌شده از این نامه حذف می‌شوند. ادامه می‌دهید؟')) return;
     if (!next) { update([]); setSearching(false); setQuery(''); }
-    onHasChange(next); setOpen(false); focusPanel.current = next; setExpanded(next); setNotice('');
+    onHasChange(next); setOpen(false); focusPanel.current = next; setExpanded(next); setNotice(null);
     if (!next) toggle.current?.focus();
   };
   const results = searchDemoAttachmentLetters(items, currentId, query);
@@ -48,12 +50,12 @@ export function LetterAttachmentsEditor({ value, onChange, has, onHasChange, ite
     const added = next.length - valueRef.current.length;
     update(next);
     const reasons = Object.entries(rejected).map(([reason, count]) => `${reason}: ${new Intl.NumberFormat('fa-IR').format(count)}`).join('؛ ');
-    setNotice(`${new Intl.NumberFormat('fa-IR').format(added)} فایل اضافه شد.${reasons ? ` اضافه‌نشده‌ها — ${reasons}.` : ''} فایل‌ها موقتی‌اند و با ثبت نامه در حافظه صفحه نگهداری می‌شوند.`);
+    setNotice({ text: `${new Intl.NumberFormat('fa-IR').format(added)} فایل اضافه شد.${reasons ? ` اضافه‌نشده‌ها — ${reasons}.` : ''} فایل‌ها موقتی‌اند و با ثبت نامه در حافظه صفحه نگهداری می‌شوند.`, value: next });
   };
   const addLetter = (item: InboxDemoItem) => {
     const result = addDemoAttachmentLetter(valueRef.current, item, currentId);
-    if (result.status === 'added') { update(result.value); setNotice(`«${item.title}» انتخاب شد؛ تغییرات با ثبت نامه نگهداری می‌شوند.`); }
-    else setNotice(result.status === 'duplicate' ? 'این نامه قبلاً انتخاب شده است.' : result.status === 'full' ? 'سقف پیوست‌ها پر شده است.' : 'این نامه قابل انتخاب نیست.');
+    if (result.status === 'added') { update(result.value); setNotice({ text: `«${item.title}» انتخاب شد؛ تغییرات با ثبت نامه نگهداری می‌شوند.`, value: result.value }); }
+    else setNotice({ text: result.status === 'duplicate' ? 'این نامه قبلاً انتخاب شده است.' : result.status === 'full' ? 'سقف پیوست‌ها پر شده است.' : 'این نامه قابل انتخاب نیست.', value: valueRef.current });
     return result.status;
   };
   const action = 'min-h-[44px] rounded px-2 text-sm text-sky-800 underline hover:bg-sky-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-700';
@@ -72,10 +74,10 @@ export function LetterAttachmentsEditor({ value, onChange, has, onHasChange, ite
         const chosen = value.some(entry => entry.linkedLetterId === item.id);
         return <li key={item.id} className="flex items-center gap-2 border-b p-2 last:border-0"><span className="min-w-0 flex-1 break-words text-sm">{item.resource.subject}<span className="block text-xs text-slate-500">شناسه: {item.letterId ?? '—'} · شماره ثبت: {item.registrationNumber ?? '—'}</span></span><button type="button" className={`${action} shrink-0 disabled:text-teal-800 disabled:no-underline`} disabled={chosen} aria-label={chosen ? `${item.resource.subject} انتخاب شد` : `افزودن ${item.resource.subject} به پیوست`} onClick={() => addLetter(item)}>{chosen ? 'انتخاب شد ✓' : 'افزودن'}</button></li>;
       })}{!results.length && <li className="p-2 text-xs">نتیجه‌ای یافت نشد.</li>}</ul>}</div>}
-      {!!value.length && <ul className="mt-2 space-y-1" aria-label="پیوست‌های انتخاب‌شده">{value.map(entry => <li key={entry.id} className="flex items-center gap-2 text-xs"><span className="min-w-0 flex-1 break-words">{entry.name} · {entry.kind === 'letter' ? 'پیوند نامه فرضی' : entry.file ? `فایل محلی · ${Math.ceil((entry.size ?? 0) / 1024)} کیلوبایت` : 'پیوست نمایشی'}</span><button type="button" className="min-h-[44px] px-2 text-red-800 underline" aria-label={`حذف ${entry.name}`} onClick={() => { update(valueRef.current.filter(item => item.id !== entry.id)); setNotice(`«${entry.name}» از پیوست‌ها حذف شد؛ برای نگهداری تغییرات نامه را ثبت کنید.`); }}>حذف</button></li>)}</ul>}
+      {!!value.length && <ul className="mt-2 space-y-1" aria-label="پیوست‌های انتخاب‌شده">{value.map(entry => <li key={entry.id} className="flex items-center gap-2 text-xs"><span className="min-w-0 flex-1 break-words">{entry.name} · {entry.kind === 'letter' ? 'پیوند نامه فرضی' : entry.file ? `فایل محلی · ${Math.ceil((entry.size ?? 0) / 1024)} کیلوبایت` : 'پیوست نمایشی'}</span><button type="button" className="min-h-[44px] px-2 text-red-800 underline" aria-label={`حذف ${entry.name}`} onClick={() => { const next = valueRef.current.filter(item => item.id !== entry.id); update(next); setNotice({ text: `«${entry.name}» از پیوست‌ها حذف شد؛ برای نگهداری تغییرات نامه را ثبت کنید.`, value: next }); }}>حذف</button></li>)}</ul>}
       <button type="button" className={`${action} mt-2 text-slate-600`} onClick={() => select(false)}>تغییر وضعیت به ندارد</button>
       <p className="mt-1 text-xs text-slate-600">بستن این بخش، پیوست‌ها را حذف یا ثبت نهایی نمی‌کند؛ برای نگهداری تغییرات، نامه را ثبت کنید.</p>
-      {notice && <p role="status" className="mt-1 text-xs text-amber-800">{notice}</p>}
+      {notice && notice.value === value && <p role="status" className="mt-1 text-xs text-amber-800">{notice.text}</p>}
     </div>}
   </div>;
 }

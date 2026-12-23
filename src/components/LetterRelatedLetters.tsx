@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import type { JSONContent } from '@tiptap/core';
 import type { Node as PMNode } from '@tiptap/pm/model';
 import type { DemoInlineReference } from '../sim/letterInlineReferenceDemo';
@@ -11,7 +11,8 @@ type AddStatus = 'added' | 'duplicate' | 'invalid' | 'full';
 type Props = { items: InboxDemoItem[]; currentId: string; document?: JSONContent; references: DemoInlineReference[]; attachments: DemoLetterAttachment[]; onAdd?: (item: InboxDemoItem) => AddStatus; onRemove?: (id: string) => void; onOpen?: (id: string) => void; compact?: boolean };
 /** A derived view: never creates, removes or repairs a relationship automatically. */
 export function LetterRelatedLetters({ items, currentId, document, references, attachments, onAdd, onRemove, onOpen, compact = false }: Props) {
-  const [notice, setNotice] = useState('');
+  const [notice, setNotice] = useState<{ text: string; attachments: DemoLetterAttachment[] } | null>(null);
+  useEffect(() => { if (notice && notice.attachments !== attachments) setNotice(null); }, [notice, attachments]);
   const schema = useMemo(() => demoLetterSchema(), []);
   const doc = useMemo<PMNode | null>(() => { try { if (!document) return null; const parsed = schema.nodeFromJSON(document); parsed.check(); return parsed; } catch { return null; } }, [schema, document]);
   const rows = useMemo(() => {
@@ -32,8 +33,8 @@ export function LetterRelatedLetters({ items, currentId, document, references, a
       <p>{row.valid > 0 && `در متن: ${new Intl.NumberFormat('fa-IR').format(row.valid)} مورد · `}{row.attached ? 'پیوست شده' : 'پیوست نشده'}</p>
       {row.invalid > 0 && <p className="text-amber-800">{new Intl.NumberFormat('fa-IR').format(row.invalid)} اتصال متن تغییر کرده یا قابل بررسی نیست؛ در ویرایشگر بازبینی کنید.</p>}
       <div className="flex flex-wrap gap-1">{onOpen && row.item && (row.valid > 0 || row.attached) && <button type="button" className={action} onClick={() => onOpen(row.id)}>باز کردن نامه</button>}
-      {onAdd && <button type="button" className={action} disabled={!row.item || row.attached || row.valid === 0} onClick={() => { if (!row.item || !row.valid || row.attached) return; const status = onAdd(row.item); setNotice(status === 'added' ? 'نامه به پیوست اضافه شد؛ برای نگهداری تغییرات نامه را ثبت کنید.' : status === 'duplicate' ? 'این نامه قبلاً پیوست شده است.' : status === 'full' ? 'سقف پیوست‌ها پر شده است.' : 'این نامه قابل انتخاب نیست.'); }}>{row.attached ? 'پیوست شده ✓' : 'افزودن به پیوست'}</button>}
+      {onAdd && <button type="button" className={action} disabled={!row.item || row.attached || row.valid === 0} onClick={() => { if (!row.item || !row.valid || row.attached) return; const status = onAdd(row.item); setNotice(status === 'added' ? null : { attachments, text: status === 'duplicate' ? 'این نامه قبلاً پیوست شده است.' : status === 'full' ? 'سقف پیوست‌ها پر شده است.' : 'این نامه قابل انتخاب نیست.' }); }}>{row.attached ? 'پیوست شده ✓' : 'افزودن به پیوست'}</button>}
       {onRemove && row.attached && <button type="button" className={action} aria-label={`حذف پیوست ${row.item?.resource.kind === 'letter' ? row.item.resource.subject : 'نامهٔ در دسترس نیست'}`} onClick={() => { if (window.confirm('این نامه از پیوست‌ها حذف شود؟ متن و اتصال‌های درون نامه باقی می‌مانند.')) onRemove(row.id); }}>حذف از پیوست</button>}</div>
-    </li>)}</ul>{notice && <p role="status" className="mt-1 text-xs text-slate-700">{notice}</p>}
+    </li>)}</ul>{notice && notice.attachments === attachments && <p role="status" className="mt-1 text-xs text-slate-700">{notice.text}</p>}
   </section>;
 }
