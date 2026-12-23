@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useId, useRef, useState } from 'react';
 import type { Editor } from '@tiptap/react';
 import { closeHistory } from '@tiptap/pm/history';
 import { DEMO_LETTER_CONTACTS, DEMO_PIN_STORAGE_KEY, demoLetterContactSearch, normalizeDemoPins, type DemoLetterContact } from '../sim/letterDirectoryDemo';
@@ -11,6 +11,7 @@ export type EditorSuggestionsController = { refresh: (editor: Editor) => void; k
 export function EditorRecipientSuggestions({ controller, editor, container, fallback, canApply }: { controller: React.MutableRefObject<EditorSuggestionsController | null>; editor: Editor | null; container: React.RefObject<HTMLDivElement>; fallback: string; canApply: (steps: DemoRecipientHistoryStep[]) => boolean }) {
   const [value, setValue] = useState<Suggestion | null>(null), [notice, setNotice] = useState('');
   const current = useRef<Suggestion | null>(null), popup = useRef<HTMLDivElement>(null);
+  const listId = useId();
   const set = (next: Suggestion | null) => { current.current = next; setValue(next); };
   const choose = (instance: Editor, index: number) => {
     const selected = current.current, person = selected?.items[index];
@@ -47,8 +48,21 @@ export function EditorRecipientSuggestions({ controller, editor, container, fall
     },
   };
   useEffect(() => {
+    if (!editor || editor.isDestroyed || !value) return;
+    const target = editor.view.dom, active = value.items[value.active];
+    if (!active) return;
+    target.setAttribute('aria-autocomplete', 'list');
+    target.setAttribute('aria-controls', listId);
+    target.setAttribute('aria-activedescendant', `${listId}-${active.id}`);
+    return () => {
+      if (target.getAttribute('aria-controls') === listId) {
+        target.removeAttribute('aria-controls'); target.removeAttribute('aria-autocomplete'); target.removeAttribute('aria-activedescendant');
+      }
+    };
+  }, [editor, value, listId]);
+  useEffect(() => {
     const outside = (event: PointerEvent) => { if (!popup.current?.contains(event.target as Node)) set(null); };
     document.addEventListener('pointerdown', outside, true); return () => { document.removeEventListener('pointerdown', outside, true); controller.current = null; };
   }, [controller]);
-  return <>{value && editor && <div ref={popup} role="listbox" aria-label="پیشنهاد گیرنده فرضی" style={{ left: value.left, top: value.top }} className="absolute z-30 max-h-56 w-[min(24rem,90%)] overflow-y-auto rounded-lg border border-slate-200 bg-white p-1 shadow-lg">{value.items.map((person, index) => <button type="button" role="option" aria-selected={index === value.active} tabIndex={-1} key={person.id} className={`block min-h-[44px] w-full rounded px-2 text-right text-sm ${index === value.active ? 'bg-sky-100' : 'hover:bg-slate-50'}`} onMouseDown={event => event.preventDefault()} onMouseEnter={() => set({ ...value, active: index })} onClick={() => choose(editor, index)}><strong>{person.name}</strong><span className="mr-2 text-xs text-slate-600">{person.role} · {person.unit}{value.pinned.includes(person.id) ? ' · ستاره‌دار' : ''}</span></button>)}</div>}{notice && <p role="status" className="px-4 text-xs text-amber-800">{notice}</p>}</>;
+  return <>{value && editor && <div ref={popup} id={listId} role="listbox" aria-label="پیشنهاد گیرنده فرضی" style={{ left: value.left, top: value.top }} className="absolute z-30 max-h-56 w-[min(24rem,90%)] overflow-y-auto rounded-lg border border-slate-200 bg-white p-1 shadow-lg">{value.items.map((person, index) => <button type="button" role="option" id={`${listId}-${person.id}`} aria-selected={index === value.active} tabIndex={-1} key={person.id} className={`block min-h-[44px] w-full rounded px-2 text-right text-sm ${index === value.active ? 'bg-sky-100' : 'hover:bg-slate-50'}`} onMouseDown={event => event.preventDefault()} onMouseEnter={() => set({ ...value, active: index })} onClick={() => choose(editor, index)}><strong>{person.name}</strong><span className="mr-2 text-xs text-slate-600">{person.role} · {person.unit}{value.pinned.includes(person.id) ? ' · ستاره‌دار' : ''}</span></button>)}</div>}{notice && <p role="status" className="px-4 text-xs text-amber-800">{notice}</p>}</>;
 }

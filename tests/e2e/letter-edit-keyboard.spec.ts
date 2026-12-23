@@ -76,3 +76,17 @@ test('reopening the recipient prompt preserves recipient order and existing text
   await page.keyboard.press('Control+z'); await expect(editor).not.toContainText('مسئول مالی فرضی'); await expect(editor).toContainText('دبیرخانه فرضی');
   await page.keyboard.press('Control+Shift+z'); await expect(editor).toContainText('مسئول مالی فرضی');
 });
+
+test('inline recipient keyboard selection exposes its active option', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name === 'mobile-rtl', 'Desktop keyboard coverage.'); test.setTimeout(120_000);
+  await page.goto('/'); await page.getByRole('button', { name: 'فرایندهای نمونه', exact: true }).click(); await page.getByText('نمونه کارتابل مشترک نامه و فرایند').click();
+  await page.locator('tbody tr').filter({ hasText: 'پیش‌نویس فرضی درخواست' }).first().dblclick(); const dialog = page.getByRole('dialog', { name: 'پیش‌نویس فرضی درخواست' });
+  await dialog.getByRole('button', { name: 'ویرایش پیش‌نویس فرضی' }).click(); const editor = dialog.locator('.letter-rich-content[contenteditable=true]');
+  await dialog.getByText(/اطلاعات نامه، پیوست‌ها و سوابق/).click(); const remove = dialog.getByRole('button', { name: /^حذف گیرنده / }); while (await remove.count()) await remove.first().click();
+  await dialog.getByRole('button', { name: 'برای اضافه کردن گیرندگان اینجا تایپ کنید' }).click(); await page.keyboard.insertText('کارمند نمونه');
+  const list = dialog.getByRole('listbox', { name: 'پیشنهاد گیرنده فرضی' }); await expect(list.getByRole('option')).toHaveCount(2);
+  await expect(editor).toHaveAttribute('aria-autocomplete', 'list'); const listId = await list.getAttribute('id'); await expect(editor).toHaveAttribute('aria-controls', listId);
+  const firstId = await editor.getAttribute('aria-activedescendant'); await expect(page.locator(`[id="${firstId}"]`)).toHaveAttribute('aria-selected', 'true');
+  await page.keyboard.press('ArrowDown'); await expect(editor).toHaveAttribute('aria-activedescendant', /person-b$/); const activeId = await editor.getAttribute('aria-activedescendant'); await expect(page.locator(`[id="${activeId}"]`)).toHaveAttribute('aria-selected', 'true');
+  await page.keyboard.press('Enter'); await expect(editor).toContainText('کارمند نمونه ب'); await expect(editor).not.toHaveAttribute('aria-activedescendant'); await expect(editor).not.toHaveAttribute('aria-controls');
+});
