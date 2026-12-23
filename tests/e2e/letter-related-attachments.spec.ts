@@ -63,9 +63,27 @@ test('related list can remove an attachment without removing its text link', asy
   page.once('dialog', d => d.dismiss()); await remove.click(); await expect(related).toContainText('پیوست شده');
   page.once('dialog', d => d.accept()); await remove.click(); await expect(related).toContainText('پیوست نشده'); await expect(editor.locator('[data-demo-inline-reference]')).toHaveText('۱۲۳۴۵۶');
   await expect(dialog.getByText(/اگر پیوست دیگری ندارید، وضعیت پیوست را به «ندارد» تغییر دهید/)).toBeVisible();
+  const sheet = dialog.getByRole('region', { name: 'برگه ویرایش نامه' }); await sheet.getByRole('button', { name: 'دارد', exact: true }).click(); const panel = sheet.getByRole('region', { name: 'ویرایش پیوست‌های نامه' });
+  await panel.getByRole('button', { name: 'جست‌وجوی نامه' }).click(); await panel.getByLabel('شناسه، شماره ثبت یا موضوع نامه فرضی').fill('123456'); await panel.getByRole('button', { name: 'افزودن درخواست بررسی خرید خدمات به پیوست' }).click();
+  await expect(related).toContainText('پیوست شده'); await expect(dialog.getByText(/اگر پیوست دیگری ندارید/)).toHaveCount(0); await panel.getByRole('button', { name: 'بستن ویرایش پیوست‌ها' }).click();
+  page.once('dialog', d => d.accept()); await remove.click(); await expect(related).toContainText('پیوست نشده');
   await related.getByRole('button', { name: 'افزودن به پیوست' }).click(); await expect(dialog.getByText(/اگر پیوست دیگری ندارید/)).toHaveCount(0);
   page.once('dialog', d => d.accept()); await dialog.getByRole('button', { name: 'حذف اتصال، بدون حذف متن' }).click(); await expect(editor).toContainText('۱۲۳۴۵۶');
   page.once('dialog', d => d.accept()); await remove.click(); await expect(related).toHaveCount(0); await expect(editor).toContainText('۱۲۳۴۵۶'); await expect(dialog.getByText(/اگر پیوست دیگری ندارید/)).toBeVisible();
-  const sheet = dialog.getByRole('region', { name: 'برگه ویرایش نامه' }); await sheet.getByRole('button', { name: 'دارد', exact: true }).click(); await sheet.getByRole('button', { name: 'تغییر وضعیت به ندارد' }).click(); await expect(dialog.getByText(/اگر پیوست دیگری ندارید/)).toHaveCount(0);
+  await sheet.getByRole('button', { name: 'دارد', exact: true }).click(); await sheet.getByRole('button', { name: 'تغییر وضعیت به ندارد' }).click(); await expect(dialog.getByText(/اگر پیوست دیگری ندارید/)).toHaveCount(0);
   await dialog.getByRole('button', { name: 'ثبت تغییر محلی' }).click(); await expect(dialog.getByRole('button', { name: 'ویرایش پیش‌نویس فرضی' })).toBeVisible();
+});
+
+test('related letters and attachment actions work in touch-emulated layout', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== 'mobile-rtl', 'Touch-emulated mobile coverage.'); test.setTimeout(120_000);
+  await page.goto('/'); await page.getByRole('button', { name: 'بستن پنل لایه‌ها' }).tap(); await page.getByRole('button', { name: 'فرایندهای نمونه', exact: true }).tap(); await page.getByText('نمونه کارتابل مشترک نامه و فرایند').tap();
+  await page.locator('tbody tr').filter({ hasText: 'پیش‌نویس فرضی درخواست' }).first().dblclick(); const dialog = page.getByRole('dialog', { name: 'پیش‌نویس فرضی درخواست' });
+  await dialog.getByRole('button', { name: 'ویرایش پیش‌نویس فرضی' }).tap(); const editor = dialog.locator('.letter-rich-content[contenteditable=true]'); await editor.tap(); await page.keyboard.press('Control+End'); await page.keyboard.insertText(' شماره 123');
+  const suggestions = dialog.getByRole('listbox', { name: 'پیشنهاد نامه فرضی' }); await expect(suggestions).toBeVisible(); await suggestions.getByRole('option', { name: /درخواست بررسی خرید خدمات/ }).tap();
+  const related = dialog.getByRole('region', { name: 'نامه‌های مرتبط کارتابل' }); await expect(related).toContainText('پیوست نشده');
+  const sheet = dialog.getByRole('region', { name: 'برگه ویرایش نامه' }); await sheet.getByRole('button', { name: 'ندارد', exact: true }).tap(); await sheet.getByRole('button', { name: 'دارد', exact: true }).tap();
+  const panel = sheet.getByRole('region', { name: 'ویرایش پیوست‌های نامه' }), compact = panel.getByRole('region', { name: 'نامه‌های مرتبط برای پیوست' }); await expect(compact).toContainText('پیوست نشده');
+  await compact.getByRole('button', { name: 'افزودن به پیوست' }).tap(); await expect(compact).toContainText('پیوست شده'); await expect(related).toContainText('پیوست شده');
+  await panel.getByRole('button', { name: 'بستن ویرایش پیوست‌ها' }).tap(); page.once('dialog', d => d.accept()); await related.getByRole('button', { name: 'حذف پیوست درخواست بررسی خرید خدمات' }).tap();
+  await expect(related).toContainText('پیوست نشده'); await expect(editor.locator('[data-demo-inline-reference]')).toHaveText('۱۲۳۴۵۶');
 });
