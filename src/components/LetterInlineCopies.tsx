@@ -1,4 +1,4 @@
-import React, { useId, useRef, useState } from 'react';
+import React, { useEffect, useId, useRef, useState } from 'react';
 import { DEMO_CC_MAX, DEMO_LETTER_CONTACTS, demoLetterContactSearch, type DemoDirectorySelection, type DemoLetterContact } from '../sim/letterDirectoryDemo';
 import type { DemoRecipient } from '../sim/letterRecipientsDemo';
 import { demoCopyHasHeading, DEMO_LETTER_TEMPLATE } from '../sim/letterTemplateDemo';
@@ -10,6 +10,9 @@ export function LetterInlineCopies({ value, copies, senderId, recipients, onChan
   onChange: (value: string, copies: Copy[]) => void; onSelect: (value: string, entry: Copy) => void; onDetach: (id: string) => void;
 }) {
   const field = useRef<HTMLTextAreaElement>(null), id = useId();
+  const blurTimer = useRef<number | null>(null);
+  const clearBlurTimer = () => { if (blurTimer.current !== null) { window.clearTimeout(blurTimer.current); blurTimer.current = null; } };
+  useEffect(() => () => { if (blurTimer.current !== null) window.clearTimeout(blurTimer.current); }, []);
   const [query, setQuery] = useState<{ start: number; end: number; text: string } | null>(null);
   const [active, setActive] = useState(0), [notice, setNotice] = useState('');
   const results = query ? demoLetterContactSearch(query.text) : [];
@@ -54,7 +57,7 @@ export function LetterInlineCopies({ value, copies, senderId, recipients, onChan
   const mismatches = copies.filter(entry => lines.filter(line => line === entry.line).length !== 1);
   return <div className="relative mt-5" dir="rtl">
     {!!value.trim() && !demoCopyHasHeading(value) && <div aria-hidden="true" style={{ fontFamily: `"${DEMO_LETTER_TEMPLATE.font}", Tahoma, sans-serif`, fontSize: `${DEMO_LETTER_TEMPLATE.copyPt}pt` }}>رونوشت:</div>}
-    <textarea ref={field} aria-label="متن رونوشت روی برگه" aria-autocomplete="list" aria-expanded={!!query && results.length > 0} aria-controls={id} maxLength={DEMO_CC_MAX} rows={Math.max(2, Math.min(8, value.split('\n').length + 1))} value={value} placeholder="برای افزودن رونوشت اینجا تایپ کنید" className="block w-full resize-y border-0 bg-transparent p-0 text-right outline-none placeholder:text-slate-400 focus-visible:ring-2 focus-visible:ring-sky-600" style={{ fontFamily: `"${DEMO_LETTER_TEMPLATE.font}", Tahoma, sans-serif`, fontSize: `${DEMO_LETTER_TEMPLATE.copyPt}pt`, lineHeight: 1.5 }} onChange={event => change(event.currentTarget)} onClick={event => refresh(event.currentTarget)} onSelect={event => refresh(event.currentTarget)} onBlur={() => window.setTimeout(() => setQuery(null), 100)} onKeyDown={event => {
+    <textarea ref={field} aria-label="متن رونوشت روی برگه" aria-autocomplete="list" aria-expanded={!!query && results.length > 0} aria-controls={id} maxLength={DEMO_CC_MAX} rows={Math.max(2, Math.min(8, value.split('\n').length + 1))} value={value} placeholder="برای افزودن رونوشت اینجا تایپ کنید" className="block w-full resize-y border-0 bg-transparent p-0 text-right outline-none placeholder:text-slate-400 focus-visible:ring-2 focus-visible:ring-sky-600" style={{ fontFamily: `"${DEMO_LETTER_TEMPLATE.font}", Tahoma, sans-serif`, fontSize: `${DEMO_LETTER_TEMPLATE.copyPt}pt`, lineHeight: 1.5 }} onChange={event => change(event.currentTarget)} onClick={event => refresh(event.currentTarget)} onSelect={event => refresh(event.currentTarget)} onFocus={clearBlurTimer} onBlur={() => { clearBlurTimer(); blurTimer.current = window.setTimeout(() => { blurTimer.current = null; setQuery(null); }, 100); }} onKeyDown={event => {
       if (event.nativeEvent.isComposing || !query || !results.length) return;
       if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); setQuery(null); }
       else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') { event.preventDefault(); setActive(index => (index + (event.key === 'ArrowDown' ? 1 : results.length - 1)) % results.length); }
