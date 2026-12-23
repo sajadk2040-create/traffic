@@ -135,3 +135,22 @@ test('closing an edited letter confirms and discards unsaved text links and atta
   await expect(editor.locator('[data-demo-inline-reference]')).toHaveCount(0);
   await expect(dialog.getByRole('region', { name: 'برگه ویرایش نامه' }).getByRole('button', { name: 'ندارد', exact: true })).toBeVisible();
 });
+
+test('local attachment feedback explains rejected files and updates after removal', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name === 'mobile-rtl', 'Desktop coverage.'); test.setTimeout(120_000);
+  const fs = await import('node:fs/promises');
+  const pdf = testInfo.outputPath('document.pdf'), empty = testInfo.outputPath('empty.pdf'), invalid = testInfo.outputPath('unsupported.txt');
+  await fs.writeFile(pdf, 'sample'); await fs.writeFile(empty, ''); await fs.writeFile(invalid, 'sample');
+  const { dialog } = await openDraft(page); const sheet = dialog.getByRole('region', { name: 'برگه ویرایش نامه' });
+  await sheet.getByRole('button', { name: 'ندارد', exact: true }).click(); await sheet.getByRole('button', { name: 'دارد', exact: true }).click();
+  const panel = sheet.getByRole('region', { name: 'ویرایش پیوست‌های نامه' }); const input = panel.locator('input[type=file]');
+  await input.setInputFiles([pdf, empty, invalid]);
+  await expect(panel.getByRole('status')).toContainText('۱ فایل اضافه شد');
+  await expect(panel.getByRole('status')).toContainText('نام یا نوع نامجاز: ۱');
+  await expect(panel.getByRole('status')).toContainText('فایل خالی یا بیش از ۱۰ مگابایت: ۱');
+  await expect(panel.getByLabel('پیوست‌های انتخاب‌شده')).toContainText('document.pdf');
+  await input.setInputFiles(pdf); await expect(panel.getByRole('status')).toContainText('فایل تکراری: ۱');
+  await panel.getByRole('button', { name: 'حذف document.pdf' }).click();
+  await expect(panel.getByRole('status')).toContainText('از پیوست‌ها حذف شد');
+  await expect(panel.getByLabel('پیوست‌های انتخاب‌شده')).toHaveCount(0);
+});

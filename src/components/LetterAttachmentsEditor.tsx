@@ -1,6 +1,6 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
 import { X } from 'lucide-react';
-import { DEMO_ATTACHMENT_MAX_COUNT, DEMO_ATTACHMENT_MAX_TOTAL, addDemoAttachmentLetter, demoAttachmentFileAllowed, searchDemoAttachmentLetters, type DemoLetterAttachment } from '../sim/letterAttachmentsDemo';
+import { DEMO_ATTACHMENT_EXTENSIONS, DEMO_ATTACHMENT_MAX_COUNT, DEMO_ATTACHMENT_MAX_SIZE, DEMO_ATTACHMENT_MAX_TOTAL, addDemoAttachmentLetter, searchDemoAttachmentLetters, type DemoLetterAttachment } from '../sim/letterAttachmentsDemo';
 import type { InboxDemoItem } from '../sim/unifiedInboxDemo';
 import type { JSONContent } from '@tiptap/core';
 import type { DemoInlineReference } from '../sim/letterInlineReferenceDemo';
@@ -34,13 +34,21 @@ export function LetterAttachmentsEditor({ value, onChange, has, onHasChange, ite
   const results = searchDemoAttachmentLetters(items, currentId, query);
   const addFiles = (files: File[]) => {
     if (!files.length) return;
-    const next = [...valueRef.current]; let rejected = 0;
+    const next = [...valueRef.current]; const rejected: Record<string, number> = {};
+    const reject = (reason: string) => { rejected[reason] = (rejected[reason] ?? 0) + 1; };
     for (const file of files) {
-      if (!demoAttachmentFileAllowed(file) || next.length >= DEMO_ATTACHMENT_MAX_COUNT || next.reduce((sum, entry) => sum + (entry.size ?? 0), 0) + file.size > DEMO_ATTACHMENT_MAX_TOTAL || next.some(entry => entry.file && entry.file.name === file.name && entry.file.size === file.size && entry.file.lastModified === file.lastModified)) { rejected++; continue; }
-      const ext = file.name.split('.').pop()?.toLowerCase();
-      next.push({ id: `local:${Date.now()}:${Math.random().toString(36).slice(2)}`, name: file.name, kind: ['jpg', 'jpeg', 'png', 'tif', 'tiff'].includes(ext ?? '') ? 'image' : 'file', size: file.size, file });
+      const ext = file.name.split('.').pop()?.toLowerCase() ?? '';
+      if (!file.name.trim() || file.name.length > 255 || !DEMO_ATTACHMENT_EXTENSIONS.includes(ext)) { reject('نام یا نوع نامجاز'); continue; }
+      if (file.size <= 0 || file.size > DEMO_ATTACHMENT_MAX_SIZE) { reject('فایل خالی یا بیش از ۱۰ مگابایت'); continue; }
+      if (next.some(entry => entry.file && entry.file.name === file.name && entry.file.size === file.size && entry.file.lastModified === file.lastModified)) { reject('فایل تکراری'); continue; }
+      if (next.length >= DEMO_ATTACHMENT_MAX_COUNT) { reject('سقف تعداد پیوست'); continue; }
+      if (next.reduce((sum, entry) => sum + (entry.size ?? 0), 0) + file.size > DEMO_ATTACHMENT_MAX_TOTAL) { reject('سقف حجم کل'); continue; }
+      next.push({ id: `local:${Date.now()}:${Math.random().toString(36).slice(2)}`, name: file.name, kind: ['jpg', 'jpeg', 'png', 'tif', 'tiff'].includes(ext) ? 'image' : 'file', size: file.size, file });
     }
-    update(next); setNotice(rejected ? `${rejected} فایل اضافه نشد؛ نوع، حجم، تکراری‌بودن یا سقف پیوست را بررسی کنید.` : 'فایل‌ها موقتاً به پیوست‌های این نامه اضافه شدند.');
+    const added = next.length - valueRef.current.length;
+    update(next);
+    const reasons = Object.entries(rejected).map(([reason, count]) => `${reason}: ${new Intl.NumberFormat('fa-IR').format(count)}`).join('؛ ');
+    setNotice(`${new Intl.NumberFormat('fa-IR').format(added)} فایل اضافه شد.${reasons ? ` اضافه‌نشده‌ها — ${reasons}.` : ''} فایل‌ها موقتی‌اند و با ثبت نامه در حافظه صفحه نگهداری می‌شوند.`);
   };
   const addLetter = (item: InboxDemoItem) => {
     const result = addDemoAttachmentLetter(valueRef.current, item, currentId);
@@ -63,7 +71,7 @@ export function LetterAttachmentsEditor({ value, onChange, has, onHasChange, ite
         const chosen = value.some(entry => entry.linkedLetterId === item.id);
         return <li key={item.id} className="flex items-center gap-2 border-b p-2 last:border-0"><span className="min-w-0 flex-1 break-words text-sm">{item.resource.subject}<span className="block text-xs text-slate-500">شناسه: {item.letterId ?? '—'} · شماره ثبت: {item.registrationNumber ?? '—'}</span></span><button type="button" className={`${action} shrink-0 disabled:text-teal-800 disabled:no-underline`} disabled={chosen} aria-label={chosen ? `${item.resource.subject} انتخاب شد` : `افزودن ${item.resource.subject} به پیوست`} onClick={() => addLetter(item)}>{chosen ? 'انتخاب شد ✓' : 'افزودن'}</button></li>;
       })}{!results.length && <li className="p-2 text-xs">نتیجه‌ای یافت نشد.</li>}</ul>}</div>}
-      {!!value.length && <ul className="mt-2 space-y-1" aria-label="پیوست‌های انتخاب‌شده">{value.map(entry => <li key={entry.id} className="flex items-center gap-2 text-xs"><span className="min-w-0 flex-1 break-words">{entry.name} · {entry.kind === 'letter' ? 'پیوند نامه فرضی' : entry.file ? `فایل محلی · ${Math.ceil((entry.size ?? 0) / 1024)} کیلوبایت` : 'پیوست نمایشی'}</span><button type="button" className="min-h-[44px] px-2 text-red-800 underline" aria-label={`حذف ${entry.name}`} onClick={() => update(valueRef.current.filter(item => item.id !== entry.id))}>حذف</button></li>)}</ul>}
+      {!!value.length && <ul className="mt-2 space-y-1" aria-label="پیوست‌های انتخاب‌شده">{value.map(entry => <li key={entry.id} className="flex items-center gap-2 text-xs"><span className="min-w-0 flex-1 break-words">{entry.name} · {entry.kind === 'letter' ? 'پیوند نامه فرضی' : entry.file ? `فایل محلی · ${Math.ceil((entry.size ?? 0) / 1024)} کیلوبایت` : 'پیوست نمایشی'}</span><button type="button" className="min-h-[44px] px-2 text-red-800 underline" aria-label={`حذف ${entry.name}`} onClick={() => { update(valueRef.current.filter(item => item.id !== entry.id)); setNotice(`«${entry.name}» از پیوست‌ها حذف شد؛ برای نگهداری تغییرات نامه را ثبت کنید.`); }}>حذف</button></li>)}</ul>}
       <button type="button" className={`${action} mt-2 text-slate-600`} onClick={() => select(false)}>تغییر وضعیت به ندارد</button>
       <p className="mt-1 text-xs text-slate-600">بستن این بخش، پیوست‌ها را حذف یا ثبت نهایی نمی‌کند؛ برای نگهداری تغییرات، نامه را ثبت کنید.</p>
       {notice && <p role="status" className="mt-1 text-xs text-amber-800">{notice}</p>}
