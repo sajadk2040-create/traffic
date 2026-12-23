@@ -54,3 +54,18 @@ test('repeated mentions share one related row and follow editor undo', async ({ 
   const related = dialog.getByRole('region', { name: 'نامه‌های مرتبط کارتابل' }); await expect(related.locator('li')).toHaveCount(1); await expect(related).toContainText('در متن: ۲ مورد');
   await page.keyboard.press('Control+z'); await expect(related).toContainText('در متن: ۱ مورد'); await page.keyboard.press('Control+Shift+z'); await expect(related).toContainText('در متن: ۲ مورد');
 });
+
+test('related list can remove an attachment without removing its text link', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name === 'mobile-rtl', 'Desktop coverage.'); test.setTimeout(120_000);
+  const { dialog, editor } = await openDraft(page); await addInline(page, dialog, editor);
+  const related = dialog.getByRole('region', { name: 'نامه‌های مرتبط کارتابل' }); await related.getByRole('button', { name: 'افزودن به پیوست' }).click();
+  const remove = related.getByRole('button', { name: 'حذف پیوست درخواست بررسی خرید خدمات' }); await expect(remove).toBeVisible();
+  page.once('dialog', d => d.dismiss()); await remove.click(); await expect(related).toContainText('پیوست شده');
+  page.once('dialog', d => d.accept()); await remove.click(); await expect(related).toContainText('پیوست نشده'); await expect(editor.locator('[data-demo-inline-reference]')).toHaveText('۱۲۳۴۵۶');
+  await expect(dialog.getByText(/اگر پیوست دیگری ندارید، وضعیت پیوست را به «ندارد» تغییر دهید/)).toBeVisible();
+  await related.getByRole('button', { name: 'افزودن به پیوست' }).click(); await expect(dialog.getByText(/اگر پیوست دیگری ندارید/)).toHaveCount(0);
+  page.once('dialog', d => d.accept()); await dialog.getByRole('button', { name: 'حذف اتصال، بدون حذف متن' }).click(); await expect(editor).toContainText('۱۲۳۴۵۶');
+  page.once('dialog', d => d.accept()); await remove.click(); await expect(related).toHaveCount(0); await expect(editor).toContainText('۱۲۳۴۵۶'); await expect(dialog.getByText(/اگر پیوست دیگری ندارید/)).toBeVisible();
+  const sheet = dialog.getByRole('region', { name: 'برگه ویرایش نامه' }); await sheet.getByRole('button', { name: 'دارد', exact: true }).click(); await sheet.getByRole('button', { name: 'تغییر وضعیت به ندارد' }).click(); await expect(dialog.getByText(/اگر پیوست دیگری ندارید/)).toHaveCount(0);
+  await dialog.getByRole('button', { name: 'ثبت تغییر محلی' }).click(); await expect(dialog.getByRole('button', { name: 'ویرایش پیش‌نویس فرضی' })).toBeVisible();
+});
