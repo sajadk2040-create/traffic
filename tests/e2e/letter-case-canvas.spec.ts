@@ -254,3 +254,29 @@ test('annotation templates are usable with touch-emulated controls', async ({ pa
   await canvas.getByRole('button', { name: 'انتخاب مرکز برگه' }).tap(); await canvas.getByRole('button', { name: 'افزودن یادداشت موقت' }).tap();
   await expect(canvas.getByRole('region', { name: 'برگه شماتیک یادداشت' }).getByRole('button', { name: 'ویرایش یادداشت ۱' })).toContainText('مدیر محترم نمونه');
 });
+
+test('a fictional destination and action remain a local unverified proposal', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name === 'mobile-rtl', 'Desktop coverage.'); test.setTimeout(150_000);
+  await page.goto('/'); await page.getByRole('button', { name: 'فرایندهای نمونه', exact: true }).click(); await page.getByText('نمونه کارتابل مشترک نامه و فرایند').click();
+  await page.locator('tbody tr').filter({ hasText: 'پیش‌نویس فرضی درخواست' }).first().dblclick(); const dialog = page.getByRole('dialog', { name: 'پیش‌نویس فرضی درخواست' });
+  await dialog.getByRole('button', { name: 'نمایش بوم پرونده نامه' }).click(); let canvas = dialog.getByRole('region', { name: 'بوم پرونده نامه' });
+  await canvas.getByText('یادداشت و قلم روی شمای نامه · آزمایشی').click(); await canvas.getByText('پیشنهاد مقصد و اقدام فرضی · اختیاری').click();
+  let destination = canvas.getByLabel('مقصد فرضی یادداشت'), action = canvas.getByLabel('اقدام پیشنهادی یادداشت');
+  await destination.selectOption('person-a');
+  page.once('dialog', d => d.dismiss()); await dialog.getByRole('button', { name: 'بستن جزئیات' }).click(); await expect(dialog).toBeVisible();
+  await canvas.getByLabel('متن یادداشت موقت').fill('واحد مالی جهت اطلاع'); await canvas.getByRole('button', { name: 'انتخاب مرکز برگه' }).click();
+  await expect(canvas.getByRole('button', { name: 'افزودن یادداشت موقت' })).toBeDisabled(); await canvas.getByText('پیشنهاد مقصد و اقدام فرضی · اختیاری').click(); await expect(canvas.getByText('برای نگهداری پیشنهاد، مقصد و اقدام را هر دو انتخاب کنید؛ یا هر دو را خالی بگذارید.')).toBeVisible();
+  await canvas.getByText('پیشنهاد مقصد و اقدام فرضی · اختیاری').click(); await action.selectOption({ label: 'اطلاع و اقدام' }); const proposal = canvas.getByRole('region', { name: 'پیش‌نمایش پیشنهاد ارجاع فرضی' });
+  await expect(proposal).toContainText('کارمند نمونه الف'); await expect(proposal).toContainText('تطابق با متن یادداشت بررسی نشده');
+  await canvas.getByRole('button', { name: 'افزودن یادداشت موقت' }).click(); let list = canvas.getByLabel('یادداشت‌های موقت');
+  await expect(list).toContainText('واحد مالی جهت اطلاع'); await expect(list).toContainText('کارمند نمونه الف'); await expect(list).toContainText('پیشنهاد محلی، نه ارجاع ثبت‌شده');
+  await expect(dialog.getByRole('region', { name: 'نامه‌های مرتبط کارتابل' })).toHaveCount(0);
+  await dialog.getByRole('button', { name: 'بستن بوم پرونده نامه' }).click(); await dialog.getByRole('button', { name: 'نمایش بوم پرونده نامه' }).click(); canvas = dialog.getByRole('region', { name: 'بوم پرونده نامه' });
+  await canvas.getByText('یادداشت و قلم روی شمای نامه · آزمایشی').click(); list = canvas.getByLabel('یادداشت‌های موقت'); await expect(list).toContainText('کارمند نمونه الف');
+  await list.getByRole('button', { name: 'ویرایش یادداشت ۱' }).click(); await canvas.getByText('پیشنهاد مقصد و اقدام فرضی · اختیاری').click(); destination = canvas.getByLabel('مقصد فرضی یادداشت'); action = canvas.getByLabel('اقدام پیشنهادی یادداشت');
+  await expect(destination).toHaveValue('person-a'); await expect(action).toHaveValue('اطلاع و اقدام');
+  await canvas.getByLabel('متن یادداشت موقت').fill('متن متفاوت جدید'); await canvas.getByRole('button', { name: 'ثبت ویرایش موقت' }).click();
+  await expect(list).toContainText('تطابق مقصد با متن بررسی نشده است'); await expect(list).toContainText('کارمند نمونه الف');
+  await list.getByRole('button', { name: 'ویرایش یادداشت ۱' }).click(); await destination.selectOption(''); await action.selectOption(''); await canvas.getByRole('button', { name: 'ثبت ویرایش موقت' }).click();
+  await expect(list).not.toContainText('پیشنهاد محلی، نه ارجاع ثبت‌شده'); await expect(list).toContainText('متن متفاوت جدید');
+});
