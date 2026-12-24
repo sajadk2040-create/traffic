@@ -1,0 +1,40 @@
+// @ts-nocheck — Executed by Playwright CLI when @playwright/test is installed.
+import { test, expect } from '@playwright/test';
+
+test('RTL column resizing is undoable and survives local save', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name === 'mobile-rtl', 'Desktop pointer and keyboard coverage.');
+  await page.goto('/');
+  await page.getByRole('button', { name: 'فرایندهای نمونه', exact: true }).click();
+  await page.getByText('نمونه کارتابل مشترک نامه و فرایند').click();
+  await page.locator('tbody tr').filter({ hasText: 'پیش‌نویس فرضی درخواست' }).first().dblclick();
+  const dialog = page.getByRole('dialog', { name: 'پیش‌نویس فرضی درخواست' });
+  await dialog.getByRole('button', { name: 'ویرایش پیش‌نویس فرضی' }).click();
+  const editor = dialog.locator('.letter-rich-content[contenteditable=true]');
+  await expect(editor).toBeVisible();
+  await dialog.getByRole('tab', { name: 'درج' }).click();
+  await dialog.getByText('جدول', { exact: true }).first().click();
+  await dialog.getByRole('button', { name: 'درج جدول سه در سه' }).click();
+  const table = editor.locator('table'), cols = table.locator('colgroup col');
+  const widths = () => cols.evaluateAll(elements => elements.map(el => Math.round(el.getBoundingClientRect().width)));
+  const before = await widths();
+  const slider = dialog.getByRole('slider', { name: 'تغییر عرض ستون ۱ جدول' }).first();
+  await slider.scrollIntoViewIfNeeded();
+  const box = await slider.boundingBox();
+  if (!box) throw new Error('Missing resize handle');
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x - 35, box.y + box.height / 2, { steps: 8 });
+  await page.mouse.up();
+  const after = await widths();
+  expect(after[0]).toBeGreaterThan(before[0] + 25);
+  expect(Math.abs(after[1] - before[1])).toBeLessThan(3);
+  await expect(table.locator('[colwidth]')).toHaveCount(9);
+  await editor.click();
+  await page.keyboard.press('Control+z');
+  expect(Math.abs((await widths())[0] - before[0])).toBeLessThan(4);
+  await page.keyboard.press('Control+Shift+z');
+  expect(Math.abs((await widths())[0] - after[0])).toBeLessThan(4);
+  await dialog.getByRole('button', { name: 'ثبت تغییر محلی' }).click();
+  await dialog.getByRole('button', { name: 'ویرایش پیش‌نویس فرضی' }).click();
+  await expect(editor.locator('table [colwidth]')).toHaveCount(9);
+});

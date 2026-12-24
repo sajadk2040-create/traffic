@@ -1,0 +1,27 @@
+import assert from 'node:assert/strict';
+import { zipSync } from 'fflate';
+import { demoZipIndex, DemoZipIndexError } from '../src/sim/letterZipIndexDemo';
+import { demoAttachmentFileAllowed } from '../src/sim/letterAttachmentsDemo';
+
+assert.equal(demoAttachmentFileAllowed({ name: 'archive.ZIP', size: 2 }), true);
+const zip = (value: Record<string, Uint8Array>) => zipSync(value, { level: 0 });
+assert.deepEqual(demoZipIndex(zip({})), []);
+const sample = zip({ 'notes.txt': new TextEncoder().encode('hello'), '../unsafe.txt': new Uint8Array([1]), 'نام.txt': new Uint8Array([2]) });
+const items = demoZipIndex(sample);
+assert.equal(items.length, 3); assert.equal(items[0].name, 'notes.txt'); assert.equal(items[0].size, 5);
+assert.equal(items[1].unsafeName, true); assert.equal(items[2].name, 'نام.txt'); assert.equal(items[2].uncertainEncoding, false);
+const many = Object.fromEntries(Array.from({ length: 1001 }, (_, index) => [`${index}.txt`, new Uint8Array([1])]));
+assert.equal(demoZipIndex(zip(Object.fromEntries(Object.entries(many).slice(0, 1000)))).length, 1000);
+assert.throws(() => demoZipIndex(zip(many)), /محدودیت/);
+assert.throws(() => demoZipIndex(new Uint8Array([1, 2, 3])), DemoZipIndexError);
+const multi = sample.slice(); const footer = multi.length - 22; new DataView(multi.buffer).setUint16(footer + 4, 1, true);
+assert.throws(() => demoZipIndex(multi), /چندبخشی/);
+const zip64 = sample.slice(); new DataView(zip64.buffer).setUint32(footer + 12, 0xffffffff, true);
+assert.throws(() => demoZipIndex(zip64), /ZIP64/);
+const broken = sample.slice(); const view = new DataView(broken.buffer); const offset = view.getUint32(footer + 16, true); view.setUint16(offset + 28, 60000, true);
+assert.throws(() => demoZipIndex(broken), /نام یا اندازه/);
+const encrypted = sample.slice(); const encryptedView = new DataView(encrypted.buffer); const central = encryptedView.getUint32(footer + 16, true); encryptedView.setUint16(central + 8, encryptedView.getUint16(central + 8, true) | 1, true);
+assert.equal(demoZipIndex(encrypted)[0].encrypted, true);
+const nul = sample.slice(); const nulView = new DataView(nul.buffer); const nulCentral = nulView.getUint32(footer + 16, true); nul[nulCentral + 46] = 0;
+assert.equal(demoZipIndex(nul)[0].unsafeName, true); assert.match(demoZipIndex(nul)[0].name, /^�/);
+console.log('✓ ZIP index: bounds, names, unsupported variants and encryption metadata');

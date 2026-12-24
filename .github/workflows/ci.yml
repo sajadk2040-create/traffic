@@ -8,6 +8,20 @@ on:
 jobs:
   verify:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: test_only_password
+          POSTGRES_DB: xray_integration_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d xray_integration_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -20,3 +34,9 @@ jobs:
       - run: npm --prefix backend run check
       - run: npm --prefix backend run migrate:dry
       - run: npm test
+      - run: npm install --prefix backend --include=optional --no-package-lock
+      - name: Test coverage reporting on isolated PostgreSQL
+        run: node scripts/test-xray-postgres-integration.mjs
+        env:
+          PG_TEST_DATABASE_URL: postgres://postgres:test_only_password@127.0.0.1:5432/xray_integration_test
+          XRAY_PG_TEST_CONFIRM: isolated_database_only

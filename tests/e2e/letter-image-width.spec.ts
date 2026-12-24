@@ -1,0 +1,44 @@
+// @ts-nocheck — Run with Playwright CLI when @playwright/test is installed.
+import { test, expect } from '@playwright/test';
+const oldFile = { name: 'old.png', mimeType: 'image/png', buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAZAAAADIAQMAAAD82yWhAAAABGdBTUEAALGPC/xhBQAAACBjSFJNAAB6JgAAgIQAAPoAAACA6AAAdTAAAOpgAAA6mAAAF3CculE8AAAABlBMVEWt2Ob///9KyreRAAAAAWJLR0QB/wIt3gAAAAd0SU1FB+oMFQYDCY9ATz0AAAAhSURBVGje7cExAQAAAMKg9U9tDQ+gAAAAAAAAAAAAgBcDJ9gAAZxAaBEAAAAldEVYdGRhdGU6Y3JlYXRlADIwMjYtMTItMjFUMDY6MDM6MDkrMDA6MDDLoCGeAAAAJXRFWHRkYXRlOm1vZGlmeQAyMDI2LTEyLTIxVDA2OjAzOjA5KzAwOjAwuv2ZIgAAAABJRU5ErkJggg==', 'base64') };
+
+test('precise flow image width validates, supports history and guards floating images', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name === 'mobile-rtl', 'Desktop keyboard coverage.');
+  test.setTimeout(90_000);
+  await page.goto('/'); await page.getByRole('button', { name: 'فرایندهای نمونه', exact: true }).click();
+  await page.getByText('نمونه کارتابل مشترک نامه و فرایند').click();
+  await page.locator('tbody tr').filter({ hasText: 'پیش‌نویس فرضی درخواست' }).first().dblclick();
+  const dialog = page.getByRole('dialog', { name: 'پیش‌نویس فرضی درخواست' });
+  await dialog.getByRole('button', { name: 'ویرایش پیش‌نویس فرضی' }).click();
+  await dialog.getByRole('tab', { name: 'درج' }).click(); await dialog.getByText('تصویر در متن', { exact: true }).click();
+  await dialog.locator('input[type=file][accept="image/png,image/jpeg,image/webp"]').setInputFiles(oldFile);
+  await dialog.getByLabel('توضیح تصویر برای دسترس‌پذیری').fill('اندازه آزمایش'); await dialog.getByRole('button', { name: 'درج در متن' }).click();
+  const image = dialog.locator('img[alt="اندازه آزمایش"]'); await expect(image).toBeVisible(); await image.click();
+  const width = dialog.getByLabel('عرض دقیق تصویر در جریان متن'), save = dialog.getByRole('button', { name: 'ثبت عرض دقیق تصویر' });
+  await width.fill('۴۸۱'); await expect(save).toBeDisabled(); await width.fill('۳۷۵'); await expect(save).toBeEnabled(); await save.click();
+  await expect(image).toHaveCSS('width', '375px'); await page.keyboard.press('Control+z'); await expect(image).toHaveCSS('width', '320px');
+  await page.keyboard.press('Control+Shift+z'); await expect(image).toHaveCSS('width', '375px');
+  await dialog.getByRole('button', { name: 'شناور کردن تصویر' }).click(); await expect(width).toBeDisabled(); await expect(save).toBeDisabled();
+  await dialog.getByRole('button', { name: 'بازگشت تصویر به جریان متن' }).click(); await expect(width).toBeEnabled();
+  await dialog.getByRole('button', { name: 'ثبت تغییر محلی' }).click(); await dialog.getByRole('button', { name: 'ویرایش پیش‌نویس فرضی' }).click();
+  await expect(image).toHaveCSS('width', '375px');
+});
+
+test('precise width draft never transfers to a different selected image', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name === 'mobile-rtl', 'Desktop coverage.'); test.setTimeout(90_000);
+  await page.goto('/'); await page.getByRole('button', { name: 'فرایندهای نمونه', exact: true }).click();
+  await page.getByText('نمونه کارتابل مشترک نامه و فرایند').click();
+  await page.locator('tbody tr').filter({ hasText: 'پیش‌نویس فرضی درخواست' }).first().dblclick();
+  const dialog = page.getByRole('dialog', { name: 'پیش‌نویس فرضی درخواست' });
+  await dialog.getByRole('button', { name: 'ویرایش پیش‌نویس فرضی' }).click(); await dialog.getByRole('tab', { name: 'درج' }).click();
+  await dialog.getByText('تصویر در متن', { exact: true }).click();
+  const file = dialog.locator('input[type=file][accept="image/png,image/jpeg,image/webp"]'), alt = dialog.getByLabel('توضیح تصویر برای دسترس‌پذیری');
+  await file.setInputFiles(oldFile); await alt.fill('اول'); await dialog.getByRole('button', { name: 'درج در متن' }).click();
+  const first = dialog.locator('img[alt="اول"]'); await expect(first).toBeVisible();
+  await dialog.locator('.letter-rich-content[contenteditable=true] p').first().click();
+  await file.setInputFiles(oldFile); await alt.fill('دوم'); await dialog.getByRole('button', { name: 'درج در متن' }).click();
+  const second = dialog.locator('img[alt="دوم"]'); await expect(second).toBeVisible();
+  await first.click(); const width = dialog.getByLabel('عرض دقیق تصویر در جریان متن'), save = dialog.getByRole('button', { name: 'ثبت عرض دقیق تصویر' });
+  await width.fill('۴۰۰'); await second.click(); await expect(width).toHaveValue('320'); await expect(save).toBeDisabled();
+  await width.fill('۲۵۰'); await save.click(); await expect(second).toHaveCSS('width', '250px'); await expect(first).toHaveCSS('width', '320px');
+});

@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { UtilityCoordinationDemo } from './UtilityCoordinationDemo';
 import { Download, Layers, Plus, Printer, Trash2, Waves } from 'lucide-react';
 import {
   compareMaterialVariants,
@@ -168,6 +169,7 @@ export const MaterialsDrainageTab: React.FC<MaterialsDrainageTabProps> = ({
 
   return (
     <div className="space-y-4">
+      <UtilityCoordinationDemo />
       {/* 1. Parametric Material Catalog & Value-Engineering Comparator */}
       <div className="rounded-xl border border-slate-200 bg-white p-3 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">

@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { XrayCoverageDemo } from './XrayCoverageDemo';
 import {
   Building,
   Download,
@@ -190,6 +191,7 @@ export const PropertyViolationsTab: React.FC<PropertyViolationsTabProps> = ({ ne
 
   return (
     <div className="space-y-3 text-[11px]">
+      <XrayCoverageDemo />
       {/* Dossier Header & Clearance Gate */}
       <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 space-y-2">
         <div className="flex flex-wrap items-center justify-between gap-2">
