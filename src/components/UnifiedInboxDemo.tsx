@@ -188,7 +188,7 @@ function ItemDetail({ item, items, close, save, referrals, openReference }: { it
   const [caseNotes, setCaseNotes] = useState(emptyDemoCaseNotes);
   const hasCaseNotes = demoCaseNotesDirty(caseNotes);
   useEffect(() => { if (!hasCaseNotes) return; const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = ''; }; window.addEventListener('beforeunload', warn); return () => window.removeEventListener('beforeunload', warn); }, [hasCaseNotes]);
-  const confirmDiscardCaseNotes = () => !hasCaseNotes || window.confirm('یادداشت‌های موقت بوم با خروج از این نامه حذف می‌شوند. ادامه می‌دهید؟');
+  const confirmDiscardCaseNotes = () => !hasCaseNotes || window.confirm('یادداشت‌ها و خط‌های قلم موقت بوم با خروج از این نامه حذف می‌شوند. ادامه می‌دهید؟');
   const closeDetail = () => { if (editing && !window.confirm('تغییرات پیش‌نویس نمونه ثبت نشده است. خارج شوید؟')) return; if (!confirmDiscardCaseNotes()) return; close(); };
   const [subject, setSubject] = useState(item.resource.kind === 'letter' ? item.resource.subject : ''); const [body, setBody] = useState(item.resource.kind === 'letter' ? item.resource.body : ''); const [richBody, setRichBody] = useState<JSONContent | undefined>(item.resource.kind === 'letter' ? item.resource.richBody : undefined); const [cc, setCc] = useState(item.resource.kind === 'letter' ? item.resource.cc ?? '' : ''); const [error, setError] = useState('');
   const [pageLayout, setPageLayout] = useState(() => normalizeDemoPageLayout(item.resource.kind === 'letter' ? item.resource.pageLayout : undefined));

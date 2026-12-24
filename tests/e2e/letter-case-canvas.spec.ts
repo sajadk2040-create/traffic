@@ -174,7 +174,7 @@ test('temporary typed annotations stay separate and warn before leaving', async 
   await page.goto('/'); await page.getByRole('button', { name: 'فرایندهای نمونه', exact: true }).click(); await page.getByText('نمونه کارتابل مشترک نامه و فرایند').click();
   await page.locator('tbody tr').filter({ hasText: 'پیش‌نویس فرضی درخواست' }).first().dblclick(); const dialog = page.getByRole('dialog', { name: 'پیش‌نویس فرضی درخواست' });
   await dialog.getByRole('button', { name: 'نمایش بوم پرونده نامه' }).click(); let canvas = dialog.getByRole('region', { name: 'بوم پرونده نامه' });
-  const original = await canvas.getByLabel('متن ساده نامه در بوم').innerText(); await canvas.getByText('یادداشت تایپی روی شمای نامه · آزمایشی').click();
+  const original = await canvas.getByLabel('متن ساده نامه در بوم').innerText(); await canvas.getByText('یادداشت و قلم روی شمای نامه · آزمایشی').click();
   await canvas.getByLabel('متن یادداشت موقت').fill('برای بررسی نمونه'); await canvas.getByRole('button', { name: 'انتخاب مرکز برگه' }).click(); await canvas.getByRole('button', { name: 'افزودن یادداشت موقت' }).click();
   const list = canvas.getByLabel('یادداشت‌های موقت'); await expect(list).toContainText('برای بررسی نمونه');
   await list.getByRole('button', { name: 'ویرایش یادداشت ۱' }).click(); await canvas.getByLabel('متن یادداشت موقت').fill('متن ویرایش‌شده');
@@ -183,12 +183,12 @@ test('temporary typed annotations stay separate and warn before leaving', async 
   await expect(list).toContainText('متن ویرایش‌شده'); await expect(schematic.getByRole('button', { name: 'ویرایش یادداشت ۱' })).toContainText('متن ویرایش‌شده'); const marker = await schematic.getByRole('button', { name: 'ویرایش یادداشت ۱' }).boundingBox(); expect(Math.abs((marker.x + marker.width / 2 - box.x) / box.width - .2)).toBeLessThan(.02);
   expect(await canvas.getByLabel('متن ساده نامه در بوم').innerText()).toBe(original);
   await dialog.getByRole('button', { name: 'بستن بوم پرونده نامه' }).click(); await expect(canvas).toHaveCount(0); await dialog.getByRole('button', { name: 'نمایش بوم پرونده نامه' }).click(); canvas = dialog.getByRole('region', { name: 'بوم پرونده نامه' });
-  await canvas.getByText('یادداشت تایپی روی شمای نامه · آزمایشی').click(); await expect(canvas.getByLabel('یادداشت‌های موقت')).toContainText('متن ویرایش‌شده');
+  await canvas.getByText('یادداشت و قلم روی شمای نامه · آزمایشی').click(); await expect(canvas.getByLabel('یادداشت‌های موقت')).toContainText('متن ویرایش‌شده');
   page.once('dialog', d => d.dismiss()); await dialog.getByRole('button', { name: 'بستن جزئیات' }).click(); await expect(dialog).toBeVisible();
   page.once('dialog', d => d.dismiss()); await dialog.getByRole('button', { name: 'ویرایش پیش‌نویس فرضی' }).click(); await expect(canvas.getByLabel('یادداشت‌های موقت')).toContainText('متن ویرایش‌شده');
   page.once('dialog', d => d.accept()); await dialog.getByRole('button', { name: 'بستن جزئیات' }).click(); await expect(dialog).toHaveCount(0);
   await page.locator('tbody tr').filter({ hasText: 'پیش‌نویس فرضی درخواست' }).first().dblclick(); await dialog.getByRole('button', { name: 'نمایش بوم پرونده نامه' }).click();
-  await dialog.getByText('یادداشت تایپی روی شمای نامه · آزمایشی').click(); await expect(dialog.getByLabel('یادداشت‌های موقت')).toHaveCount(0);
+  await dialog.getByText('یادداشت و قلم روی شمای نامه · آزمایشی').click(); await expect(dialog.getByLabel('یادداشت‌های موقت')).toHaveCount(0);
 });
 
 test('typed schematic notes support touch-emulated controls', async ({ page }, testInfo) => {
@@ -196,8 +196,28 @@ test('typed schematic notes support touch-emulated controls', async ({ page }, t
   await page.goto('/'); await page.getByRole('button', { name: 'بستن پنل لایه‌ها' }).tap(); await page.getByRole('button', { name: 'فرایندهای نمونه', exact: true }).tap(); await page.getByText('نمونه کارتابل مشترک نامه و فرایند').tap();
   await page.locator('tbody tr').filter({ hasText: 'پیش‌نویس فرضی درخواست' }).first().dblclick(); const dialog = page.getByRole('dialog', { name: 'پیش‌نویس فرضی درخواست' });
   await dialog.getByRole('button', { name: 'نمایش بوم پرونده نامه' }).tap(); const canvas = dialog.getByRole('region', { name: 'بوم پرونده نامه' });
-  await canvas.getByText('یادداشت تایپی روی شمای نامه · آزمایشی').tap(); await canvas.getByLabel('متن یادداشت موقت').fill('یادداشت لمسی نمونه');
+  await canvas.getByText('یادداشت و قلم روی شمای نامه · آزمایشی').tap(); await canvas.getByLabel('متن یادداشت موقت').fill('یادداشت لمسی نمونه');
   await canvas.getByRole('button', { name: 'انتخاب مرکز برگه' }).tap(); await canvas.getByRole('button', { name: 'افزودن یادداشت موقت' }).tap();
   await expect(canvas.getByRole('region', { name: 'برگه شماتیک یادداشت' }).getByRole('button', { name: 'ویرایش یادداشت ۱' })).toContainText('یادداشت لمسی نمونه');
   page.once('dialog', d => d.accept()); await canvas.getByLabel('یادداشت‌های موقت').getByRole('button', { name: 'حذف یادداشت ۱' }).tap(); await expect(canvas.getByLabel('یادداشت‌های موقت')).toHaveCount(0);
+});
+
+test('pen layer draws, survives canvas toggling and can undo without altering typed notes', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name === 'mobile-rtl', 'Desktop mouse simulation; physical pens are not covered.'); test.setTimeout(150_000);
+  await page.goto('/'); await page.getByRole('button', { name: 'فرایندهای نمونه', exact: true }).click(); await page.getByText('نمونه کارتابل مشترک نامه و فرایند').click();
+  await page.locator('tbody tr').filter({ hasText: 'پیش‌نویس فرضی درخواست' }).first().dblclick(); const dialog = page.getByRole('dialog', { name: 'پیش‌نویس فرضی درخواست' });
+  await dialog.getByRole('button', { name: 'نمایش بوم پرونده نامه' }).click(); let canvas = dialog.getByRole('region', { name: 'بوم پرونده نامه' });
+  const original = await canvas.getByLabel('متن ساده نامه در بوم').innerText(); await canvas.getByText('یادداشت و قلم روی شمای نامه · آزمایشی').click();
+  await canvas.getByLabel('متن یادداشت موقت').fill('یادداشت تایپی مستقل'); await canvas.getByRole('button', { name: 'انتخاب مرکز برگه' }).click(); await canvas.getByRole('button', { name: 'افزودن یادداشت موقت' }).click();
+  await canvas.getByRole('button', { name: 'نوشتن با قلم یا ماوس' }).click(); await expect(canvas.getByRole('button', { name: 'انتخاب محل روی برگه' })).toBeDisabled();
+  let surface = canvas.getByLabel('سطح قلم برگه شماتیک'); await surface.scrollIntoViewIfNeeded(); const box = await surface.boundingBox();
+  for (const offset of [0, 35]) { await page.mouse.move(box.x + 60, box.y + 90 + offset); await page.mouse.down(); await page.mouse.move(box.x + 145, box.y + 115 + offset, { steps: 8 }); await page.mouse.up(); }
+  await expect(surface.locator('polyline')).toHaveCount(2); expect((await surface.locator('polyline').first().getAttribute('points')).split(' ').length).toBeGreaterThan(2);
+  await canvas.getByRole('button', { name: 'پایان نوشتن با قلم' }).click(); await canvas.getByRole('button', { name: 'بازگردانی آخرین خط قلم' }).click(); await expect(surface.locator('polyline')).toHaveCount(1);
+  await dialog.getByRole('button', { name: 'بستن بوم پرونده نامه' }).click(); await dialog.getByRole('button', { name: 'نمایش بوم پرونده نامه' }).click(); canvas = dialog.getByRole('region', { name: 'بوم پرونده نامه' });
+  await canvas.getByText('یادداشت و قلم روی شمای نامه · آزمایشی').click(); surface = canvas.getByLabel('سطح قلم برگه شماتیک'); await expect(surface.locator('polyline')).toHaveCount(1);
+  page.once('dialog', d => d.dismiss()); await canvas.getByRole('button', { name: 'پاک‌کردن همهٔ خط‌های قلم' }).click(); await expect(surface.locator('polyline')).toHaveCount(1);
+  page.once('dialog', d => d.accept()); await canvas.getByRole('button', { name: 'پاک‌کردن همهٔ خط‌های قلم' }).click(); await expect(surface.locator('polyline')).toHaveCount(0);
+  await expect(canvas.getByLabel('یادداشت‌های موقت')).toContainText('یادداشت تایپی مستقل'); expect(await canvas.getByLabel('متن ساده نامه در بوم').innerText()).toBe(original);
+  page.once('dialog', d => d.dismiss()); await dialog.getByRole('button', { name: 'بستن جزئیات' }).click(); await expect(dialog).toBeVisible();
 });
