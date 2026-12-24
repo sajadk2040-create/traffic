@@ -1,6 +1,7 @@
 // @ts-nocheck — Playwright CLI when @playwright/test is installed.
 import { test, expect } from '@playwright/test';
 import { zipSync, strToU8 } from 'fflate';
+import { Document, Packer, Paragraph, TextRun } from 'docx';
 
 test('case canvas displays saved letter links and supports zoom and navigation', async ({ page }, testInfo) => {
   test.skip(testInfo.project.name === 'mobile-rtl', 'Desktop coverage.'); test.setTimeout(150_000);
@@ -121,4 +122,27 @@ test('ZIP attachment lists metadata locally without extracting archive content',
   await expect(listing.getByLabel('محتویات ZIP').locator('li')).toHaveCount(50); await listing.getByRole('button', { name: 'موارد بعدی' }).click(); await expect(listing.getByLabel('محتویات ZIP').locator('li')).toHaveCount(2);
   await listing.getByRole('button', { name: 'بستن فهرست ZIP' }).click(); await expect(canvas.getByRole('button', { name: 'فهرست ZIP archive.zip' })).toBeFocused();
   await canvas.getByRole('button', { name: 'فهرست ZIP broken.zip' }).click(); await expect(listing.getByRole('alert')).toContainText('معتبر نیست'); expect(externals).toEqual([]);
+});
+
+test('local Word preview shows bounded plain text without changing the letter', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name === 'mobile-rtl', 'Desktop coverage.'); test.setTimeout(160_000);
+  const externals = []; page.on('request', request => { if (!request.url().startsWith('http://127.0.0.1:4173/') && !request.url().startsWith('blob:')) externals.push(request.url()); });
+  const document = new Document({ sections: [{ children: [new Paragraph({ children: [new TextRun('Sample local Word preview'), new TextRun('x'.repeat(6500))] })] }] });
+  const bytes = await Packer.toBuffer(document);
+  await page.goto('/'); await page.getByRole('button', { name: 'فرایندهای نمونه', exact: true }).click(); await page.getByText('نمونه کارتابل مشترک نامه و فرایند').click();
+  await page.locator('tbody tr').filter({ hasText: 'پیش‌نویس فرضی درخواست' }).first().dblclick(); const dialog = page.getByRole('dialog', { name: 'پیش‌نویس فرضی درخواست' });
+  await dialog.getByRole('button', { name: 'ویرایش پیش‌نویس فرضی' }).click(); const sheet = dialog.getByRole('region', { name: 'برگه ویرایش نامه' });
+  await sheet.getByRole('button', { name: 'ندارد', exact: true }).click(); await sheet.getByRole('button', { name: 'دارد', exact: true }).click(); const panel = sheet.getByRole('region', { name: 'ویرایش پیوست‌های نامه' });
+  await panel.locator('input[type=file]').setInputFiles([{ name: 'document.docx', mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', buffer: bytes }, { name: 'broken.docx', mimeType: 'application/octet-stream', buffer: Buffer.from('bad') }, { name: 'large.docx', mimeType: 'application/octet-stream', buffer: Buffer.alloc(2 * 1024 * 1024 + 1) }]);
+  await expect(panel.getByLabel('پیوست‌های انتخاب‌شده')).toContainText('document.docx'); await panel.getByRole('button', { name: 'بستن ویرایش پیوست‌ها' }).click();
+  await dialog.getByRole('button', { name: 'ثبت تغییر محلی' }).click(); await expect(dialog.getByRole('button', { name: 'ویرایش پیش‌نویس فرضی' })).toBeVisible();
+  await dialog.getByRole('button', { name: 'نمایش بوم پرونده نامه' }).click(); const canvas = dialog.getByRole('region', { name: 'بوم پرونده نامه' });
+  const originalText = await canvas.getByLabel('متن ساده نامه در بوم').innerText();
+  await canvas.getByRole('button', { name: 'پیش‌نمایش Word document.docx' }).click(); const preview = canvas.getByRole('region', { name: 'پیش‌نمایش Word پیوست' });
+  await expect(preview.getByLabel('متن محدود Word')).toContainText('Sample local Word preview'); await expect(preview).toContainText('۶۰۰۰ نویسه');
+  expect((await preview.getByLabel('متن محدود Word').innerText()).length).toBeLessThanOrEqual(6000); expect(await canvas.getByLabel('متن ساده نامه در بوم').innerText()).toBe(originalText);
+  await preview.getByRole('button', { name: 'بستن پیش‌نمایش Word' }).click(); await expect(canvas.getByRole('button', { name: 'پیش‌نمایش Word document.docx' })).toBeFocused();
+  await canvas.getByRole('button', { name: 'پیش‌نمایش Word broken.docx' }).click(); await expect(preview.getByRole('alert')).toContainText('خواندن DOCX ممکن نشد');
+  await canvas.getByRole('button', { name: 'پیش‌نمایش Word large.docx' }).click(); await expect(preview.getByRole('alert')).toContainText('حداکثر ۲ مگابایت');
+  expect(externals).toEqual([]);
 });

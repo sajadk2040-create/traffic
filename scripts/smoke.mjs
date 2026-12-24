@@ -1538,6 +1538,8 @@ function memStore() {
   const draftLetter = inboxDemoItems.find(i => i.id === 'letter-draft');
   const imageLetter = inboxDemoItems.find(i => i.id === 'letter-image');
   assert.equal(demoAttachmentFileAllowed({ name: 'sample.pdf', size: 100 }), true);
+  assert.equal(demoAttachmentFileAllowed({ name: 'sample.DOCX', size: 100 }), true);
+  assert.equal(demoAttachmentFileAllowed({ name: 'sample.doc', size: 100 }), false);
   assert.equal(demoAttachmentFileAllowed({ name: 'sample.exe', size: 100 }), false);
   assert.equal(demoAttachmentFileAllowed({ name: 'sample.pdf', size: DEMO_ATTACHMENT_MAX_SIZE + 1 }), false);
   assert.equal(searchDemoAttachmentLetters(inboxDemoItems, draftLetter.id, '123456')[0].id, signedLetter.id);
