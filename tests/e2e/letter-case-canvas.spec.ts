@@ -61,3 +61,42 @@ test('local image attachment can be previewed and its temporary URL is released'
   await expect(preview.getByRole('alert')).toContainText('مرورگر نتوانست این تصویر را نمایش دهد');
   await dialog.getByRole('button', { name: 'بستن بوم پرونده نامه' }).click(); await expect(preview).toHaveCount(0);
 });
+
+function simplePdf() {
+  const objects = [
+    '<< /Type /Catalog /Pages 2 0 R >>',
+    '<< /Type /Pages /Kids [3 0 R 5 0 R] /Count 2 >>',
+    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 300] /Resources << >> /Contents 4 0 R >>',
+    '<< /Length 25 >>\nstream\n1 0 0 rg 10 10 50 50 re f\nendstream',
+    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 200] /Resources << >> /Contents 6 0 R >>',
+    '<< /Length 25 >>\nstream\n0 0 1 rg 10 10 50 50 re f\nendstream',
+  ];
+  let data = '%PDF-1.4\n'; const offsets = [0];
+  objects.forEach((object, index) => { offsets.push(Buffer.byteLength(data)); data += `${index + 1} 0 obj\n${object}\nendobj\n`; });
+  const xref = Buffer.byteLength(data); data += `xref\n0 ${offsets.length}\n0000000000 65535 f \n`;
+  offsets.slice(1).forEach(offset => { data += `${String(offset).padStart(10, '0')} 00000 n \n`; });
+  data += `trailer\n<< /Size ${offsets.length} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`; return Buffer.from(data);
+}
+
+test('local PDF preview renders pages without network requests and reports invalid input', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name === 'mobile-rtl', 'Desktop coverage.'); test.setTimeout(150_000);
+  const externalRequests = []; page.on('request', request => { if (!request.url().startsWith('http://127.0.0.1:4173/') && !request.url().startsWith('blob:')) externalRequests.push(request.url()); });
+  await page.goto('/'); await page.getByRole('button', { name: 'فرایندهای نمونه', exact: true }).click(); await page.getByText('نمونه کارتابل مشترک نامه و فرایند').click();
+  await page.locator('tbody tr').filter({ hasText: 'پیش‌نویس فرضی درخواست' }).first().dblclick(); const dialog = page.getByRole('dialog', { name: 'پیش‌نویس فرضی درخواست' });
+  await dialog.getByRole('button', { name: 'ویرایش پیش‌نویس فرضی' }).click(); const sheet = dialog.getByRole('region', { name: 'برگه ویرایش نامه' });
+  await sheet.getByRole('button', { name: 'ندارد', exact: true }).click(); await sheet.getByRole('button', { name: 'دارد', exact: true }).click(); const panel = sheet.getByRole('region', { name: 'ویرایش پیوست‌های نامه' });
+  await panel.locator('input[type=file]').setInputFiles([{ name: 'sample.pdf', mimeType: 'application/pdf', buffer: simplePdf() }, { name: 'bad.pdf', mimeType: 'application/pdf', buffer: Buffer.from('not a PDF') }]);
+  await panel.getByRole('button', { name: 'بستن ویرایش پیوست‌ها' }).click(); await dialog.getByRole('button', { name: 'ثبت تغییر محلی' }).click(); await expect(dialog.getByRole('button', { name: 'ویرایش پیش‌نویس فرضی' })).toBeVisible();
+  await dialog.getByRole('button', { name: 'نمایش بوم پرونده نامه' }).click(); const canvas = dialog.getByRole('region', { name: 'بوم پرونده نامه' });
+  await canvas.getByRole('button', { name: 'پیش‌نمایش PDF sample.pdf' }).click(); const preview = canvas.getByRole('region', { name: 'پیش‌نمایش PDF پیوست' });
+  await expect(preview.getByText('صفحه ۱ از ۲')).toBeVisible(); await expect(preview.getByRole('status')).toHaveCount(0); await expect(preview.getByRole('alert')).toHaveCount(0);
+  await expect(preview.getByRole('img', { name: 'تصویر صفحه ۱ PDF' })).toHaveAttribute('width', '200');
+  const pixel = await preview.getByRole('img', { name: 'تصویر صفحه ۱ PDF' }).evaluate(el => Array.from(el.getContext('2d').getImageData(20, 270, 1, 1).data)); expect(pixel).toEqual([255, 0, 0, 255]);
+  await preview.getByRole('button', { name: 'صفحه بعد' }).click(); await expect(preview.getByText('صفحه ۲ از ۲')).toBeVisible();
+  await expect(preview.getByRole('img', { name: 'تصویر صفحه ۲ PDF' })).toHaveAttribute('width', '300');
+  await preview.getByRole('button', { name: 'بزرگ‌نمایی PDF' }).click(); await expect(preview.getByText('۱۲۵٪')).toBeVisible();
+  await expect(preview.getByRole('img', { name: 'تصویر صفحه ۲ PDF' })).toHaveAttribute('width', '375');
+  await preview.getByRole('button', { name: 'بستن پیش‌نمایش PDF' }).click(); await expect(canvas.getByRole('button', { name: 'پیش‌نمایش PDF sample.pdf' })).toBeFocused();
+  await canvas.getByRole('button', { name: 'پیش‌نمایش PDF bad.pdf' }).click(); await expect(preview.getByRole('alert')).toContainText('قابل نمایش نیست');
+  expect(externalRequests).toEqual([]);
+});
