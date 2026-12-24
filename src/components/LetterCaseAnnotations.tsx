@@ -1,5 +1,5 @@
 import React, { useId, useRef, useState } from 'react';
-import { DEMO_CASE_ACTIONS, type DemoCaseAction, type DemoCaseNote, type DemoCaseNotes, type DemoInkPoint } from './letterCaseAnnotationModel';
+import { DEMO_CASE_ACTIONS, demoCaseFormChanged, type DemoCaseAction, type DemoCaseNote, type DemoCaseNotes, type DemoInkPoint } from './letterCaseAnnotationModel';
 import { DEMO_LETTER_CONTACTS } from '../sim/letterDirectoryDemo';
 const fa = (value: number) => new Intl.NumberFormat('fa-IR').format(value);
 const button = 'min-h-[44px] rounded-lg border border-slate-300 bg-white px-3 text-sm font-bold text-slate-700 hover:bg-slate-50 disabled:opacity-40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-700';
@@ -50,9 +50,7 @@ export function LetterCaseAnnotations({ title, body, value, onChange }: { title:
   };
   const editNote = (note: DemoCaseNote) => {
     if (value.editingId === note.id) return;
-    const current = value.notes.find(entry => entry.id === value.editingId);
-    const pending = current ? value.text !== current.text || !value.point || value.point.x !== current.x || value.point.y !== current.y || value.targetId !== (current.referral?.contactId ?? '') || value.action !== (current.referral?.action ?? '') : !!value.text.trim() || !!value.targetId || !!value.action;
-    if (pending && !window.confirm('تغییرات ویرایش‌نشدهٔ فرم، شامل متن، محل و پیشنهاد، کنار گذاشته شود؟')) return;
+    if (demoCaseFormChanged(value) && !window.confirm('تغییرات ویرایش‌نشدهٔ فرم، شامل متن، محل و پیشنهاد، کنار گذاشته شود؟')) return;
     set({ editingId: note.id, text: note.text, point: { x: note.x, y: note.y }, placing: false, targetId: note.referral?.contactId ?? '', action: note.referral?.action ?? '' });
   };
   const apply = () => {

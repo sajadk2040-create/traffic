@@ -280,3 +280,35 @@ test('a fictional destination and action remain a local unverified proposal', as
   await list.getByRole('button', { name: 'ویرایش یادداشت ۱' }).click(); await destination.selectOption(''); await action.selectOption(''); await canvas.getByRole('button', { name: 'ثبت ویرایش موقت' }).click();
   await expect(list).not.toContainText('پیشنهاد محلی، نه ارجاع ثبت‌شده'); await expect(list).toContainText('متن متفاوت جدید');
 });
+
+test('proposal review preserves separate destinations and flags unfinished edits', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name === 'mobile-rtl', 'Desktop coverage.'); test.setTimeout(160_000);
+  await page.goto('/'); await page.getByRole('button', { name: 'فرایندهای نمونه', exact: true }).click(); await page.getByText('نمونه کارتابل مشترک نامه و فرایند').click();
+  await page.locator('tbody tr').filter({ hasText: 'پیش‌نویس فرضی درخواست' }).first().dblclick(); const dialog = page.getByRole('dialog', { name: 'پیش‌نویس فرضی درخواست' });
+  await dialog.getByRole('button', { name: 'نمایش بوم پرونده نامه' }).click(); const canvas = dialog.getByRole('region', { name: 'بوم پرونده نامه' });
+  const review = canvas.getByLabel('جمع‌بندی پیشنهادهای فرضی'); await review.getByText('جمع‌بندی پیشنهادهای فرضی (۰)').click(); await expect(review).toContainText('هنوز پیشنهاد کاملی');
+  await canvas.getByText('یادداشت و قلم روی شمای نامه · آزمایشی').click(); await canvas.getByText('پیشنهاد مقصد و اقدام فرضی · اختیاری').click();
+  const field = canvas.getByLabel('متن یادداشت موقت'), target = canvas.getByLabel('مقصد فرضی یادداشت'), action = canvas.getByLabel('اقدام پیشنهادی یادداشت');
+  await field.fill('پیشنهاد اول مستقل از نام مقصد'); await target.selectOption('person-a'); await action.selectOption({ label: 'اطلاع' });
+  await expect(review.getByRole('status')).toContainText('فرم یادداشت تغییرات اعمال‌نشده دارد'); await expect(review).not.toContainText('پیشنهاد اول مستقل');
+  await canvas.getByRole('button', { name: 'انتخاب مرکز برگه' }).click(); await canvas.getByRole('button', { name: 'افزودن یادداشت موقت' }).click();
+  await expect(review).toContainText('جمع‌بندی پیشنهادهای فرضی (۱)'); await expect(review).toContainText('پیشنهاد اول مستقل'); await expect(review.getByRole('status')).toHaveCount(0);
+  await field.fill('پیشنهاد دوم برای همان مقصد'); await target.selectOption('person-a'); await action.selectOption({ label: 'اقدام' }); await canvas.getByRole('button', { name: 'انتخاب مرکز برگه' }).click(); await canvas.getByRole('button', { name: 'افزودن یادداشت موقت' }).click();
+  await expect(review).toContainText('جمع‌بندی پیشنهادهای فرضی (۲)'); await expect(review).toContainText('چند پیشنهاد وجود دارد'); await expect(review.getByLabel('فهرست پیشنهادهای محلی').locator('li')).toHaveCount(2);
+  const notes = canvas.getByLabel('یادداشت‌های موقت'); await notes.getByRole('button', { name: 'ویرایش یادداشت ۱' }).click(); await field.fill('متن جدید اعمال‌نشده');
+  await expect(review.getByRole('status')).toContainText('فرم یادداشت تغییرات اعمال‌نشده دارد'); await expect(review).toContainText('پیشنهاد اول مستقل'); await expect(review).not.toContainText('متن جدید اعمال‌نشده');
+  await canvas.getByRole('button', { name: 'ثبت ویرایش موقت' }).click(); await expect(review).toContainText('متن جدید اعمال‌نشده'); await expect(review.getByRole('status')).toHaveCount(0);
+  page.once('dialog', d => d.accept()); await notes.getByRole('button', { name: 'حذف یادداشت ۲' }).click(); await expect(review).toContainText('جمع‌بندی پیشنهادهای فرضی (۱)'); await expect(review).not.toContainText('چند پیشنهاد وجود دارد');
+  await expect(review).toContainText('تطبیق داده نشده‌اند'); await expect(dialog.getByRole('region', { name: 'نامه‌های مرتبط کارتابل' })).toHaveCount(0);
+});
+
+test('proposal review is readable in the touch-emulated layout', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== 'mobile-rtl', 'Touch-emulated coverage.'); test.setTimeout(120_000);
+  await page.goto('/'); await page.getByRole('button', { name: 'بستن پنل لایه‌ها' }).tap(); await page.getByRole('button', { name: 'فرایندهای نمونه', exact: true }).tap(); await page.getByText('نمونه کارتابل مشترک نامه و فرایند').tap();
+  await page.locator('tbody tr').filter({ hasText: 'پیش‌نویس فرضی درخواست' }).first().dblclick(); const dialog = page.getByRole('dialog', { name: 'پیش‌نویس فرضی درخواست' });
+  await dialog.getByRole('button', { name: 'نمایش بوم پرونده نامه' }).tap(); const canvas = dialog.getByRole('region', { name: 'بوم پرونده نامه' });
+  await canvas.getByText('یادداشت و قلم روی شمای نامه · آزمایشی').tap(); await canvas.getByLabel('متن یادداشت موقت').fill('بررسی تلفنی'); await canvas.getByText('پیشنهاد مقصد و اقدام فرضی · اختیاری').tap();
+  await canvas.getByLabel('مقصد فرضی یادداشت').selectOption('person-a'); await canvas.getByLabel('اقدام پیشنهادی یادداشت').selectOption({ label: 'بررسی و اعلام نظر' });
+  await canvas.getByRole('button', { name: 'انتخاب مرکز برگه' }).tap(); await canvas.getByRole('button', { name: 'افزودن یادداشت موقت' }).tap();
+  const review = canvas.getByLabel('جمع‌بندی پیشنهادهای فرضی'); await review.getByText('جمع‌بندی پیشنهادهای فرضی (۱)').tap(); await expect(review).toContainText('بررسی تلفنی'); await expect(review).toContainText('کارمند نمونه الف');
+});
