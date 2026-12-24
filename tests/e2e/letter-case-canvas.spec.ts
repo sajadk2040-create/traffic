@@ -168,3 +168,36 @@ test('XLSX preview shows limited sheets and literal formulas without changing th
   await canvas.getByRole('button', { name: 'پیش‌نمایش Excel large.xlsx' }).click(); await expect(preview.getByRole('alert')).toContainText('حداکثر ۲ مگابایت');
   await expect(canvas.getByRole('button', { name: 'پیش‌نمایش Excel old.xls' })).toHaveCount(0); expect(externals).toEqual([]);
 });
+
+test('temporary typed annotations stay separate and warn before leaving', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name === 'mobile-rtl', 'Desktop coverage.'); test.setTimeout(150_000);
+  await page.goto('/'); await page.getByRole('button', { name: 'فرایندهای نمونه', exact: true }).click(); await page.getByText('نمونه کارتابل مشترک نامه و فرایند').click();
+  await page.locator('tbody tr').filter({ hasText: 'پیش‌نویس فرضی درخواست' }).first().dblclick(); const dialog = page.getByRole('dialog', { name: 'پیش‌نویس فرضی درخواست' });
+  await dialog.getByRole('button', { name: 'نمایش بوم پرونده نامه' }).click(); let canvas = dialog.getByRole('region', { name: 'بوم پرونده نامه' });
+  const original = await canvas.getByLabel('متن ساده نامه در بوم').innerText(); await canvas.getByText('یادداشت تایپی روی شمای نامه · آزمایشی').click();
+  await canvas.getByLabel('متن یادداشت موقت').fill('برای بررسی نمونه'); await canvas.getByRole('button', { name: 'انتخاب مرکز برگه' }).click(); await canvas.getByRole('button', { name: 'افزودن یادداشت موقت' }).click();
+  const list = canvas.getByLabel('یادداشت‌های موقت'); await expect(list).toContainText('برای بررسی نمونه');
+  await list.getByRole('button', { name: 'ویرایش یادداشت ۱' }).click(); await canvas.getByLabel('متن یادداشت موقت').fill('متن ویرایش‌شده');
+  await canvas.getByRole('button', { name: 'انتخاب محل روی برگه' }).click(); const schematic = canvas.getByRole('region', { name: 'برگه شماتیک یادداشت' }); const box = await schematic.boundingBox();
+  await schematic.click({ position: { x: box.width * .2, y: box.height * .4 } }); await canvas.getByRole('button', { name: 'ثبت ویرایش موقت' }).click();
+  await expect(list).toContainText('متن ویرایش‌شده'); await expect(schematic.getByRole('button', { name: 'ویرایش یادداشت ۱' })).toContainText('متن ویرایش‌شده'); const marker = await schematic.getByRole('button', { name: 'ویرایش یادداشت ۱' }).boundingBox(); expect(Math.abs((marker.x + marker.width / 2 - box.x) / box.width - .2)).toBeLessThan(.02);
+  expect(await canvas.getByLabel('متن ساده نامه در بوم').innerText()).toBe(original);
+  await dialog.getByRole('button', { name: 'بستن بوم پرونده نامه' }).click(); await expect(canvas).toHaveCount(0); await dialog.getByRole('button', { name: 'نمایش بوم پرونده نامه' }).click(); canvas = dialog.getByRole('region', { name: 'بوم پرونده نامه' });
+  await canvas.getByText('یادداشت تایپی روی شمای نامه · آزمایشی').click(); await expect(canvas.getByLabel('یادداشت‌های موقت')).toContainText('متن ویرایش‌شده');
+  page.once('dialog', d => d.dismiss()); await dialog.getByRole('button', { name: 'بستن جزئیات' }).click(); await expect(dialog).toBeVisible();
+  page.once('dialog', d => d.dismiss()); await dialog.getByRole('button', { name: 'ویرایش پیش‌نویس فرضی' }).click(); await expect(canvas.getByLabel('یادداشت‌های موقت')).toContainText('متن ویرایش‌شده');
+  page.once('dialog', d => d.accept()); await dialog.getByRole('button', { name: 'بستن جزئیات' }).click(); await expect(dialog).toHaveCount(0);
+  await page.locator('tbody tr').filter({ hasText: 'پیش‌نویس فرضی درخواست' }).first().dblclick(); await dialog.getByRole('button', { name: 'نمایش بوم پرونده نامه' }).click();
+  await dialog.getByText('یادداشت تایپی روی شمای نامه · آزمایشی').click(); await expect(dialog.getByLabel('یادداشت‌های موقت')).toHaveCount(0);
+});
+
+test('typed schematic notes support touch-emulated controls', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== 'mobile-rtl', 'Touch-emulated coverage.'); test.setTimeout(120_000);
+  await page.goto('/'); await page.getByRole('button', { name: 'بستن پنل لایه‌ها' }).tap(); await page.getByRole('button', { name: 'فرایندهای نمونه', exact: true }).tap(); await page.getByText('نمونه کارتابل مشترک نامه و فرایند').tap();
+  await page.locator('tbody tr').filter({ hasText: 'پیش‌نویس فرضی درخواست' }).first().dblclick(); const dialog = page.getByRole('dialog', { name: 'پیش‌نویس فرضی درخواست' });
+  await dialog.getByRole('button', { name: 'نمایش بوم پرونده نامه' }).tap(); const canvas = dialog.getByRole('region', { name: 'بوم پرونده نامه' });
+  await canvas.getByText('یادداشت تایپی روی شمای نامه · آزمایشی').tap(); await canvas.getByLabel('متن یادداشت موقت').fill('یادداشت لمسی نمونه');
+  await canvas.getByRole('button', { name: 'انتخاب مرکز برگه' }).tap(); await canvas.getByRole('button', { name: 'افزودن یادداشت موقت' }).tap();
+  await expect(canvas.getByRole('region', { name: 'برگه شماتیک یادداشت' }).getByRole('button', { name: 'ویرایش یادداشت ۱' })).toContainText('یادداشت لمسی نمونه');
+  page.once('dialog', d => d.accept()); await canvas.getByLabel('یادداشت‌های موقت').getByRole('button', { name: 'حذف یادداشت ۱' }).tap(); await expect(canvas.getByLabel('یادداشت‌های موقت')).toHaveCount(0);
+});
