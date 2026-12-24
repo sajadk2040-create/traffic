@@ -146,3 +146,25 @@ test('local Word preview shows bounded plain text without changing the letter', 
   await canvas.getByRole('button', { name: 'پیش‌نمایش Word large.docx' }).click(); await expect(preview.getByRole('alert')).toContainText('حداکثر ۲ مگابایت');
   expect(externals).toEqual([]);
 });
+
+test('XLSX preview shows limited sheets and literal formulas without changing the letter', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name === 'mobile-rtl', 'Desktop coverage.'); test.setTimeout(160_000);
+  const fs = await import('node:fs/promises'); const bytes = await fs.readFile('tests/e2e/fixtures/case-spreadsheet.xlsx');
+  const externals = []; page.on('request', request => { if (!request.url().startsWith('http://127.0.0.1:4173/') && !request.url().startsWith('blob:')) externals.push(request.url()); });
+  await page.goto('/'); await page.getByRole('button', { name: 'فرایندهای نمونه', exact: true }).click(); await page.getByText('نمونه کارتابل مشترک نامه و فرایند').click();
+  await page.locator('tbody tr').filter({ hasText: 'پیش‌نویس فرضی درخواست' }).first().dblclick(); const dialog = page.getByRole('dialog', { name: 'پیش‌نویس فرضی درخواست' });
+  await dialog.getByRole('button', { name: 'ویرایش پیش‌نویس فرضی' }).click(); const sheet = dialog.getByRole('region', { name: 'برگه ویرایش نامه' });
+  await sheet.getByRole('button', { name: 'ندارد', exact: true }).click(); await sheet.getByRole('button', { name: 'دارد', exact: true }).click(); const panel = sheet.getByRole('region', { name: 'ویرایش پیوست‌های نامه' });
+  await panel.locator('input[type=file]').setInputFiles([{ name: 'budget.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer: bytes }, { name: 'bad.xlsx', mimeType: 'application/octet-stream', buffer: Buffer.from('bad') }, { name: 'large.xlsx', mimeType: 'application/octet-stream', buffer: Buffer.alloc(2 * 1024 * 1024 + 1) }, { name: 'old.xls', mimeType: 'application/octet-stream', buffer: Buffer.from('legacy') }]);
+  await panel.getByRole('button', { name: 'بستن ویرایش پیوست‌ها' }).click(); await dialog.getByRole('button', { name: 'ثبت تغییر محلی' }).click(); await expect(dialog.getByRole('button', { name: 'ویرایش پیش‌نویس فرضی' })).toBeVisible();
+  await dialog.getByRole('button', { name: 'نمایش بوم پرونده نامه' }).click(); const canvas = dialog.getByRole('region', { name: 'بوم پرونده نامه' }); const original = await canvas.getByLabel('متن ساده نامه در بوم').innerText();
+  await canvas.getByRole('button', { name: 'پیش‌نمایش Excel budget.xlsx' }).click(); const preview = canvas.getByRole('region', { name: 'پیش‌نمایش Excel پیوست' });
+  const table = preview.getByRole('table'); await expect(table).toContainText('آزمایش بودجه'); await expect(table).toContainText('42'); await expect(table).toContainText('=SUM(2,3)');
+  await expect(preview).toContainText('فرمول‌ها به‌صورت متن'); await expect(preview).toContainText('بخشی از سلول‌ها'); await expect(preview).toContainText('برخی برگه‌ها');
+  await expect(preview.getByRole('option')).toHaveCount(2); await preview.getByLabel('انتخاب برگه').selectOption({ label: 'دوم' }); await expect(table).toContainText('برگه دوم');
+  expect(await canvas.getByLabel('متن ساده نامه در بوم').innerText()).toBe(original);
+  await preview.getByRole('button', { name: 'بستن پیش‌نمایش Excel' }).click(); await expect(canvas.getByRole('button', { name: 'پیش‌نمایش Excel budget.xlsx' })).toBeFocused();
+  await canvas.getByRole('button', { name: 'پیش‌نمایش Excel bad.xlsx' }).click(); await expect(preview.getByRole('alert')).toContainText('خواندن XLSX ممکن نشد');
+  await canvas.getByRole('button', { name: 'پیش‌نمایش Excel large.xlsx' }).click(); await expect(preview.getByRole('alert')).toContainText('حداکثر ۲ مگابایت');
+  await expect(canvas.getByRole('button', { name: 'پیش‌نمایش Excel old.xls' })).toHaveCount(0); expect(externals).toEqual([]);
+});
