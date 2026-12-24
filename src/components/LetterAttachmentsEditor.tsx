@@ -1,6 +1,6 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
 import { X } from 'lucide-react';
-import { DEMO_ATTACHMENT_EXTENSIONS, DEMO_ATTACHMENT_MAX_COUNT, DEMO_ATTACHMENT_MAX_SIZE, DEMO_ATTACHMENT_MAX_TOTAL, addDemoAttachmentLetter, searchDemoAttachmentLetters, type DemoLetterAttachment } from '../sim/letterAttachmentsDemo';
+import { DEMO_ATTACHMENT_EXTENSIONS, DEMO_ATTACHMENT_MAX_COUNT, DEMO_ATTACHMENT_MAX_SIZE, DEMO_ATTACHMENT_MAX_TOTAL, addDemoAttachmentLetter, searchDemoAttachmentLetterResults, type DemoLetterAttachment } from '../sim/letterAttachmentsDemo';
 import type { InboxDemoItem } from '../sim/unifiedInboxDemo';
 import type { JSONContent } from '@tiptap/core';
 import type { DemoInlineReference } from '../sim/letterInlineReferenceDemo';
@@ -33,7 +33,8 @@ export function LetterAttachmentsEditor({ value, onChange, has, onHasChange, ite
     onHasChange(next); setOpen(false); focusPanel.current = next; setExpanded(next); setNotice(null);
     if (!next) toggle.current?.focus();
   };
-  const results = searchDemoAttachmentLetters(items, currentId, query);
+  const searchResults = searchDemoAttachmentLetterResults(items, currentId, query);
+  const results = searchResults.items;
   const addFiles = (files: File[]) => {
     if (!files.length) return;
     const next = [...valueRef.current]; const rejected: Record<string, number> = {};
@@ -73,7 +74,7 @@ export function LetterAttachmentsEditor({ value, onChange, has, onHasChange, ite
         if (item.resource.kind !== 'letter') return null;
         const chosen = value.some(entry => entry.linkedLetterId === item.id);
         return <li key={item.id} className="flex items-center gap-2 border-b p-2 last:border-0"><span className="min-w-0 flex-1 break-words text-sm">{item.resource.subject}<span className="block text-xs text-slate-500">شناسه: {item.letterId ?? '—'} · شماره ثبت: {item.registrationNumber ?? '—'}</span></span><button type="button" className={`${action} shrink-0 disabled:text-teal-800 disabled:no-underline`} disabled={chosen} aria-label={chosen ? `${item.resource.subject} انتخاب شد` : `افزودن ${item.resource.subject} به پیوست`} onClick={() => addLetter(item)}>{chosen ? 'انتخاب شد ✓' : 'افزودن'}</button></li>;
-      })}{!results.length && <li className="p-2 text-xs">نتیجه‌ای یافت نشد.</li>}</ul>}</div>}
+      })}{!results.length && <li className="p-2 text-xs">نتیجه‌ای یافت نشد.</li>}</ul>}{searchResults.truncated && <p role="status" className="mt-1 text-xs text-amber-800">فقط ۲۰ نتیجهٔ نخست نمایش داده شد؛ برای یافتن نامه، جست‌وجو را دقیق‌تر کنید.</p>}</div>}
       {!!value.length && <ul className="mt-2 space-y-1" aria-label="پیوست‌های انتخاب‌شده">{value.map(entry => <li key={entry.id} className="flex items-center gap-2 text-xs"><span className="min-w-0 flex-1 break-words">{entry.name} · {entry.kind === 'letter' ? 'پیوند نامه فرضی' : entry.file ? `فایل محلی · ${Math.ceil((entry.size ?? 0) / 1024)} کیلوبایت` : 'پیوست نمایشی'}</span><button type="button" className="min-h-[44px] px-2 text-red-800 underline" aria-label={`حذف ${entry.name}`} onClick={() => { const next = valueRef.current.filter(item => item.id !== entry.id); update(next); setNotice({ text: `«${entry.name}» از پیوست‌ها حذف شد؛ برای نگهداری تغییرات نامه را ثبت کنید.`, value: next }); }}>حذف</button></li>)}</ul>}
       <button type="button" className={`${action} mt-2 text-slate-600`} onClick={() => select(false)}>تغییر وضعیت به ندارد</button>
       <p className="mt-1 text-xs text-slate-600">بستن این بخش، پیوست‌ها را حذف یا ثبت نهایی نمی‌کند؛ برای نگهداری تغییرات، نامه را ثبت کنید.</p>

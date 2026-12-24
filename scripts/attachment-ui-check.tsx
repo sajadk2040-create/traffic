@@ -3,16 +3,23 @@ import { createRoot } from 'react-dom/client';
 import { Simulate } from 'react-dom/test-utils';
 import { LetterAttachmentsEditor } from '../src/components/LetterAttachmentsEditor';
 import { inboxDemoItems } from '../src/sim/unifiedInboxDemo';
-import type { DemoLetterAttachment } from '../src/sim/letterAttachmentsDemo';
+import { searchDemoAttachmentLetterResults, type DemoLetterAttachment } from '../src/sim/letterAttachmentsDemo';
 import assert from 'node:assert/strict';
 
 const host = document.getElementById('root')!;
 const root = createRoot(host);
+const template = inboxDemoItems.find(item => item.id === 'letter-1')!;
+assert.equal(template.resource.kind, 'letter');
+const manyLetters = Array.from({ length: 21 }, (_, index) => ({ ...template, id: `extra-${index}`, title: `مورد مشترک ${index}`, resource: { ...template.resource, subject: `مورد مشترک ${index}` } }));
+assert.equal(searchDemoAttachmentLetterResults(manyLetters.slice(0, 20), 'letter-draft', 'مورد مشترک').truncated, false);
+assert.equal(searchDemoAttachmentLetterResults(manyLetters, 'letter-draft', 'مورد مشترک').truncated, true);
+assert.equal(searchDemoAttachmentLetterResults(manyLetters, 'extra-0', 'مورد مشترک').truncated, false);
+assert.deepEqual(searchDemoAttachmentLetterResults(manyLetters, 'letter-draft', '  '), { items: [], truncated: false });
 let selected: DemoLetterAttachment[] = [], status = false;
 function App() {
   const [value, setValue] = useState<DemoLetterAttachment[]>([]), [has, setHas] = useState(false);
   selected = value; status = has;
-  return <><LetterAttachmentsEditor value={value} onChange={setValue} has={has} onHasChange={setHas} items={inboxDemoItems} currentId="letter-draft" /><button type="button">بیرون</button></>;
+  return <><LetterAttachmentsEditor value={value} onChange={setValue} has={has} onHasChange={setHas} items={[...inboxDemoItems, ...manyLetters]} currentId="letter-draft" /><button type="button">بیرون</button></>;
 }
 function button(text: string): HTMLButtonElement {
   const found = [...host.querySelectorAll('button')].find(el => el.textContent?.trim() === text);
@@ -32,6 +39,12 @@ click(button('افزودن'));
 assert.equal(selected.length, 1);
 assert.equal(selected[0].linkedLetterId, 'letter-1');
 assert.ok(button('انتخاب شد ✓').disabled);
+act(() => { search.value = 'مورد مشترک'; Simulate.change(search); });
+assert.match(host.textContent ?? '', /فقط ۲۰ نتیجهٔ نخست/);
+assert.equal([...host.querySelectorAll('button')].filter(el => el.textContent?.trim() === 'افزودن').length, 20);
+act(() => { search.value = 'مورد مشترک 20'; Simulate.change(search); });
+assert.doesNotMatch(host.textContent ?? '', /فقط ۲۰ نتیجهٔ نخست/);
+act(() => { search.value = '123456'; Simulate.change(search); });
 // A click in the document outside closes without deleting selections.
 click(button('بیرون'));
 assert.equal(host.querySelector('[aria-label="ویرایش پیوست‌های نامه"]'), null);

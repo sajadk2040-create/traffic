@@ -10,10 +10,20 @@ export function demoAttachmentFileAllowed(file: { name: string; size: number }):
   return !!file.name.trim() && file.name.length <= 255 && DEMO_ATTACHMENT_EXTENSIONS.includes(ext) && file.size > 0 && file.size <= DEMO_ATTACHMENT_MAX_SIZE;
 }
 const normalize = (s: string) => s.toLowerCase().replace(/[۰-۹]/g, c => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(c))).replace(/[٠-٩]/g, c => String('٠١٢٣٤٥٦٧٨٩'.indexOf(c))).replace(/[يى]/g, 'ی').replace(/ك/g, 'ک').replace(/[\u200c\u200f]/g, ' ').replace(/\s+/g, ' ').trim();
+export const DEMO_ATTACHMENT_SEARCH_LIMIT = 20;
+/** Return a bounded list and report whether additional matches were omitted. */
+export function searchDemoAttachmentLetterResults(items: InboxDemoItem[], currentId: string, query: string): { items: InboxDemoItem[]; truncated: boolean } {
+  const term = normalize(query), matches: InboxDemoItem[] = [];
+  if (!term) return { items: matches, truncated: false };
+  for (const item of items) {
+    if (item.id === currentId || item.resource.kind !== 'letter' || !normalize(`${item.letterId ?? ''} ${item.registrationNumber ?? ''} ${item.resource.subject} ${item.title}`).includes(term)) continue;
+    if (matches.length === DEMO_ATTACHMENT_SEARCH_LIMIT) return { items: matches, truncated: true };
+    matches.push(item);
+  }
+  return { items: matches, truncated: false };
+}
 export function searchDemoAttachmentLetters(items: InboxDemoItem[], currentId: string, query: string): InboxDemoItem[] {
-  const term = normalize(query);
-  if (!term) return [];
-  return items.filter(item => item.id !== currentId && item.resource.kind === 'letter' && normalize(`${item.letterId ?? ''} ${item.registrationNumber ?? ''} ${item.resource.subject} ${item.title}`).includes(term)).slice(0, 20);
+  return searchDemoAttachmentLetterResults(items, currentId, query).items;
 }
 /** Stable comparison for simulated signature invalidation; no file content is copied. */
 export function demoAttachmentKey(items: DemoLetterAttachment[] = []): string {
