@@ -221,3 +221,36 @@ test('pen layer draws, survives canvas toggling and can undo without altering ty
   await expect(canvas.getByLabel('یادداشت‌های موقت')).toContainText('یادداشت تایپی مستقل'); expect(await canvas.getByLabel('متن ساده نامه در بوم').innerText()).toBe(original);
   page.once('dialog', d => d.dismiss()); await dialog.getByRole('button', { name: 'بستن جزئیات' }).click(); await expect(dialog).toBeVisible();
 });
+
+test('editable annotation templates never create a referral or overwrite without confirmation', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name === 'mobile-rtl', 'Desktop coverage.'); test.setTimeout(150_000);
+  await page.goto('/'); await page.getByRole('button', { name: 'فرایندهای نمونه', exact: true }).click(); await page.getByText('نمونه کارتابل مشترک نامه و فرایند').click();
+  await page.locator('tbody tr').filter({ hasText: 'پیش‌نویس فرضی درخواست' }).first().dblclick(); const dialog = page.getByRole('dialog', { name: 'پیش‌نویس فرضی درخواست' });
+  await dialog.getByRole('button', { name: 'نمایش بوم پرونده نامه' }).click(); const canvas = dialog.getByRole('region', { name: 'بوم پرونده نامه' });
+  await canvas.getByText('یادداشت و قلم روی شمای نامه · آزمایشی').click(); await canvas.getByText('الگوهای آماده و قابل ویرایش').click();
+  const templates = canvas.getByLabel('الگوهای آماده یادداشت'), field = canvas.getByLabel('متن یادداشت موقت');
+  await templates.getByRole('button', { name: 'الگوی جناب آقا' }).click(); await expect(field).toBeFocused();
+  await expect.poll(() => field.evaluate(el => el.value.slice(el.selectionStart, el.selectionEnd))).toBe('[نام و نام خانوادگی]');
+  await page.keyboard.insertText('خازن'); await expect(field).toHaveValue('جناب آقای خازن\nجهت اطلاع و اقدام');
+  await canvas.getByRole('button', { name: 'انتخاب مرکز برگه' }).click(); await canvas.getByRole('button', { name: 'افزودن یادداشت موقت' }).click();
+  const list = canvas.getByLabel('یادداشت‌های موقت'); await expect(list).toContainText('جناب آقای خازن'); await expect(dialog.getByRole('region', { name: 'نامه‌های مرتبط کارتابل' })).toHaveCount(0);
+  await list.getByRole('button', { name: 'ویرایش یادداشت ۱' }).click(); await field.fill('تغییر ثبت‌نشده');
+  page.once('dialog', d => d.dismiss()); await templates.getByRole('button', { name: 'الگوی واحد محترم' }).click(); await expect(field).toHaveValue('تغییر ثبت‌نشده');
+  page.once('dialog', d => d.accept()); await templates.getByRole('button', { name: 'الگوی واحد محترم' }).click();
+  await expect.poll(() => field.evaluate(el => el.value.slice(el.selectionStart, el.selectionEnd))).toBe('[نام واحد]');
+  await page.keyboard.insertText('مالی'); await expect(list).toContainText('جناب آقای خازن');
+  await canvas.getByRole('button', { name: 'ثبت ویرایش موقت' }).click(); await expect(list).toContainText('واحد محترم مالی'); await expect(list).toContainText('جهت اطلاع و اقدام وفق مقررات');
+  await expect(dialog.getByRole('region', { name: 'نامه‌های مرتبط کارتابل' })).toHaveCount(0);
+});
+
+test('annotation templates are usable with touch-emulated controls', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== 'mobile-rtl', 'Touch-emulated coverage.'); test.setTimeout(120_000);
+  await page.goto('/'); await page.getByRole('button', { name: 'بستن پنل لایه‌ها' }).tap(); await page.getByRole('button', { name: 'فرایندهای نمونه', exact: true }).tap(); await page.getByText('نمونه کارتابل مشترک نامه و فرایند').tap();
+  await page.locator('tbody tr').filter({ hasText: 'پیش‌نویس فرضی درخواست' }).first().dblclick(); const dialog = page.getByRole('dialog', { name: 'پیش‌نویس فرضی درخواست' });
+  await dialog.getByRole('button', { name: 'نمایش بوم پرونده نامه' }).tap(); const canvas = dialog.getByRole('region', { name: 'بوم پرونده نامه' });
+  await canvas.getByText('یادداشت و قلم روی شمای نامه · آزمایشی').tap(); await canvas.getByText('الگوهای آماده و قابل ویرایش').tap();
+  await canvas.getByRole('button', { name: 'الگوی مدیر محترم' }).tap(); const field = canvas.getByLabel('متن یادداشت موقت');
+  await expect(field).toHaveValue('مدیر محترم [نام یا سمت]\nجهت اطلاع و اقدام'); await field.fill('مدیر محترم نمونه\nجهت اطلاع و اقدام');
+  await canvas.getByRole('button', { name: 'انتخاب مرکز برگه' }).tap(); await canvas.getByRole('button', { name: 'افزودن یادداشت موقت' }).tap();
+  await expect(canvas.getByRole('region', { name: 'برگه شماتیک یادداشت' }).getByRole('button', { name: 'ویرایش یادداشت ۱' })).toContainText('مدیر محترم نمونه');
+});
