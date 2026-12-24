@@ -1,5 +1,6 @@
 // @ts-nocheck — Playwright CLI when @playwright/test is installed.
 import { test, expect } from '@playwright/test';
+import { zipSync, strToU8 } from 'fflate';
 
 test('case canvas displays saved letter links and supports zoom and navigation', async ({ page }, testInfo) => {
   test.skip(testInfo.project.name === 'mobile-rtl', 'Desktop coverage.'); test.setTimeout(150_000);
@@ -99,4 +100,25 @@ test('local PDF preview renders pages without network requests and reports inval
   await preview.getByRole('button', { name: 'بستن پیش‌نمایش PDF' }).click(); await expect(canvas.getByRole('button', { name: 'پیش‌نمایش PDF sample.pdf' })).toBeFocused();
   await canvas.getByRole('button', { name: 'پیش‌نمایش PDF bad.pdf' }).click(); await expect(preview.getByRole('alert')).toContainText('قابل نمایش نیست');
   expect(externalRequests).toEqual([]);
+});
+
+test('ZIP attachment lists metadata locally without extracting archive content', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name === 'mobile-rtl', 'Desktop coverage.'); test.setTimeout(150_000);
+  const externals = []; page.on('request', request => { if (!request.url().startsWith('http://127.0.0.1:4173/') && !request.url().startsWith('blob:')) externals.push(request.url()); });
+  await page.goto('/'); await page.getByRole('button', { name: 'فرایندهای نمونه', exact: true }).click(); await page.getByText('نمونه کارتابل مشترک نامه و فرایند').click();
+  await page.locator('tbody tr').filter({ hasText: 'پیش‌نویس فرضی درخواست' }).first().dblclick(); const dialog = page.getByRole('dialog', { name: 'پیش‌نویس فرضی درخواست' });
+  await dialog.getByRole('button', { name: 'ویرایش پیش‌نویس فرضی' }).click(); const sheet = dialog.getByRole('region', { name: 'برگه ویرایش نامه' });
+  await sheet.getByRole('button', { name: 'ندارد', exact: true }).click(); await sheet.getByRole('button', { name: 'دارد', exact: true }).click(); const panel = sheet.getByRole('region', { name: 'ویرایش پیوست‌های نامه' });
+  const files = { '../unsafe.txt': strToU8('PRIVATE_CONTENT_MUST_NOT_APPEAR'), 'nested.zip': zipSync({ 'inside.txt': strToU8('nested secret') }) };
+  for (let i = 0; i < 50; i++) files[`file-${String(i).padStart(2, '0')}.txt`] = strToU8('abc');
+  await panel.locator('input[type=file]').setInputFiles([{ name: 'archive.zip', mimeType: 'application/zip', buffer: Buffer.from(zipSync(files)) }, { name: 'broken.zip', mimeType: 'application/zip', buffer: Buffer.from('invalid') }]);
+  await expect(panel.getByLabel('پیوست‌های انتخاب‌شده')).toContainText('archive.zip');
+  await panel.getByRole('button', { name: 'بستن ویرایش پیوست‌ها' }).click(); await dialog.getByRole('button', { name: 'ثبت تغییر محلی' }).click(); await expect(dialog.getByRole('button', { name: 'ویرایش پیش‌نویس فرضی' })).toBeVisible();
+  await dialog.getByRole('button', { name: 'نمایش بوم پرونده نامه' }).click(); const canvas = dialog.getByRole('region', { name: 'بوم پرونده نامه' });
+  await canvas.getByRole('button', { name: 'فهرست ZIP archive.zip' }).click(); const listing = canvas.getByRole('region', { name: 'فهرست محلی ZIP' });
+  await expect(listing).toContainText('۵۲ مورد در فهرست'); await expect(listing).toContainText('../unsafe.txt'); await expect(listing).toContainText('نام نیازمند بررسی');
+  await expect(listing).toContainText('nested.zip'); await expect(listing).not.toContainText('inside.txt'); await expect(listing).not.toContainText('PRIVATE_CONTENT_MUST_NOT_APPEAR');
+  await expect(listing.getByLabel('محتویات ZIP').locator('li')).toHaveCount(50); await listing.getByRole('button', { name: 'موارد بعدی' }).click(); await expect(listing.getByLabel('محتویات ZIP').locator('li')).toHaveCount(2);
+  await listing.getByRole('button', { name: 'بستن فهرست ZIP' }).click(); await expect(canvas.getByRole('button', { name: 'فهرست ZIP archive.zip' })).toBeFocused();
+  await canvas.getByRole('button', { name: 'فهرست ZIP broken.zip' }).click(); await expect(listing.getByRole('alert')).toContainText('معتبر نیست'); expect(externals).toEqual([]);
 });

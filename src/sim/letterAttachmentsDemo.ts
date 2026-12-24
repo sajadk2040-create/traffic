@@ -4,7 +4,7 @@ export type DemoLetterAttachment = { id: string; name: string; kind: 'file' | 'i
 export const DEMO_ATTACHMENT_MAX_COUNT = 10;
 export const DEMO_ATTACHMENT_MAX_SIZE = 10 * 1024 * 1024;
 export const DEMO_ATTACHMENT_MAX_TOTAL = 40 * 1024 * 1024;
-export const DEMO_ATTACHMENT_EXTENSIONS = ['pdf', 'xls', 'xlsx', 'jpg', 'jpeg', 'png', 'tif', 'tiff'];
+export const DEMO_ATTACHMENT_EXTENSIONS = ['pdf', 'xls', 'xlsx', 'jpg', 'jpeg', 'png', 'tif', 'tiff', 'zip'];
 export function demoAttachmentFileAllowed(file: { name: string; size: number }): boolean {
   const ext = file.name.split('.').pop()?.toLowerCase() ?? '';
   return !!file.name.trim() && file.name.length <= 255 && DEMO_ATTACHMENT_EXTENSIONS.includes(ext) && file.size > 0 && file.size <= DEMO_ATTACHMENT_MAX_SIZE;
