@@ -33,3 +33,31 @@ test('case canvas works in a touch-emulated layout with sample attachments', asy
   await canvas.getByRole('button', { name: 'راست', exact: true }).tap();
   await dialog.getByRole('button', { name: 'بستن بوم پرونده نامه' }).tap(); await expect(canvas).toHaveCount(0);
 });
+
+test('local image attachment can be previewed and its temporary URL is released', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name === 'mobile-rtl', 'Desktop coverage.'); test.setTimeout(150_000);
+  await page.addInitScript(() => { const revoke = URL.revokeObjectURL.bind(URL); window.__revokedPreviewUrls = []; URL.revokeObjectURL = url => { window.__revokedPreviewUrls.push(url); revoke(url); }; });
+  await page.goto('/'); await page.getByRole('button', { name: 'فرایندهای نمونه', exact: true }).click(); await page.getByText('نمونه کارتابل مشترک نامه و فرایند').click();
+  await page.locator('tbody tr').filter({ hasText: 'پیش‌نویس فرضی درخواست' }).first().dblclick(); const dialog = page.getByRole('dialog', { name: 'پیش‌نویس فرضی درخواست' });
+  await dialog.getByRole('button', { name: 'ویرایش پیش‌نویس فرضی' }).click(); const sheet = dialog.getByRole('region', { name: 'برگه ویرایش نامه' });
+  await sheet.getByRole('button', { name: 'ندارد', exact: true }).click(); await sheet.getByRole('button', { name: 'دارد', exact: true }).click();
+  const panel = sheet.getByRole('region', { name: 'ویرایش پیوست‌های نامه' });
+  await panel.locator('input[type=file]').setInputFiles([
+    { name: 'local.png', mimeType: 'image/png', buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=', 'base64') },
+    { name: 'broken.png', mimeType: 'image/png', buffer: Buffer.from('not an image') },
+  ]);
+  await expect(panel.getByLabel('پیوست‌های انتخاب‌شده')).toContainText('local.png');
+  await panel.getByRole('button', { name: 'بستن ویرایش پیوست‌ها' }).click(); await dialog.getByRole('button', { name: 'ثبت تغییر محلی' }).click();
+  await expect(dialog.getByRole('button', { name: 'ویرایش پیش‌نویس فرضی' })).toBeVisible(); await dialog.getByRole('button', { name: 'نمایش بوم پرونده نامه' }).click();
+  const canvas = dialog.getByRole('region', { name: 'بوم پرونده نامه' }); await canvas.getByRole('button', { name: 'پیش‌نمایش تصویر local.png' }).click();
+  const preview = canvas.getByRole('region', { name: 'پیش‌نمایش تصویر پیوست' }); const image = preview.getByRole('img', { name: 'پیش‌نمایش local.png' });
+  await expect(image).toBeVisible(); await expect.poll(() => image.evaluate(el => el.naturalWidth)).toBeGreaterThan(0);
+  const blobUrl = await image.getAttribute('src'); expect(blobUrl).toMatch(/^blob:/);
+  await preview.getByRole('button', { name: 'بزرگ‌نمایی تصویر' }).click(); await expect(preview.getByText('۱۲۵٪')).toBeVisible();
+  await preview.getByRole('button', { name: 'بستن پیش‌نمایش تصویر' }).click(); await expect(preview).toHaveCount(0);
+  await expect(canvas.getByRole('button', { name: 'پیش‌نمایش تصویر local.png' })).toBeFocused();
+  await expect.poll(() => page.evaluate(url => window.__revokedPreviewUrls.includes(url), blobUrl)).toBe(true);
+  await canvas.getByRole('button', { name: 'پیش‌نمایش تصویر broken.png' }).click();
+  await expect(preview.getByRole('alert')).toContainText('مرورگر نتوانست این تصویر را نمایش دهد');
+  await dialog.getByRole('button', { name: 'بستن بوم پرونده نامه' }).click(); await expect(preview).toHaveCount(0);
+});
