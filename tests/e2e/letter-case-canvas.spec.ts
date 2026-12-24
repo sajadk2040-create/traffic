@@ -311,4 +311,27 @@ test('proposal review is readable in the touch-emulated layout', async ({ page }
   await canvas.getByLabel('مقصد فرضی یادداشت').selectOption('person-a'); await canvas.getByLabel('اقدام پیشنهادی یادداشت').selectOption({ label: 'بررسی و اعلام نظر' });
   await canvas.getByRole('button', { name: 'انتخاب مرکز برگه' }).tap(); await canvas.getByRole('button', { name: 'افزودن یادداشت موقت' }).tap();
   const review = canvas.getByLabel('جمع‌بندی پیشنهادهای فرضی'); await review.getByText('جمع‌بندی پیشنهادهای فرضی (۱)').tap(); await expect(review).toContainText('بررسی تلفنی'); await expect(review).toContainText('کارمند نمونه الف');
+  const mark = review.getByRole('checkbox', { name: 'بررسی دستی محلی یادداشت ۱' }); await mark.tap(); await expect(mark).toBeChecked(); await expect(review).toContainText('ارسال نشده');
+});
+
+test('manual review marks are local and reset on edits, ink and closing the canvas', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name === 'mobile-rtl', 'Desktop mouse simulation.'); test.setTimeout(160_000);
+  await page.goto('/'); await page.getByRole('button', { name: 'فرایندهای نمونه', exact: true }).click(); await page.getByText('نمونه کارتابل مشترک نامه و فرایند').click();
+  await page.locator('tbody tr').filter({ hasText: 'پیش‌نویس فرضی درخواست' }).first().dblclick(); const dialog = page.getByRole('dialog', { name: 'پیش‌نویس فرضی درخواست' });
+  await dialog.getByRole('button', { name: 'نمایش بوم پرونده نامه' }).click(); let canvas = dialog.getByRole('region', { name: 'بوم پرونده نامه' });
+  await canvas.getByText('یادداشت و قلم روی شمای نامه · آزمایشی').click(); await canvas.getByLabel('متن یادداشت موقت').fill('برای بررسی نمونه'); await canvas.getByText('پیشنهاد مقصد و اقدام فرضی · اختیاری').click();
+  await canvas.getByLabel('مقصد فرضی یادداشت').selectOption('person-a'); await canvas.getByLabel('اقدام پیشنهادی یادداشت').selectOption({ label: 'اطلاع و اقدام' });
+  await canvas.getByRole('button', { name: 'انتخاب مرکز برگه' }).click(); await canvas.getByRole('button', { name: 'افزودن یادداشت موقت' }).click();
+  let review = canvas.getByLabel('جمع‌بندی پیشنهادهای فرضی'); await review.getByText('جمع‌بندی پیشنهادهای فرضی (۱)').click(); let checkbox = review.getByRole('checkbox', { name: 'بررسی دستی محلی یادداشت ۱' });
+  await checkbox.check(); await expect(review).toContainText('علامت بررسی محلی: ۱ از ۱ · ارسال نشده');
+  await canvas.getByLabel('یادداشت‌های موقت').getByRole('button', { name: 'ویرایش یادداشت ۱' }).click(); await canvas.getByLabel('متن یادداشت موقت').fill('ویرایش ثبت‌نشده');
+  await expect(checkbox).toBeDisabled(); await expect(checkbox).not.toBeChecked(); await expect(review.getByRole('status')).toContainText('اعمال‌نشده');
+  await canvas.getByRole('button', { name: 'پاک‌کردن فرم' }).click(); await expect(checkbox).toBeEnabled(); await expect(checkbox).not.toBeChecked(); await checkbox.check();
+  await canvas.getByRole('button', { name: 'نوشتن با قلم یا ماوس' }).click(); const surface = canvas.getByLabel('سطح قلم برگه شماتیک'); await surface.scrollIntoViewIfNeeded(); const box = await surface.boundingBox();
+  await page.mouse.move(box.x + 60, box.y + 90); await page.mouse.down(); await page.mouse.move(box.x + 100, box.y + 100, { steps: 4 }); await page.mouse.up(); await expect(surface.locator('polyline')).toHaveCount(1); await expect(checkbox).not.toBeChecked();
+  await canvas.getByRole('button', { name: 'پایان نوشتن با قلم' }).click(); await checkbox.check();
+  await dialog.getByRole('button', { name: 'بستن بوم پرونده نامه' }).click(); await dialog.getByRole('button', { name: 'نمایش بوم پرونده نامه' }).click(); canvas = dialog.getByRole('region', { name: 'بوم پرونده نامه' });
+  review = canvas.getByLabel('جمع‌بندی پیشنهادهای فرضی'); await review.getByText('جمع‌بندی پیشنهادهای فرضی (۱)').click(); checkbox = review.getByRole('checkbox', { name: 'بررسی دستی محلی یادداشت ۱' });
+  await expect(checkbox).not.toBeChecked(); await expect(review).toContainText('برای بررسی نمونه'); await expect(review).toContainText('ارسال نشده');
+  await expect(dialog.getByRole('region', { name: 'نامه‌های مرتبط کارتابل' })).toHaveCount(0);
 });
